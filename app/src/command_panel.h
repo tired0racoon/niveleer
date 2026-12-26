@@ -11,6 +11,7 @@
 
 #include <QWidget>
 
+#include <array>
 #include <functional>
 #include <map>
 #include <optional>
@@ -39,6 +40,47 @@ public:
         QString icon;
     };
     void setChoices(std::map<std::string, std::vector<Choice>> choices) { choices_ = std::move(choices); }
+
+    // Generic mode: a field described as data (features::CommandInput of a
+    // command descriptor) instead of guessed from its key. Texts are already
+    // translated.
+    struct FieldSpec {
+        enum class Kind { Length, Angle, Integer, Number, Choice, Flag, Text, Face, Edge, Body, Point, Plane };
+        std::string key;
+        Kind kind = Kind::Length;
+        QString label, tooltip;
+        std::optional<double> min, max;
+        std::vector<Choice> choices;  // Choice only
+        bool multiple = false;        // Face, Edge, Body, Point: several items
+        bool optional = false;        // may stay empty (the feature uses its default)
+        std::string visibleKey, visibleValue;  // shown only while another field has this value
+    };
+    // The next start() builds the form from these fields, in this order. Params
+    // the fields do not cover are kept as they are (fixed params).
+    void setFieldSpecs(std::vector<FieldSpec> specs) { pendingSpecs_ = std::move(specs); }
+    bool genericMode() const { return !specs_.empty(); }
+    const FieldSpec* fieldSpec(const std::string& key) const;
+    // Replaces the title, icon and hint of the running command.
+    void setHeader(const QString& title, const QIcon& icon, const QString& hint);
+    // Point fields of the generic mode ([x, y, z] in mm): read, set and, for
+    // fields of several points, add and clear.
+    std::optional<std::array<double, 3>> pointValue(const std::string& key) const;
+    void setPointValue(const std::string& key, const std::array<double, 3>& mm);
+    void clearPointValue(const std::string& key);
+    bool pointListAdding(const std::string& key) const;  // the "add with clicks" button is down
+    void addPointToList(const std::string& key, const std::array<double, 3>& mm);
+    int pointListSize(const std::string& key) const;
+    // Angle fields (degrees): the evaluator gives degrees for an expression.
+    void setAngleEvaluator(std::function<std::optional<double>(const QString&)> eval) { evaluateAngle_ = std::move(eval); }
+    bool hasAngle(const std::string& key) const;
+    // Integer and Number fields: set as if typed.
+    bool setNumberValue(const std::string& key, double value);
+    bool setChoiceValue(const std::string& key, const std::string& value);
+    bool setFlagValue(const std::string& key, bool on);
+    // The text of a pick field's button (tests).
+    QString pickText(const std::string& key) const;
+    // Whether the row of a field is shown (generic mode: visibleWhen).
+    bool isFieldVisible(const std::string& key) const;
 
     explicit CommandPanel(QWidget* parent = nullptr);
 
@@ -82,6 +124,7 @@ private slots:
     void updateRowVisibility();
 
 signals:
+    void stopped();  // the form was cleared: the command ended
     void paramsChanged();
     void pickFieldActivated(modeler::app::CommandPanel::Pick kind);
     void accepted();
@@ -97,15 +140,26 @@ private:
         Pick kind = Pick::None;
         QToolButton* button = nullptr;
         core::Json value;  // string (body id) or array of strings
+        bool single = false;  // generic mode: one face or edge, kept as a string
     };
 
     void clearForm();
     struct LengthField {
         QLineEdit* edit = nullptr;
         QSlider* slider = nullptr;
-        double max = 100.0;  // slider range in mm
+        double max = 100.0;  // slider range in mm (degrees for angles)
+        double lo = 0.0;     // slider start
+        bool angle = false;  // degrees instead of millimetres
+        bool fixedRange = false;  // the range comes from the descriptor
     };
     QWidget* makeLengthEditor(const std::string& key, const QString& text);
+    // Generic mode (command_panel_generic.cpp).
+    void buildGenericForm(const core::Json& params);
+    QWidget* makePickButton(PickField& pf);
+    QWidget* specLabel(const FieldSpec& spec);
+    bool currentGenericParams(core::Json& out, QString& error) const;
+    void updateGenericVisibility();
+    std::string fieldText(const std::string& key) const;  // the value as visibleWhen compares it
     void stepLength(const std::string& key, int direction);
     void syncSlider(const std::string& key);
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -137,6 +191,16 @@ private:
     std::function<std::optional<double>(const QString&)> evaluate_;
     std::map<std::string, LengthField> lengths_;
     bool syncing_ = false;
+    // Generic mode
+    std::vector<FieldSpec> pendingSpecs_, specs_;
+    std::function<std::optional<double>(const QString&)> evaluateAngle_;
+    struct PointList {
+        QLabel* label = nullptr;
+        QToolButton* add = nullptr;
+        core::Json points = core::Json::array();
+    };
+    std::map<std::string, PointList> pointLists_;
+    void refreshPointList(const std::string& key);
 };
 
 }  // namespace modeler::app
