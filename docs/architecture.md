@@ -48,13 +48,34 @@ shows a warning in the timeline; *Accept Changed References* stores the new name
 ## Plugins
 
 See `sdk/include/modeler/sdk/plugin.h` and [plugin-sdk.md](plugin-sdk.md). A plugin
-exports `modeler_plugin_entry` and returns a `PluginInfo` for a matching SDK version. It
-then registers exporters, importers and renderers through `IPluginHost`. Only C types and
-abstract interfaces cross the boundary. Exporters receive tessellated meshes from the host,
-so they do not need to link Open CASCADE.
+exports `modeler_plugin_entry` and returns a `PluginInfo` for a matching SDK version
+(the host loads SDK 1 to 4). It then registers what it adds through `IPluginHost`:
+exporters, importers and renderers; since SDK 4 also mesh processors (run on export
+meshes), slicer integrations, analysis checks and commands (a `CommandDescriptor` as
+JSON). Only C types and abstract interfaces cross the boundary. Exporters receive
+tessellated meshes from the host, so they do not need to link Open CASCADE.
 
-A plugin that is switched off leaves nothing behind in the application: its commands
-leave the menus and the toolbar. The render mode, for example, needs the `render` plugin.
+History features are the exception (SDK 4, `sdk/include/modeler/sdk/native.h`): a plugin
+hands over a `features::FeatureType`, a C++ object that runs inside the model on the host's
+geometry. The host accepts it only when the plugin's toolchain tag (`PluginInfo::toolchain`:
+compiler and major version, standard library, debug or release runtime, native API
+version) equals its own; otherwise the plugin loads without its features and the plugin
+manager says why.
+
+`pluginhost::PluginManager` keeps what each plugin registered. `attach()` binds the
+application's `FeatureRegistry` and `CommandRegistry`: a plugin's feature types and
+commands are added when it starts and removed when it is switched off or removed, so a
+plugin that is switched off leaves nothing behind in the application: its commands leave
+the menus and the toolbar. The render mode, for example, needs the `render` plugin.
+
+A feature record remembers the plugin of its type (`FeatureRecord::plugin`). The model
+keeps the result of every plugin feature in the document's geometry cache, and the
+`.mdl` file stores it (`cache/<feature-id>.json` with the body list, `cache/<feature-id>.<n>.brep`
+with the bodies the feature made or changed). When a design is opened without the plugin,
+the model replays the cached result, marks the feature *Needs plugin '<id>'* (a warning,
+`FeatureStatus::missingPlugin`, not editable) and computes the features after it as usual.
+Without a cached result the feature is an error and the later features compute from the
+state before it.
 
 ## Native format `.mdl`
 

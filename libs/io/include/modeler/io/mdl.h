@@ -1,6 +1,9 @@
 // Native document format (.mdl): a ZIP archive containing
 //   document.json   parameters and feature timeline (core::Document::toJson)
 //   manifest.json   application name/version that wrote the file
+//   cache/<feature-id>.json      the saved result of a plugin feature (see
+//   cache/<feature-id>.<n>.brep  core::FeatureGeometry): bodies as BRep text, so
+//                                the design opens without the plugin
 // A plain .json file with the same content as document.json is also accepted.
 // SPDX-License-Identifier: MIT
 #pragma once
