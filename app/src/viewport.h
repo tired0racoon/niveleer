@@ -144,6 +144,17 @@ public:
     // (while a command collects several items). Ctrl+click always toggles.
     void setAdditiveClicks(bool on);
     // ----- [U1 interface] (public; switch access inside and end with public:) -----
+    // Section at a plane (the sketch being edited): the model is cut there and
+    // the side the plane's normal points to (towards the camera of a sketch)
+    // is taken away, so what lies behind the plane can be seen. Null: off.
+    // Independent of the axis section of setSection().
+    void setSectionPlane(const kernel::Frame* frame);
+    bool sectionPlaneOn() const { return !planeClip_.IsNull(); }
+
+private:
+    occ::handle<Graphic3d_ClipPlane> planeClip_;
+
+public:
     // ----- end [U1] -----
     void setSelectionFilter(SelectionFilter filter);
     SelectionFilter selectionFilter() const { return filter_; }

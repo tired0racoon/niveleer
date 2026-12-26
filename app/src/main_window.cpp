@@ -15,6 +15,7 @@
 #include "project_panel.h"
 #include "render_panel.h"
 #include "settings_dialog.h"
+#include "interface_icons.h"
 #include "viewport.h"
 
 #include "modeler/io/mdl.h"
@@ -588,165 +589,10 @@ void MainWindow::createActions() {
     help->addAction(tr("&About Niveleer"), this, &MainWindow::about);
 }
 
-void MainWindow::createToolbar() {
-    // Tabs of labelled groups: big icons with text, a caption below each group,
-    // so every command is visible and named. Packages add their own groups
-    // through addToolbarGroup(); tabs appear on first use.
-    QToolBar* tb = addToolBar(tr("Commands"));
-    tb->setObjectName("commands");
-    tb->setMovable(false);
-    theme::style(tb, "QToolBar { spacing: 2px; padding: 2px; }");
-    ribbon_ = new QTabWidget(tb);
-    ribbon_->setObjectName("ribbon");
-    ribbon_->setDocumentMode(true);
-    ribbon_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    tb->addWidget(ribbon_);
-
-    auto group = [&](const QString& title, std::initializer_list<const char*> keys, bool compact = false,
-                     const QString& tab = "Model") {
-        QList<QAction*> list;
-        for (const char* k : keys) list << actions_[k];
-        addToolbarGroup(tab, title, list, compact);
-    };
-    group(tr("History"), {"undo", "redo"}, true);
-    group(tr("Sketch"), {"sketch"});
-    group(tr("Create"), {"extrude", "revolve"});
-    group(tr("More shapes"), {"sweep", "loft", "box", "cylinder", "sphere", "cone", "torus", "construction_plane",
-                              "construction_axis", "construction_point"},
-          true);
-    group(tr("Modify"), {"fillet", "shell"});
-    group(tr("More"), {"chamfer", "draft", "hole", "split", "split_face", "join", "cut", "intersect"}, true);
-    group(tr("Arrange"), {"move", "mirror", "pattern_rect", "pattern_circ"}, true);
-    group(tr("Surface"), {"surface_extrude", "surface_revolve", "surface_loft", "patch", "stitch", "thicken",
-                          "offset_surface", "extend_surface", "trim_surface", "mesh_to_brep"},
-          true);
-    group(tr("Design"), {"parameters", "export", "render"});
-    group(tr("History"), {"undo", "redo"}, true, "View");
-    group(tr("Select"), {"select-auto", "select-body", "select-face", "select-edge"}, true, "View");
-    group(tr("View"), {"fit", "home", "view-top", "view-front", "view-right", "wireframe", "grid"}, true, "View");
-}
-
-QString MainWindow::toolbarTabTitle(const QString& tab) const {
-    if (tab == "Model") return tr("Model");
-    if (tab == "Sketch") return tr("Sketch");
-    if (tab == "Print") return tr("Print");
-    if (tab == "View") return tr("View");
-    return tab;
-}
-
-QWidget* MainWindow::addToolbarGroup(const QString& tab, const QString& title, const QList<QAction*>& actions,
-                                     bool compact) {
-    // The tab page: groups from left to right, with a stretch at the end.
-    QWidget* page = nullptr;
-    for (int i = 0; i < ribbon_->count(); ++i)
-        if (ribbon_->widget(i)->property("tabId").toString() == tab) page = ribbon_->widget(i);
-    if (!page) {
-        page = new QWidget;
-        page->setProperty("tabId", tab);
-        auto* row = new QHBoxLayout(page);
-        row->setContentsMargins(2, 2, 2, 0);
-        row->setSpacing(0);
-        row->addStretch(1);
-        ribbon_->addTab(page, toolbarTabTitle(tab));
-    }
-    auto* row = static_cast<QHBoxLayout*>(page->layout());
-
-    auto* box = new QWidget(page);
-    box->setObjectName("toolbarGroup");
-    box->setProperty("groupTitle", title);
-    auto* v = new QVBoxLayout(box);
-    v->setContentsMargins(4, 0, 4, 0);
-    v->setSpacing(0);
-    auto* grid = new QGridLayout();
-    grid->setSpacing(0);
-    int i = 0;
-    const int n = static_cast<int>(actions.size());
-    const int perRow = compact ? (n + 1) / 2 : n;
-    for (QAction* a : actions) {
-        auto* b = new QToolButton(box);
-        b->setDefaultAction(a);
-        b->setVisible(a->isVisible());
-        connect(a, &QAction::changed, b, [b, a] { b->setVisible(a->isVisible()); });
-        b->setAutoRaise(true);
-        if (compact) {
-            b->setToolButtonStyle(Qt::ToolButtonIconOnly);
-            b->setIconSize(QSize(22, 22));
-        } else {
-            b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-            b->setIconSize(QSize(30, 30));
-            b->setMinimumWidth(58);
-        }
-        grid->addWidget(b, i / std::max(1, perRow), i % std::max(1, perRow));
-        ++i;
-    }
-    v->addLayout(grid);
-    auto* caption = new QLabel(title, box);
-    caption->setAlignment(Qt::AlignCenter);
-    theme::style(caption, "color: {muted}; font-size: 8pt; border-top: 1px solid {border}; padding-top: 1px;");
-    v->addWidget(caption);
-    // Before the stretch; a thin separator between groups.
-    if (row->count() > 1) {
-        auto* sep = new QFrame(page);
-        sep->setFrameShape(QFrame::VLine);
-        sep->setFrameShadow(QFrame::Plain);
-        theme::style(sep, "color: {border};");
-        row->insertWidget(row->count() - 1, sep);
-    }
-    row->insertWidget(row->count() - 1, box);
-    return box;
-}
+// createToolbar(), toolbarTabTitle() and addToolbarGroup() are in main_window_ui.cpp.
 
 void MainWindow::createDocks() {
-    browser_ = new QTreeWidget(this);
-    browser_->setHeaderHidden(true);
-    browser_->setIconSize(QSize(18, 18));
-    browser_->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(browser_, &QTreeWidget::customContextMenuRequested, this, &MainWindow::showBrowserMenu);
-    connect(browser_, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* item, int) {
-        const std::string id = item->data(0, kBodyIdRole).toString().toStdString();
-        if (id.empty()) return;
-        const bool visible = item->checkState(0) == Qt::Checked;
-        if (visible == !hidden_.count(id)) return;
-        if (visible) hidden_.erase(id);
-        else hidden_.insert(id);
-        viewport_->setBodies(model_.bodies(), hidden_);
-        refreshSceneExtras();
-    });
-    connect(browser_, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item, int) {
-        // Clicking an item in the browser selects it in the view: then a
-        // command started next works on it (Sketch on a picked plane, ...).
-        if (commandActive() || sketchActive()) return;
-        const std::string origin = item->data(0, kOriginRole).toString().toStdString();
-        if (!origin.empty()) {
-            viewport_->focusOriginPlane(origin);  // that plane alone, selected
-            return;
-        }
-        const std::string id = item->data(0, kBodyIdRole).toString().toStdString();
-        if (id.empty()) return;
-        if (model_.body(id)) {
-            viewport_->setSelectionFilter(SelectionFilter::Body);
-            viewport_->setSelection({PickedItem{id, {}, {}}});
-            return;
-        }
-        PickKind kind = PickKind::Plane;
-        if (std::any_of(model_.axes().begin(), model_.axes().end(), [&](const auto& a) { return a.id == id; }))
-            kind = PickKind::Axis;
-        else if (std::any_of(model_.points().begin(), model_.points().end(), [&](const auto& p) { return p.id == id; }))
-            kind = PickKind::Point;
-        else if (std::none_of(model_.planes().begin(), model_.planes().end(), [&](const auto& p) { return p.id == id; }))
-            return;  // a sketch: double-click edits it
-        viewport_->setSelectionFilter(SelectionFilter::Auto);
-        viewport_->setSelection({PickedItem{id, {}, {}, kind}});
-    });
-    connect(browser_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item, int) {
-        const std::string fid = item->data(0, kFeatureIdRole).toString().toStdString();
-        if (!fid.empty()) editFeature(fid);
-        else if (item->data(0, Qt::UserRole).toString() == "parameters") editParameters();
-    });
-    auto* browserDock = new QDockWidget(tr("Browser"), this);
-    browserDock->setObjectName("browser");
-    browserDock->setWidget(browser_);
-    addDockWidget(Qt::LeftDockWidgetArea, browserDock);
+    QDockWidget* browserDock = createBrowserDock();  // main_window_ui.cpp
 
     projectPanel_ = new ProjectPanel(this);
     connect(projectPanel_, &ProjectPanel::openRequested, this, &MainWindow::openDesign);
@@ -967,14 +813,22 @@ void MainWindow::rebuildBrowser() {
         auto* it = new QTreeWidgetItem(bodies, {qs(b.name)});
         it->setIcon(0, icons::icon("body"));
         it->setData(0, kBodyIdRole, qs(b.id));
-        it->setFlags(it->flags() | Qt::ItemIsUserCheckable);
-        it->setCheckState(0, hidden_.count(b.id) ? Qt::Unchecked : Qt::Checked);
+        setBrowserEye(it, !hidden_.count(b.id));
         auto mp = kernel::massProperties(b);
-        it->setToolTip(0, tr("Volume: %1 mm³\nArea: %2 mm²\nCheckbox: show or hide")
-                              .arg(fmt(mp.volume, 3), fmt(mp.area, 3)));
+        it->setToolTip(0, tr("Volume: %1 mm³\nArea: %2 mm²").arg(fmt(mp.volume, 3), fmt(mp.area, 3)));
     }
 
-    if (!model_.sketches().empty()) {
+    // The sketch being edited: bold, in the accent colour.
+    const bool editingNew = sketchSession_.active && sketchSession_.featureId.empty();
+    auto markEditing = [&](QTreeWidgetItem* it) {
+        QFont f = it->font(0);
+        f.setBold(true);
+        it->setFont(0, f);
+        it->setForeground(0, theme::color(theme::Role::Accent));
+        it->setData(0, kBrowserEditingRole, true);
+        it->setToolTip(0, tr("Being edited: Finish or Cancel at the right of the toolbar"));
+    };
+    if (!model_.sketches().empty() || editingNew) {
         auto* sketches = new QTreeWidgetItem(browser_, {tr("Sketches (%1)").arg(model_.sketches().size())});
         sketches->setIcon(0, icons::icon("folder"));
         sketches->setFont(0, bold);
@@ -983,11 +837,16 @@ void MainWindow::rebuildBrowser() {
             it->setIcon(0, icons::icon("sketch"));
             it->setData(0, kBodyIdRole, qs(s.id));
             it->setData(0, kFeatureIdRole, qs(s.id));
-            it->setFlags(it->flags() | Qt::ItemIsUserCheckable);
-            it->setCheckState(0, hidden_.count(s.id) ? Qt::Unchecked : Qt::Checked);
-            QString tip = tr("Profiles: %1\nDouble-click to edit\nCheckbox: show or hide").arg(s.shapes.profiles.size());
+            QString tip = tr("Profiles: %1\nDouble-click to edit").arg(s.shapes.profiles.size());
             if (s.solve.degreesOfFreedom > 0) tip += "\n" + tr("Not fully constrained (%1 degrees of freedom)").arg(s.solve.degreesOfFreedom);
             it->setToolTip(0, tip);
+            if (sketchSession_.active && sketchSession_.featureId == s.id) markEditing(it);
+            setBrowserEye(it, !hidden_.count(s.id));
+        }
+        if (editingNew) {
+            auto* it = new QTreeWidgetItem(sketches, {sketchSession_.label});
+            it->setIcon(0, icons::icon("sketch"));
+            markEditing(it);
         }
     }
     const std::size_t helpers = model_.planes().size() + model_.axes().size() + model_.points().size();
@@ -1000,8 +859,7 @@ void MainWindow::rebuildBrowser() {
             it->setIcon(0, icons::icon(icon));
             it->setData(0, kBodyIdRole, qs(id));
             it->setData(0, kFeatureIdRole, qs(id));
-            it->setFlags(it->flags() | Qt::ItemIsUserCheckable);
-            it->setCheckState(0, hidden_.count(id) ? Qt::Unchecked : Qt::Checked);
+            setBrowserEye(it, !hidden_.count(id));
         };
         for (const auto& p : model_.planes()) addHelper(p.id, p.name, "construction_plane");
         for (const auto& a : model_.axes()) addHelper(a.id, a.name, "construction_axis");
@@ -1033,8 +891,10 @@ void MainWindow::rebuildBrowser() {
         if (!st.message.empty()) tip += "\n" + errorText(st.message);
         it->setIcon(0, ic);
         it->setToolTip(0, tip);
+        if (sketchSession_.active && sketchSession_.featureId == f.id) markEditing(it);
     }
     browser_->expandAll();
+    applyBrowserFilter();
 }
 
 void MainWindow::rebuildTimeline() {

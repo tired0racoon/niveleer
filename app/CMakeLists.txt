@@ -14,6 +14,7 @@ qt_add_executable(modeler_app WIN32
   src/print_workspace.cpp src/print_workspace.h src/print_panel.cpp src/print_export.cpp src/print_text.h src/printer_dialog.cpp src/printer_dialog.h src/slicer_launch.cpp src/slicer_launch.h src/calibration_dialog.cpp src/calibration_dialog.h src/viewport_print.cpp
   src/descriptor_ui.cpp src/descriptor_ui.h src/command_panel_generic.cpp
   src/render_panel.cpp src/render_panel.h src/viewport_render.cpp
+  src/command_search.cpp src/command_search.h src/interface_icons.cpp src/interface_icons.h
   src/analysis_panel.cpp src/analysis_panel.h src/analysis_tools.h src/background_task.h src/texture_panel.cpp src/texture_panel.h src/customize_dialog.cpp src/customize_dialog.h src/mesh_overlay.cpp src/mesh_overlay.h src/viewport_overlays.cpp
   src/ts_translator.cpp src/ts_translator.h
   src/smoke_test.cpp src/app_errors.h src/error_text.cpp src/error_text.h

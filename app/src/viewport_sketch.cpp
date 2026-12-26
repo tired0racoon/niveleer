@@ -411,6 +411,29 @@ void Viewport::setSection(int axis, double offset, bool flip) {
     update();
 }
 
+void Viewport::setSectionPlane(const kernel::Frame* frame) {
+    if (!view_) initViewer();
+    if (!planeClip_.IsNull()) {
+        view_->RemoveClipPlane(planeClip_);
+        planeClip_.Nullify();
+    }
+    if (frame) {
+        // Keeps the half behind the plane. The plane sits a hair in front of
+        // the sketch so that curves drawn on it are not cut away themselves.
+        const gp_Dir n = dir(frame->normal);
+        const gp_Pnt o = pnt(frame->origin).Translated(gp_Vec(n) * 0.02);
+        planeClip_ = new Graphic3d_ClipPlane(gp_Pln(o, n.Reversed()));
+        planeClip_->SetCapping(true);
+        planeClip_->SetUseObjectMaterial(false);
+        planeClip_->SetCappingColor(rgb(0.95, 0.45, 0.35));
+        planeClip_->SetCappingHatchOn();
+        planeClip_->SetCappingHatch(Aspect_HS_DIAGONAL_45);
+        view_->AddClipPlane(planeClip_);
+    }
+    view_->Invalidate();
+    update();
+}
+
 // ----- Sketch editing support -----
 
 void Viewport::setTool(ViewportTool* tool) {

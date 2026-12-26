@@ -3,12 +3,14 @@
 #include "theme.h"
 
 #include "icons.h"
+#include "interface_icons.h"
 
 #include <QAction>
+#include <QActionGroup>
 #include <QLayout>
 #include <QResizeEvent>
 #include <QTimer>
-#include <QButtonGroup>
+#include <QCheckBox>
 #include <QCoreApplication>
 #include <QGridLayout>
 #include <QGroupBox>
@@ -17,6 +19,7 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
+#include <QSettings>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -24,11 +27,8 @@ namespace modeler::app {
 
 namespace {
 
-QToolButton* makeButton(QWidget* parent, const QString& icon, const QString& text, const QString& tip, bool big) {
+QToolButton* makeButton(QWidget* parent, bool big) {
     auto* b = new QToolButton(parent);
-    b->setIcon(icons::icon(icon));
-    b->setText(text);
-    b->setToolTip(tip);
     b->setAutoRaise(true);
     if (big) {
         b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
@@ -42,9 +42,8 @@ QToolButton* makeButton(QWidget* parent, const QString& icon, const QString& tex
     return b;
 }
 
-}  // namespace
-
-QString SketchPanel::constraintText(const sketch::Constraint& k) {
+// Names of the constraint types (context "SketchPanel").
+const char* constraintSource(const std::string& type) {
     static const std::map<std::string, const char*> names = {
         {"coincident", QT_TRANSLATE_NOOP("SketchPanel", "Coincident")},
         {"horizontal", QT_TRANSLATE_NOOP("SketchPanel", "Horizontal")},
@@ -66,8 +65,24 @@ QString SketchPanel::constraintText(const sketch::Constraint& k) {
         {"diameter", QT_TRANSLATE_NOOP("SketchPanel", "Diameter")},
         {"angle", QT_TRANSLATE_NOOP("SketchPanel", "Angle")},
     };
-    auto it = names.find(k.type);
-    QString text = it == names.end() ? QString::fromStdString(k.type) : QCoreApplication::translate("SketchPanel", it->second);
+    auto it = names.find(type);
+    return it == names.end() ? nullptr : it->second;
+}
+
+// Settings keys of the remembered options.
+const char* settingsKey(const QString& option) {
+    if (option == "constraints") return "sketch/showConstraints";
+    if (option == "dimensions") return "sketch/showDimensions";
+    if (option == "points") return "sketch/showPoints";
+    if (option == "snap") return "sketch/snap";
+    return nullptr;
+}
+
+}  // namespace
+
+QString SketchPanel::constraintText(const sketch::Constraint& k) {
+    const char* source = constraintSource(k.type);
+    QString text = source ? QCoreApplication::translate("SketchPanel", source) : QString::fromStdString(k.type);
     QStringList refs;
     for (const auto& r : k.refs) refs << QString::fromStdString(r);
     text += " (" + refs.join(", ") + ")";
@@ -75,111 +90,64 @@ QString SketchPanel::constraintText(const sketch::Constraint& k) {
     return text;
 }
 
-SketchPanel::SketchPanel(SketchEditor* editor, QWidget* parent) : QWidget(parent), editor_(editor) {
-    auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(10, 10, 10, 10);
-    layout->setSpacing(8);
+void SketchPanel::createActions() {
+    // `english` is the untranslated text, for the command search in both languages.
+    auto make = [this](const QIcon& icon, const char* text, const QString& tip) {
+        auto* a = new QAction(icon, tr(text), this);
+        a->setProperty("englishText", QString::fromUtf8(text));
+        a->setToolTip(tip);
+        a->setStatusTip(tip);
+        a->setEnabled(false);  // until a sketch is edited
+        return a;
+    };
 
-    auto* header = new QHBoxLayout();
-    auto* ic = new QLabel(this);
-    ic->setPixmap(icons::icon("sketch").pixmap(32, 32));
-    title_ = new QLabel(this);
-    QFont f = title_->font();
-    f.setPointSizeF(f.pointSizeF() * 1.25);
-    f.setBold(true);
-    title_->setFont(f);
-    header->addWidget(ic);
-    header->addWidget(title_, 1);
-    layout->addLayout(header);
-
-    hint_ = new QLabel(this);
-    hint_->setWordWrap(true);
-    hint_->setMinimumHeight(52);
-    theme::style(hint_, "color: {strong}; background: {hintBg}; border: 1px solid {hintBorder}; border-radius: 4px; padding: 6px;");
-    layout->addWidget(hint_);
-
-    // Drawing tools.
-    auto* draw = new QGroupBox(tr("Draw"), this);
-    auto* dg = new QGridLayout(draw);
-    dg->setSpacing(0);
-    auto* group = new QButtonGroup(this);
+    toolGroup_ = new QActionGroup(this);
+    toolGroup_->setExclusive(true);
     const struct {
         SketchEditor::Tool tool;
         const char* icon;
-        QString text, tip;
+        const char* text;
+        QString tip;
     } tools[] = {
-        {SketchEditor::Tool::Select, "select-tool", tr("Select"), tr("Select and drag points and curves (Esc)")},
-        {SketchEditor::Tool::Line, "line", tr("Line"), tr("Click points one after another; double-click or Esc ends (L)")},
-        {SketchEditor::Tool::Rectangle, "rectangle", tr("Rectangle"), tr("Click two opposite corners (R)")},
-        {SketchEditor::Tool::Circle, "circle", tr("Circle"), tr("Click the centre, then a point on the circle (C)")},
-        {SketchEditor::Tool::Arc, "arc", tr("Arc"), tr("Click the start, the end, then a point the arc passes through (A)")},
-        {SketchEditor::Tool::Spline, "spline", tr("Spline"), tr("Click the points of a smooth curve; double-click ends (S)")},
-        {SketchEditor::Tool::Point, "point", tr("Point"), tr("Click to place a point (P)")},
-        {SketchEditor::Tool::Dimension, "dimension", tr("Dimension"),
+        {SketchEditor::Tool::Select, "select-tool", QT_TR_NOOP("Select"), tr("Select and drag points and curves (Esc)")},
+        {SketchEditor::Tool::Line, "line", QT_TR_NOOP("Line"), tr("Click points one after another; double-click or Esc ends (L)")},
+        {SketchEditor::Tool::Rectangle, "rectangle", QT_TR_NOOP("Rectangle"), tr("Click two opposite corners (R)")},
+        {SketchEditor::Tool::Circle, "circle", QT_TR_NOOP("Circle"), tr("Click the centre, then a point on the circle (C)")},
+        {SketchEditor::Tool::Arc, "arc", QT_TR_NOOP("Arc"), tr("Click the start, the end, then a point the arc passes through (A)")},
+        {SketchEditor::Tool::Spline, "spline", QT_TR_NOOP("Spline"), tr("Click the points of a smooth curve; double-click ends (S)")},
+        {SketchEditor::Tool::Point, "point", QT_TR_NOOP("Point"), tr("Click to place a point (P)")},
+        {SketchEditor::Tool::Dimension, "dimension", QT_TR_NOOP("Dimension"),
          tr("Click a line, circle or arc, or two points, then type the value (D)")},
+        {SketchEditor::Tool::Trim, "trim", QT_TR_NOOP("Trim"), tr("Click the piece of a curve to cut away up to the curves crossing it (T)")},
+        {SketchEditor::Tool::Extend, "extend", QT_TR_NOOP("Extend"),
+         tr("Click near the end of a line or arc to lengthen it to the next curve (Shift+T)")},
+        {SketchEditor::Tool::Offset, "offset", QT_TR_NOOP("Offset"),
+         tr("Click a curve (its connected chain, or the selection), move the mouse and click, or type the distance (O)")},
+        {SketchEditor::Tool::Project, "project", QT_TR_NOOP("Project"),
+         tr("Click edges or faces of bodies to copy their outline into the sketch (J)")},
+        {SketchEditor::Tool::Fillet, "sketch-fillet", QT_TR_NOOP("Fillet"),
+         tr("Drag a corner where two lines meet, or click two lines, to round it (Shift+F)")},
     };
-    int i = 0;
     for (const auto& t : tools) {
-        auto* b = makeButton(draw, t.icon, t.text, t.tip, true);
-        b->setCheckable(true);
-        group->addButton(b);
-        dg->addWidget(b, i / 5, i % 5);
-        tools_[t.tool] = b;
-        connect(b, &QToolButton::clicked, this, [this, tool = t.tool] {
+        QAction* a = make(icons::icon(t.icon), t.text, t.tip);
+        a->setObjectName(QString("sketch:") + t.icon);
+        a->setCheckable(true);
+        toolGroup_->addAction(a);
+        toolActs_[t.tool] = a;
+        connect(a, &QAction::triggered, this, [this, tool = t.tool] {
             // Dimension with a selection applies at once.
             if (tool == SketchEditor::Tool::Dimension && !editor_->selection().empty() &&
                 editor_->tool() == SketchEditor::Tool::Select) {
                 const QString err = editor_->dimensionSelection();
                 if (!err.isEmpty()) hint_->setText("<span style='color:" + theme::hex(theme::Role::Error) + "'>" + err + "</span>");
                 refresh();
+                syncOptions();  // the tool stays Select
                 return;
             }
             editor_->setTool(tool);
         });
-        ++i;
     }
-    // Modifying tools share the grid (a separate group pushed Finish off short screens).
-    const struct {
-        SketchEditor::Tool tool;
-        const char* icon;
-        QString text, tip;
-    } mods[] = {
-        {SketchEditor::Tool::Trim, "trim", tr("Trim"), tr("Click the piece of a curve to cut away up to the curves crossing it (T)")},
-        {SketchEditor::Tool::Extend, "extend", tr("Extend"), tr("Click near the end of a line or arc to lengthen it to the next curve (Shift+T)")},
-        {SketchEditor::Tool::Offset, "offset", tr("Offset"),
-         tr("Click a curve (its connected chain, or the selection), move the mouse and click, or type the distance (O)")},
-        {SketchEditor::Tool::Project, "project", tr("Project"),
-         tr("Click edges or faces of bodies to copy their outline into the sketch (J)")},
-        {SketchEditor::Tool::Fillet, "sketch-fillet", tr("Fillet"),
-         tr("Drag a corner where two lines meet, or click two lines, to round it (Shift+F)")},
-    };
-    for (const auto& t : mods) {
-        auto* b = makeButton(draw, t.icon, t.text, t.tip, true);
-        b->setCheckable(true);
-        group->addButton(b);
-        dg->addWidget(b, i / 5, i % 5);
-        tools_[t.tool] = b;
-        connect(b, &QToolButton::clicked, this, [this, tool = t.tool] { editor_->setTool(tool); });
-        ++i;
-    }
-    construction_ = makeButton(draw, "construction", tr("Construction"),
-                               tr("Helper geometry: not part of profiles. Toggles the selected curves, or the mode for new "
-                                  "curves (X)"),
-                               true);
-    construction_->setCheckable(true);
-    dg->addWidget(construction_, i / 5, i % 5);
-    connect(construction_, &QToolButton::clicked, this, [this] {
-        editor_->toggleConstruction();
-        refresh();
-    });
-    draw->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    layout->addWidget(draw);
 
-
-    // Constraints.
-    auto* cons = new QGroupBox(tr("Constrain (select items first)"), this);
-    auto* cg = new QGridLayout(cons);
-    cg->setSpacing(0);
     const struct {
         const char* type;
         QString tip;
@@ -196,16 +164,203 @@ SketchPanel::SketchPanel(SketchEditor* editor, QWidget* parent) : QWidget(parent
         {"symmetric", tr("Two points symmetric about a line")},
         {"fix", tr("Fix in place")},
     };
-    i = 0;
     for (const auto& c : cs) {
-        auto* b = makeButton(cons, QString("c-") + c.type, QString(), c.tip, false);
-        cg->addWidget(b, i / 6, i % 6);
-        constraints_[c.type] = b;
-        connect(b, &QToolButton::clicked, this, [this, type = std::string(c.type)] {
+        const char* source = constraintSource(c.type);
+        auto* a = new QAction(icons::icon(QString("c-") + c.type), QCoreApplication::translate("SketchPanel", source), this);
+        a->setProperty("englishText", QString::fromUtf8(source));
+        a->setObjectName(QString("sketch:c-") + c.type);
+        a->setToolTip(c.tip + " — " + tr("select items first"));
+        a->setStatusTip(c.tip);
+        a->setEnabled(false);
+        constraintActs_.emplace_back(c.type, a);
+        connect(a, &QAction::triggered, this, [this, type = std::string(c.type)] {
             const QString err = editor_->applyConstraint(type);
             if (!err.isEmpty()) hint_->setText("<span style='color:" + theme::hex(theme::Role::Error) + "'>" + err + "</span>");
             refresh();
         });
+    }
+
+    // Options.
+    auto option = [&](const QString& key, const QIcon& icon, const char* text, const QString& tip, bool checkable) {
+        QAction* a = make(icon, text, tip);
+        a->setObjectName("sketch:" + key);
+        a->setCheckable(checkable);
+        if (const char* s = settingsKey(key)) a->setChecked(QSettings().value(s, true).toBool());
+        optionActs_.emplace_back(key, a);
+        return a;
+    };
+    QAction* showCons = option("constraints", uiIcon("show-constraints"), QT_TR_NOOP("Show Constraints"),
+                               tr("Show the signs of the constraints (H, V, =, ...) on the sketch"), true);
+    QAction* showDims = option("dimensions", uiIcon("show-dimensions"), QT_TR_NOOP("Show Dimensions"),
+                               tr("Show the dimension values on the sketch"), true);
+    QAction* showPts = option("points", uiIcon("show-points"), QT_TR_NOOP("Show Points"),
+                              tr("Show the points of the sketch; when off, only picked points and the one under the cursor are drawn"),
+                              true);
+    QAction* snap = option("snap", uiIcon("snap"), QT_TR_NOOP("Snap"),
+                           tr("New points snap to the grid, to points, to curves and line up with other points; Ctrl places freely"),
+                           true);
+    QAction* constr = option("construction", icons::icon("construction"), QT_TR_NOOP("Construction Mode"),
+                             tr("Helper geometry: not part of profiles. Toggles the selected curves, or the mode for new "
+                                "curves (X)"),
+                             true);
+    constr->setIconText(tr("Construction"));
+    showCons->setIconText(tr("Constraints"));
+    showDims->setIconText(tr("Dimensions"));
+    showPts->setIconText(tr("Points"));
+    QAction* look = option("look-at", uiIcon("look-at"), QT_TR_NOOP("Look At"),
+                           tr("Turn the camera to look straight at the sketch plane"), false);
+    QAction* section = option("section", uiIcon("section-plane"), QT_TR_NOOP("Section"),
+                              tr("Cut the model at the sketch plane to see what is behind it; off again when the sketch ends"),
+                              true);
+    auto remember = [](const QString& key) {
+        return [key](bool on) {
+            if (const char* s = settingsKey(key)) QSettings().setValue(s, on);
+        };
+    };
+    connect(showCons, &QAction::toggled, editor_, &SketchEditor::setShowConstraints);
+    connect(showDims, &QAction::toggled, editor_, &SketchEditor::setShowDimensions);
+    connect(showPts, &QAction::toggled, editor_, &SketchEditor::setShowPoints);
+    connect(snap, &QAction::toggled, editor_, &SketchEditor::setSnap);
+    connect(showCons, &QAction::toggled, this, remember("constraints"));
+    connect(showDims, &QAction::toggled, this, remember("dimensions"));
+    connect(showPts, &QAction::toggled, this, remember("points"));
+    connect(snap, &QAction::toggled, this, remember("snap"));
+    editor_->setShowConstraints(showCons->isChecked());
+    editor_->setShowDimensions(showDims->isChecked());
+    editor_->setShowPoints(showPts->isChecked());
+    editor_->setSnap(snap->isChecked());
+    connect(constr, &QAction::triggered, this, [this] {
+        editor_->toggleConstruction();
+        refresh();
+        syncOptions();
+    });
+    connect(look, &QAction::triggered, this, [this] {
+        if (editor_->isActive()) editor_->viewport()->lookAlong(editor_->frame(), true);
+    });
+    connect(section, &QAction::toggled, this, &SketchPanel::setSection);
+
+    finishAct_ = make(icons::icon("finish-sketch"), QT_TR_NOOP("Finish Sketch"), tr("Store the sketch in the timeline (Enter)"));
+    finishAct_->setObjectName("sketch:finish");
+    finishAct_->setIconText(tr("Finish"));
+    cancelAct_ = make(uiIcon("cancel"), QT_TR_NOOP("Cancel Sketch"), tr("Leave the sketch without keeping the changes"));
+    cancelAct_->setObjectName("sketch:cancel");
+    cancelAct_->setIconText(tr("Cancel"));
+    connect(finishAct_, &QAction::triggered, this, &SketchPanel::finished);
+    connect(cancelAct_, &QAction::triggered, this, &SketchPanel::cancelled);
+}
+
+SketchPanel::SketchPanel(SketchEditor* editor, QWidget* parent) : QWidget(parent), editor_(editor) {
+    createActions();
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(10, 10, 10, 10);
+    layout->setSpacing(8);
+
+    auto* header = new QHBoxLayout();
+    auto* ic = new QLabel(this);
+    ic->setPixmap(icons::icon("sketch").pixmap(32, 32));
+    title_ = new QLabel(this);
+    QFont f = title_->font();
+    f.setPointSizeF(f.pointSizeF() * 1.25);
+    f.setBold(true);
+    title_->setFont(f);
+    header->addWidget(ic);
+    header->addWidget(title_, 1);
+    layout->addLayout(header);
+    // Big buttons that end the sketch, always in sight at the top.
+    auto* buttons = new QHBoxLayout();
+    buttons->setSpacing(8);
+    auto* finish = new QPushButton(finishAct_->icon(), finishAct_->text(), this);
+    finish->setObjectName("sketchFinish");
+    finish->setToolTip(finishAct_->toolTip());
+    finish->setDefault(true);
+    finish->setIconSize(QSize(22, 22));
+    finish->setMinimumHeight(38);
+    theme::style(finish, "QPushButton#sketchFinish { background: {accent}; color: {base}; font-weight: bold; border: none; "
+                         "border-radius: 5px; padding: 6px 14px; } QPushButton#sketchFinish:hover { background: {info}; }");
+    finish_ = finish;
+    auto* cancel = new QPushButton(cancelAct_->icon(), tr("Cancel"), this);
+    cancel->setToolTip(cancelAct_->toolTip());
+    cancel->setIconSize(QSize(18, 18));
+    cancel->setMinimumHeight(38);
+    cancel_ = cancel;
+    buttons->addWidget(finish, 3);
+    buttons->addWidget(cancel, 2);
+    layout->addLayout(buttons);
+    connect(finish, &QPushButton::clicked, this, &SketchPanel::finished);
+    connect(cancel, &QPushButton::clicked, this, &SketchPanel::cancelled);
+
+    hint_ = new QLabel(this);
+    hint_->setWordWrap(true);
+    hint_->setMinimumHeight(52);
+    theme::style(hint_, "color: {strong}; background: {hintBg}; border: 1px solid {hintBorder}; border-radius: 4px; padding: 6px;");
+    layout->addWidget(hint_);
+
+    // Options: what the sketch shows, snapping, construction, the view.
+    auto* opts = new QGroupBox(tr("Options"), this);
+    auto* og = new QGridLayout(opts);
+    og->setContentsMargins(8, 6, 8, 6);
+    og->setHorizontalSpacing(12);
+    og->setVerticalSpacing(4);
+    const char* boxes[] = {"constraints", "snap", "dimensions", "construction", "points", "section"};
+    int i = 0;
+    for (const char* key : boxes) {
+        QAction* a = optionAction(key);
+        auto* box = new QCheckBox(a->iconText(), opts);
+        box->setToolTip(a->toolTip());
+        box->setChecked(a->isChecked());
+        box->setEnabled(a->isEnabled());
+        og->addWidget(box, i / 2, i % 2);
+        optionBoxes_[key] = box;
+        connect(box, &QCheckBox::clicked, a, [a, box] {
+            if (a->isChecked() != box->isChecked()) a->trigger();
+        });
+        connect(a, &QAction::toggled, box, [box](bool on) {
+            QSignalBlocker b(box);
+            box->setChecked(on);
+        });
+        connect(a, &QAction::changed, box, [a, box] { box->setEnabled(a->isEnabled()); });
+        ++i;
+    }
+    auto* look = new QToolButton(opts);
+    look->setDefaultAction(optionAction("look-at"));
+    look->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    look->setIconSize(QSize(20, 20));
+    og->addWidget(look, i / 2, 0, 1, 2, Qt::AlignLeft);
+    opts->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    layout->addWidget(opts);
+
+    // Drawing and modifying tools (also on the Sketch tab of the toolbar).
+    auto* draw = new QGroupBox(tr("Draw"), this);
+    auto* dg = new QGridLayout(draw);
+    dg->setSpacing(0);
+    i = 0;
+    for (auto tool : {SketchEditor::Tool::Select, SketchEditor::Tool::Line, SketchEditor::Tool::Rectangle,
+                      SketchEditor::Tool::Circle, SketchEditor::Tool::Arc, SketchEditor::Tool::Spline,
+                      SketchEditor::Tool::Point, SketchEditor::Tool::Dimension, SketchEditor::Tool::Trim,
+                      SketchEditor::Tool::Extend, SketchEditor::Tool::Offset, SketchEditor::Tool::Project,
+                      SketchEditor::Tool::Fillet}) {
+        auto* b = makeButton(draw, false);
+        b->setDefaultAction(toolActs_[tool]);
+        dg->addWidget(b, i / 7, i % 7);
+        tools_[tool] = b;
+        ++i;
+    }
+    construction_ = makeButton(draw, false);
+    construction_->setDefaultAction(optionAction("construction"));
+    dg->addWidget(construction_, i / 7, i % 7);
+    draw->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    layout->addWidget(draw);
+
+    // Constraints.
+    auto* cons = new QGroupBox(tr("Constrain (select items first)"), this);
+    auto* cg = new QGridLayout(cons);
+    cg->setSpacing(0);
+    i = 0;
+    for (const auto& [type, a] : constraintActs_) {
+        auto* b = makeButton(cons, false);
+        b->setDefaultAction(a);
+        cg->addWidget(b, i / 6, i % 6);
+        constraints_[type] = b;
         ++i;
     }
     cons->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
@@ -215,11 +370,13 @@ SketchPanel::SketchPanel(SketchEditor* editor, QWidget* parent) : QWidget(parent
     status_->setWordWrap(true);
     layout->addWidget(status_);
 
+    auto* listRow = new QHBoxLayout();
     auto* listLabel = new QLabel(tr("Constraints and dimensions:"), this);
     listLabel->setToolTip(tr("Double-click a dimension to change it"));
     listLabel->setWordWrap(true);
     theme::style(listLabel, "color: {muted};");
-    layout->addWidget(listLabel);
+    listRow->addWidget(listLabel, 1);
+    layout->addLayout(listRow);
     list_ = new QListWidget(this);
     list_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     list_->setMinimumHeight(70);  // grows with the dock; Finish stays visible on small screens
@@ -237,27 +394,16 @@ SketchPanel::SketchPanel(SketchEditor* editor, QWidget* parent) : QWidget(parent
             return;
         }
     });
-    auto* del = new QPushButton(icons::icon("delete"), tr("Delete constraint"), this);
-    connect(del, &QPushButton::clicked, this, [this] {
+    auto* del = new QToolButton(this);
+    del->setIcon(icons::icon("delete"));
+    del->setAutoRaise(true);
+    del->setToolTip(tr("Delete the selected constraints"));
+    connect(del, &QToolButton::clicked, this, [this] {
         for (auto* item : list_->selectedItems()) editor_->removeConstraint(item->data(Qt::UserRole).toString().toStdString());
         refresh();
     });
-    del->setText(QString());
-    del->setToolTip(tr("Delete the selected constraints"));
+    listRow->addWidget(del);
 
-    auto* buttons = new QHBoxLayout();
-    buttons->addWidget(del);
-    auto* finish = new QPushButton(icons::icon("finish-sketch"), tr("Finish Sketch"), this);
-    finish->setToolTip(tr("Store the sketch in the timeline (Enter)"));
-    finish->setDefault(true);
-    finish_ = finish;
-    auto* cancel = new QPushButton(tr("Cancel"), this);
-    buttons->addStretch(1);
-    buttons->addWidget(finish);
-    buttons->addWidget(cancel);
-    layout->addLayout(buttons);
-    connect(finish, &QPushButton::clicked, this, &SketchPanel::finished);
-    connect(cancel, &QPushButton::clicked, this, &SketchPanel::cancelled);
 
     // Keyboard shortcuts while sketching.
     auto shortcut = [this](const QKeySequence& key, std::function<void()> fn) {
@@ -281,21 +427,80 @@ SketchPanel::SketchPanel(SketchEditor* editor, QWidget* parent) : QWidget(parent
     shortcut(Qt::Key_O, [this] { editor_->setTool(SketchEditor::Tool::Offset); });
     shortcut(QKeySequence(Qt::SHIFT | Qt::Key_F), [this] { editor_->setTool(SketchEditor::Tool::Fillet); });  // F is Fit All
     shortcut(Qt::Key_J, [this] { editor_->setTool(SketchEditor::Tool::Project); });
-    shortcut(Qt::Key_X, [this] {
-        editor_->toggleConstruction();
-        refresh();
-    });
+    shortcut(Qt::Key_X, [this] { optionAction("construction")->trigger(); });
     // Delete is the main window's "remove" key; it deletes sketch items while sketching.
 
     connect(editor_, &SketchEditor::changed, this, &SketchPanel::refresh);
     connect(editor_, &SketchEditor::toolChanged, this, [this] {
-        for (auto& [tool, b] : tools_) b->setChecked(tool == editor_->tool());
-        construction_->setChecked(editor_->constructionMode());
+        syncOptions();
         updateHint();
     });
+    connect(editor_, &SketchEditor::activeChanged, this, &SketchPanel::sessionChanged);
     connect(editor_, &SketchEditor::message, this,
             [this](const QString& m) { hint_->setText("<span style='color:" + theme::hex(theme::Role::Warning) + "'>" + m + "</span>"); });
     setMinimumWidth(320);
+}
+
+QAction* SketchPanel::toolAction(SketchEditor::Tool tool) const {
+    auto it = toolActs_.find(tool);
+    return it == toolActs_.end() ? nullptr : it->second;
+}
+
+QAction* SketchPanel::constraintAction(const std::string& type) const {
+    for (const auto& [t, a] : constraintActs_)
+        if (t == type) return a;
+    return nullptr;
+}
+
+QAction* SketchPanel::optionAction(const QString& name) const {
+    for (const auto& [k, a] : optionActs_)
+        if (k == name) return a;
+    return nullptr;
+}
+
+QCheckBox* SketchPanel::optionBox(const QString& name) const {
+    auto it = optionBoxes_.find(name);
+    return it == optionBoxes_.end() ? nullptr : it->second;
+}
+
+std::vector<std::pair<QString, QAction*>> SketchPanel::actions() const {
+    std::vector<std::pair<QString, QAction*>> out;
+    for (QAction* a : toolGroup_->actions()) out.emplace_back(a->objectName().mid(7), a);
+    for (const auto& [t, a] : constraintActs_) out.emplace_back("c-" + QString::fromStdString(t), a);
+    for (const auto& [k, a] : optionActs_) out.emplace_back(k == "constraints" || k == "dimensions" || k == "points" ? "show-" + k : k, a);
+    out.emplace_back("finish", finishAct_);
+    out.emplace_back("cancel", cancelAct_);
+    return out;
+}
+
+void SketchPanel::syncOptions() {
+    for (auto& [tool, a] : toolActs_) a->setChecked(tool == editor_->tool());
+    if (QAction* c = optionAction("construction")) {
+        QSignalBlocker b(c);
+        c->setChecked(editor_->constructionMode());
+        if (QCheckBox* box = optionBox("construction")) {
+            QSignalBlocker bb(box);
+            box->setChecked(editor_->constructionMode());
+        }
+    }
+}
+
+void SketchPanel::sessionChanged(bool active) {
+    for (const auto& [key, a] : actions()) a->setEnabled(active);
+    if (!active) {
+        if (QAction* s = optionAction("section"); s && s->isChecked()) s->setChecked(false);  // the cut ends with the sketch
+        editor_->viewport()->setSectionPlane(nullptr);
+    }
+}
+
+void SketchPanel::setSection(bool on) {
+    Viewport* v = editor_->viewport();
+    if (on && editor_->isActive()) {
+        const kernel::Frame f = editor_->frame();
+        v->setSectionPlane(&f);
+    } else {
+        v->setSectionPlane(nullptr);
+    }
 }
 
 QToolButton* SketchPanel::toolButton(SketchEditor::Tool tool) const {
@@ -310,8 +515,7 @@ QToolButton* SketchPanel::constraintButton(const std::string& type) const {
 
 void SketchPanel::start(const QString& title) {
     title_->setText(title);
-    for (auto& [tool, b] : tools_) b->setChecked(tool == editor_->tool());
-    construction_->setChecked(editor_->constructionMode());
+    syncOptions();
     updateHint();
     refresh();
 }
@@ -395,7 +599,7 @@ void SketchPanel::refresh() {
         item->setIcon(icons::icon(iconName));
         if (std::find(r.failing.begin(), r.failing.end(), k.id) != r.failing.end()) item->setForeground(theme::color(theme::Role::Error));
     }
-    construction_->setChecked(editor_->constructionMode());
+    syncOptions();
 }
 
 void SketchPanel::resizeEvent(QResizeEvent* e) {
