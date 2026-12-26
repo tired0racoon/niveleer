@@ -1,0 +1,9 @@
+{
+  "kind": "printer",
+  "id": "generic-180",
+  "name": "Generic 180 mm",
+  "bed": { "shape": "rectangular", "x": 180, "y": 180, "z": 180, "originAtCenter": false },
+  "nozzle": 0.4,
+  "layerHeight": { "min": 0.08, "max": 0.32 },
+  "maxPlates": 16
+}

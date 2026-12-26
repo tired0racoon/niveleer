@@ -1,0 +1,12 @@
+{
+  "kind": "material",
+  "id": "generic-pla-cf",
+  "name": "Generic PLA-CF",
+  "family": "PLA",
+  "density": 1.29,
+  "filamentDiameter": 1.75,
+  "costPerKg": 35,
+  "shrinkage": { "xy": 0.2, "z": 0.2 },
+  "fitClearance": 0.2,
+  "color": "#3A3A3A"
+}

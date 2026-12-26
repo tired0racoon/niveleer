@@ -1,0 +1,12 @@
+{
+  "kind": "material",
+  "id": "generic-abs",
+  "name": "Generic ABS",
+  "family": "ABS",
+  "density": 1.04,
+  "filamentDiameter": 1.75,
+  "costPerKg": 22,
+  "shrinkage": { "xy": 0.7, "z": 0.7 },
+  "fitClearance": 0.3,
+  "color": "#D94A4A"
+}

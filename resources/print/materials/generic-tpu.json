@@ -1,0 +1,12 @@
+{
+  "kind": "material",
+  "id": "generic-tpu",
+  "name": "Generic TPU 95A",
+  "family": "TPU",
+  "density": 1.21,
+  "filamentDiameter": 1.75,
+  "costPerKg": 30,
+  "shrinkage": { "xy": 0.5, "z": 0.5 },
+  "fitClearance": 0.3,
+  "color": "#3DBA6C"
+}

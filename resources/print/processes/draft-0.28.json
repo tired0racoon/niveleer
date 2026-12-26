@@ -1,0 +1,11 @@
+{
+  "kind": "process",
+  "id": "draft-0.28",
+  "name": "Draft 0.28 mm",
+  "layerHeight": 0.28,
+  "walls": 2,
+  "lineWidth": 0,
+  "topLayers": 3,
+  "bottomLayers": 3,
+  "infill": 10
+}

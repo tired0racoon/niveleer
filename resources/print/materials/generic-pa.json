@@ -1,0 +1,12 @@
+{
+  "kind": "material",
+  "id": "generic-pa",
+  "name": "Generic PA (nylon)",
+  "family": "PA",
+  "density": 1.14,
+  "filamentDiameter": 1.75,
+  "costPerKg": 45,
+  "shrinkage": { "xy": 1.0, "z": 1.0 },
+  "fitClearance": 0.3,
+  "color": "#EDE6C8"
+}

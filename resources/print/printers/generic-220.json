@@ -1,0 +1,9 @@
+{
+  "kind": "printer",
+  "id": "generic-220",
+  "name": "Generic 220 mm",
+  "bed": { "shape": "rectangular", "x": 220, "y": 220, "z": 250, "originAtCenter": false },
+  "nozzle": 0.4,
+  "layerHeight": { "min": 0.08, "max": 0.32 },
+  "maxPlates": 16
+}

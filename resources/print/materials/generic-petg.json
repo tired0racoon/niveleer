@@ -1,0 +1,12 @@
+{
+  "kind": "material",
+  "id": "generic-petg",
+  "name": "Generic PETG",
+  "family": "PETG",
+  "density": 1.27,
+  "filamentDiameter": 1.75,
+  "costPerKg": 22,
+  "shrinkage": { "xy": 0.4, "z": 0.4 },
+  "fitClearance": 0.25,
+  "color": "#4A90D9"
+}

@@ -1,0 +1,12 @@
+{
+  "kind": "material",
+  "id": "generic-pla",
+  "name": "Generic PLA",
+  "family": "PLA",
+  "density": 1.24,
+  "filamentDiameter": 1.75,
+  "costPerKg": 20,
+  "shrinkage": { "xy": 0.3, "z": 0.3 },
+  "fitClearance": 0.2,
+  "color": "#F2F2F2"
+}
