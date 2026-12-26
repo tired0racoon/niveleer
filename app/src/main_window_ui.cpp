@@ -63,8 +63,11 @@ constexpr int kBodyIdRole = Qt::UserRole + 2;
 constexpr int kOriginRole = Qt::UserRole + 3;
 
 // Tabs from left to right; tabs of other names go before View.
+// Tabs from left to right; tabs of other names go before View. The Insert
+// tab of the generated commands may be named in the language of the interface.
 int tabRank(const QString& tab) {
     if (tab == "Model") return 0;
+    if (tab == "Insert" || tab == QCoreApplication::translate("modeler::app::MainWindow", "Insert")) return 5;
     if (tab == "Sketch") return 10;
     if (tab == "Print") return 20;
     if (tab == "View") return 40;
@@ -296,6 +299,7 @@ QString MainWindow::toolbarTabTitle(const QString& tab) const {
     if (tab == "Model") return tr("Model");
     if (tab == "Sketch") return tr("Sketch");
     if (tab == "Print") return tr("Print");
+    if (tab == "Insert") return tr("Insert");
     if (tab == "View") return tr("View");
     return tab;
 }
@@ -432,7 +436,66 @@ QWidget* MainWindow::addToolbarItems(const QString& tab, const QString& title, c
         row->insertWidget(row->count() - 1, sep);
     }
     row->insertWidget(row->count() - 1, box);
+    // Tabs and separators follow the groups that come, go or hide. Later,
+    // when everything is in place; posted to the window, so nothing runs
+    // once it is gone.
+    auto later = [this] { QTimer::singleShot(0, this, [this] { refreshRibbonTabs(); }); };
+    connect(box, &QObject::destroyed, this, later);
+    for (QToolButton* b : box->findChildren<QToolButton*>()) {
+        QList<QAction*> acts = b->menu() ? b->menu()->actions() : QList<QAction*>{};
+        if (QAction* a = b->defaultAction(); a && !acts.contains(a)) acts << a;
+        for (QAction* a : acts) connect(a, &QAction::visibleChanged, this, later);
+    }
+    later();
     return box;
+}
+
+void MainWindow::refreshRibbonTabs() {
+    if (!ribbon_) return;
+    for (int i = 0; i < ribbon_->count(); ++i) {
+        auto* scroll = qobject_cast<QScrollArea*>(ribbon_->widget(i));
+        QWidget* inner = scroll ? scroll->widget() : nullptr;
+        auto* row = inner ? qobject_cast<QHBoxLayout*>(inner->layout()) : nullptr;
+        if (!row) continue;
+        // A button shows while one of its commands does; a group while one
+        // of its buttons does; a separator only between shown groups.
+        int groups = 0;
+        QWidget* separator = nullptr;
+        for (int k = 0; k < row->count(); ++k) {
+            QWidget* w = row->itemAt(k)->widget();
+            if (!w) continue;
+            if (w->objectName() == "toolbarGroup") {
+                bool shown = false;
+                for (QToolButton* b : w->findChildren<QToolButton*>()) {
+                    QList<QAction*> acts = b->menu() ? b->menu()->actions() : QList<QAction*>{};
+                    if (b->defaultAction()) acts << b->defaultAction();
+                    const bool on = acts.isEmpty() ||
+                                    std::any_of(acts.begin(), acts.end(), [](QAction* a) { return a->isVisible(); });
+                    b->setHidden(!on);
+                    shown = shown || on;
+                }
+                w->setHidden(!shown);
+                if (shown) {
+                    if (separator) separator->setHidden(false);
+                    separator = nullptr;
+                    ++groups;
+                }
+            } else if (qobject_cast<QFrame*>(w)) {
+                w->setHidden(true);
+                if (groups > 0) separator = w;
+            }
+        }
+        // The Sketch tab follows the sketch session; any other shows while
+        // it has a group to show.
+        if (scroll->property("tabId").toString() != "Sketch") ribbon_->setTabVisible(i, groups > 0);
+    }
+    // Never stay on a hidden tab.
+    if (ribbon_->currentIndex() >= 0 && !ribbon_->isTabVisible(ribbon_->currentIndex()))
+        for (int i = 0; i < ribbon_->count(); ++i)
+            if (ribbon_->isTabVisible(i)) {
+                ribbon_->setCurrentIndex(i);
+                break;
+            }
 }
 
 // ----- Initialisation after the docks -----
@@ -709,16 +772,52 @@ void MainWindow::smokeInterface(SmokeKit& kit) {
         const QStringList ids = tabIds();
         out << "     tabs: " << ids.join(", ") << "\n";
         int last = -1;
-        for (const char* t : {"Model", "Sketch", "Print", "View"}) {
-            const int at = ids.indexOf(t);
+        for (const char* t : {"Model", "Insert", "Sketch", "Print", "View"}) {
+            int at = ids.indexOf(t);
+            if (QString(t) == "Insert" && at < 0) at = ids.indexOf(tr("Insert"));
             if (at < 0) {
-                if (QString(t) != "Print") throw std::runtime_error(std::string("no tab ") + t);
+                if (QString(t) != "Print" && QString(t) != "Insert") throw std::runtime_error(std::string("no tab ") + t);
                 continue;
             }
             if (at < last) throw std::runtime_error(std::string("tab out of order: ") + t);
             last = at;
         }
         if (ribbon_->isTabVisible(tabIndex("Sketch"))) throw std::runtime_error("the Sketch tab shows without a sketch");
+        // A group whose commands are all hidden hides, and so does a tab left
+        // without a group; a group that goes away takes its tab with it.
+        {
+            auto* a1 = new QAction("Smoke one", this);
+            auto* a2 = new QAction("Smoke two", this);
+            QWidget* g1 = addToolbarItems("SmokeTab", "One", {{a1}}, GroupStyle::Big);
+            QWidget* g2 = addToolbarItems("SmokeTab", "Two", {{a2}}, GroupStyle::Big);
+            kit.pump();
+            const int at = tabIndex("SmokeTab");
+            if (at < 0 || !ribbon_->isTabVisible(at)) throw std::runtime_error("a new tab does not show");
+            if (at > tabIndex("View")) throw std::runtime_error("View is not the last tab");
+            a1->setVisible(false);
+            kit.pump();
+            if (!g1->isHidden() || g2->isHidden()) throw std::runtime_error("a group of hidden commands still shows");
+            a2->setVisible(false);
+            kit.pump();
+            if (ribbon_->isTabVisible(tabIndex("SmokeTab"))) throw std::runtime_error("a tab without groups still shows");
+            a2->setVisible(true);
+            kit.pump();
+            if (!ribbon_->isTabVisible(tabIndex("SmokeTab")) || g2->isHidden())
+                throw std::runtime_error("the tab did not come back with its command");
+            delete g2;
+            kit.pump();
+            if (ribbon_->isTabVisible(tabIndex("SmokeTab"))) throw std::runtime_error("a tab whose groups went still shows");
+            QWidget* page = ribbon_->widget(tabIndex("SmokeTab"));
+            ribbon_->removeTab(tabIndex("SmokeTab"));
+            delete page;
+            delete a1;
+            delete a2;
+            kit.pump();
+            out << "     empty groups and tabs hide\n";
+        }
+        // Groups that do not fit scroll; they never widen the window.
+        if (ribbon_->minimumSizeHint().width() > 900)
+            throw std::runtime_error("the toolbar wants " + std::to_string(ribbon_->minimumSizeHint().width()) + " px");
         // Related commands share a button with a menu that remembers the last one used.
         QToolButton* prim = nullptr;
         for (QToolButton* b : ribbon_->findChildren<QToolButton*>())

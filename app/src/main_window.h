@@ -88,6 +88,10 @@ private:
     QDockWidget* createBrowserDock();   // filter field and tree with an eye on every row
     void applyBrowserFilter();
     void sketchSessionChanged(bool active);
+    // Hides groups whose commands are all hidden, the separators next to
+    // them and tabs left without a group (the Sketch tab shows only while
+    // a sketch is edited).
+    void refreshRibbonTabs();
     // Finish and Cancel at the right end of the toolbar while a sketch, a
     // command or render mode is active. A panel of a package placed in the
     // right dock gets them too when its page widget has the dynamic
