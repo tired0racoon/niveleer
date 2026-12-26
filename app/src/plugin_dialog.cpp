@@ -40,7 +40,8 @@ const char* const kBuiltInTexts[] = {
 QString text(const std::string& s) {
     for (const char* t : kBuiltInTexts)
         if (s == t) return QCoreApplication::translate("Plugins", t);
-    return qs(s);
+    // Other built-in plugins keep their texts in their own .ts files ("Plugins" context).
+    return s.empty() ? QString() : QCoreApplication::translate("Plugins", s.c_str());
 }
 
 template <class T>
@@ -61,6 +62,12 @@ QString PluginDialog::provides(const pluginhost::PluginRecord& r) {
     if (!r.importers.empty()) parts << tr("Import: %1").arg(formats(r.importers).join(", "));
     if (!r.exporters.empty()) parts << tr("Export: %1").arg(formats(r.exporters).join(", "));
     for (auto* rr : r.renderers) parts << tr("Renderer: %1").arg(QString::fromUtf8(rr->displayName()));
+    // SDK 4: commands (translated through the "Commands" context) and history features.
+    QStringList commands;
+    for (const auto& c : r.commands) commands << QCoreApplication::translate("Commands", c.name.c_str());
+    if (!commands.isEmpty()) parts << tr("Commands: %1").arg(commands.join(", "));
+    if (!r.features.empty() && commands.isEmpty()) parts << tr("History features: %1").arg(r.features.size());
+    if (!r.featureError.empty()) parts << tr("Features refused: %1").arg(qs(r.featureError));
     return parts.join(" · ");
 }
 

@@ -10,3 +10,8 @@ foreach(lib modeler_print modeler_analysis modeler_mesh modeler_gen_fasteners mo
   endif()
 endforeach()
 add_dependencies(modeler_cli modeler_formats)
+# The generator plugins in the plugins folder resolve the feature library from
+# the program on Linux and macOS (SDK v4 native path).
+if(COMMAND modeler_enable_native_plugins)
+  modeler_enable_native_plugins(modeler_cli)
+endif()
