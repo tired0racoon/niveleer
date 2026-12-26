@@ -6,6 +6,9 @@
 
 #include <QDialog>
 
+#include <set>
+#include <string>
+
 class QLabel;
 class QTableWidget;
 
@@ -16,6 +19,9 @@ class ParametersDialog : public QDialog {
 public:
     explicit ParametersDialog(const core::ParameterTable& table, QWidget* parent = nullptr);
     const core::ParameterTable& table() const { return table_; }
+    // Parameters shown as sliders in the Customize window (the Customize column).
+    void setCustomizable(const std::set<std::string>& names);
+    std::set<std::string> customizable() const;
 
 private:
     void addRow(const core::Parameter& p);

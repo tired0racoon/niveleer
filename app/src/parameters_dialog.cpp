@@ -16,7 +16,7 @@
 namespace modeler::app {
 
 namespace {
-enum Column { Name, Expression, Kind, Value, Comment, ColumnCount };
+enum Column { Name, Expression, Kind, Value, Customize, Comment, ColumnCount };
 }
 
 ParametersDialog::ParametersDialog(const core::ParameterTable& table, QWidget* parent)
@@ -26,7 +26,8 @@ ParametersDialog::ParametersDialog(const core::ParameterTable& table, QWidget* p
     auto* layout = new QVBoxLayout(this);
 
     grid_ = new QTableWidget(0, ColumnCount, this);
-    grid_->setHorizontalHeaderLabels({tr("Name"), tr("Expression"), tr("Type"), tr("Value"), tr("Comment")});
+    grid_->setHorizontalHeaderLabels({tr("Name"), tr("Expression"), tr("Type"), tr("Value"), tr("Customize"), tr("Comment")});
+    grid_->horizontalHeaderItem(Customize)->setToolTip(tr("Show it as a slider in the Customize window"));
     grid_->horizontalHeader()->setSectionResizeMode(Comment, QHeaderView::Stretch);
     grid_->verticalHeader()->hide();
     layout->addWidget(grid_);
@@ -84,6 +85,11 @@ void ParametersDialog::addRow(const core::Parameter& p) {
     auto* value = new QTableWidgetItem();
     value->setFlags(Qt::ItemIsEnabled);
     grid_->setItem(r, Value, value);
+    auto* custom = new QTableWidgetItem();
+    custom->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
+    custom->setCheckState(Qt::Unchecked);
+    custom->setToolTip(tr("Show it as a slider in the Customize window"));
+    grid_->setItem(r, Customize, custom);
     grid_->setItem(r, Comment, new QTableWidgetItem(QString::fromStdString(p.comment)));
 }
 
@@ -152,6 +158,23 @@ void ParametersDialog::accept() {
     }
     table_ = t;
     QDialog::accept();
+}
+
+
+void ParametersDialog::setCustomizable(const std::set<std::string>& names) {
+    QSignalBlocker block(grid_);
+    for (int r = 0; r < grid_->rowCount(); ++r) {
+        const std::string name = grid_->item(r, Name)->text().trimmed().toStdString();
+        grid_->item(r, Customize)->setCheckState(names.count(name) ? Qt::Checked : Qt::Unchecked);
+    }
+}
+
+std::set<std::string> ParametersDialog::customizable() const {
+    std::set<std::string> out;
+    for (int r = 0; r < grid_->rowCount(); ++r)
+        if (grid_->item(r, Customize)->checkState() == Qt::Checked)
+            out.insert(grid_->item(r, Name)->text().trimmed().toStdString());
+    return out;
 }
 
 }  // namespace modeler::app
