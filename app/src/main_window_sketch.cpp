@@ -52,7 +52,7 @@ QString MainWindow::objectName(const std::string& id) const {
 }
 
 void MainWindow::refreshSceneExtras() {
-    if (viewport_->renderMode()) {  // only the bodies are part of the picture
+    if (viewport_->renderMode() || viewport_->printView()) {  // only the bodies are part of the picture or the plate
         viewport_->setSketches({}, {});
         viewport_->setPlanes({}, {});
         viewport_->setConstruction({}, {}, {});

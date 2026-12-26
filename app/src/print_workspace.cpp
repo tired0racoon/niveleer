@@ -29,6 +29,7 @@
 #include <gp_Circ.hxx>
 #include <gp_QuaternionSLerp.hxx>
 
+#include <QTabWidget>
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
@@ -631,9 +632,14 @@ void PrintWorkspace::setActive(bool on) {
         w_->dockStack_->setCurrentWidget(panel_);
         w_->panelDock_->setWindowTitle(pt("Print"));
         w_->panelDock_->show();
+        // The Print tab of the toolbar comes forward with the print view.
+        for (int i = 0; w_->ribbon_ && i < w_->ribbon_->count(); ++i)
+            if (w_->ribbon_->widget(i)->property("tabId").toString() == "Print" && w_->ribbon_->isTabVisible(i))
+                w_->ribbon_->setCurrentIndex(i);
         plan();
         pushView();
         v->setBodies(w_->model_.bodies(), w_->hidden_);
+        w_->refreshSceneExtras();  // sketches and planes stay with the design
         updatePanel();
         fitBeds();
         w_->statusBar()->showMessage(pt("Print view: drag a part to move it, click Lay Flat and a face to rest it on "
@@ -651,6 +657,7 @@ void PrintWorkspace::setActive(bool on) {
         v->setOverlay("print-ring", {});
         if (!w_->commandActive()) v->clearHandles();
         v->setBodies(w_->model_.bodies(), w_->hidden_);
+        w_->refreshSceneExtras();  // sketches and planes stay with the design
         if (w_->dockStack_->currentWidget() == panel_) w_->showIdlePanel();
     }
     updateActions();

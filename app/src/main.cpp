@@ -240,6 +240,11 @@ int main(int argc, char** argv) {
         modeler::app::setQuietErrors(true);
         return w.runTeapot3Demo(i + 1 < args.size() ? args[i + 1] : QStringLiteral("teapot3-demo"));
     }
+    if (const int i = args.indexOf("--demo-print"); i >= 0) {
+        modeler::app::setQuietErrors(true);
+        const QString dir = i + 1 < args.size() ? args[i + 1] : QStringLiteral("print-demo");
+        return w.runPrintDemo(dir, i + 2 < args.size() ? args[i + 2] : QString());
+    }
     if (const int i = args.indexOf("--demo-teapot2"); i >= 0) {
         modeler::app::setQuietErrors(true);
         return w.runTeapot2Demo(i + 1 < args.size() ? args[i + 1] : QStringLiteral("teapot2-demo"));

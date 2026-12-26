@@ -18,7 +18,7 @@ qt_add_executable(modeler_app WIN32
   src/analysis_panel.cpp src/analysis_panel.h src/analysis_tools.h src/background_task.h src/texture_panel.cpp src/texture_panel.h src/customize_dialog.cpp src/customize_dialog.h src/mesh_overlay.cpp src/mesh_overlay.h src/viewport_overlays.cpp
   src/ts_translator.cpp src/ts_translator.h
   src/smoke_test.cpp src/app_errors.h src/error_text.cpp src/error_text.h
-  src/window_shot.cpp src/window_shot.h src/video_writer.cpp src/video_writer.h src/demo_teapot.cpp src/demo_teapot2.cpp src/demo_teapot3.cpp src/demo_text.h)
+  src/window_shot.cpp src/window_shot.h src/video_writer.cpp src/video_writer.h src/demo_teapot.cpp src/demo_teapot2.cpp src/demo_teapot3.cpp src/demo_print.cpp src/demo_text.h)
 set_target_properties(modeler_app PROPERTIES OUTPUT_NAME niveleer)
 # Native feature plugins (SDK v4) resolve the feature library from the program on Linux and macOS.
 if(COMMAND modeler_enable_native_plugins)

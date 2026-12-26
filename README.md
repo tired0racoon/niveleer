@@ -162,6 +162,7 @@ niveleer-cli slicers                              # installed slicers
 niveleer --render design.mdl picture.png 512      # render a picture without the window
 niveleer --smoke-test                             # GUI self-test, exit code = failures
 niveleer --demo-teapot3 out                       # build the teapot step by step, record a video
+niveleer --demo-print out                         # teapot laid out, checked and exported as 3MF and STL ZIP
 ```
 
 The demos build the models in [examples/](examples): three teapots made in different ways.

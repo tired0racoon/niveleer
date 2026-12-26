@@ -56,6 +56,7 @@ public:
     // Teapot built with sketches, revolve, sweep, loft and shell (demo_teapot2.cpp).
     int runTeapot2Demo(const QString& outDir);
     int runTeapot3Demo(const QString& outDir);
+    int runPrintDemo(const QString& outDir, const QString& designPath = {});  // demo_print.cpp
 
     // Toolbar tabs ("Model", "Sketch", "Print", "View") of captioned groups.
     // Adds a group (the tab appears on first use) and returns its widget.
