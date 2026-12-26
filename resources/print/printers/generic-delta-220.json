@@ -1,0 +1,9 @@
+{
+  "kind": "printer",
+  "id": "generic-delta-220",
+  "name": "Generic delta 220 mm (round bed)",
+  "bed": { "shape": "circular", "x": 220, "y": 220, "z": 300, "originAtCenter": true },
+  "nozzle": 0.4,
+  "layerHeight": { "min": 0.08, "max": 0.32 },
+  "maxPlates": 16
+}

@@ -1,0 +1,12 @@
+{
+  "kind": "material",
+  "id": "generic-asa",
+  "name": "Generic ASA",
+  "family": "ASA",
+  "density": 1.07,
+  "filamentDiameter": 1.75,
+  "costPerKg": 28,
+  "shrinkage": { "xy": 0.6, "z": 0.6 },
+  "fitClearance": 0.3,
+  "color": "#E8E0D0"
+}

@@ -1,0 +1,11 @@
+{
+  "kind": "process",
+  "id": "standard-0.20",
+  "name": "Standard 0.20 mm",
+  "layerHeight": 0.2,
+  "walls": 2,
+  "lineWidth": 0,
+  "topLayers": 5,
+  "bottomLayers": 4,
+  "infill": 15
+}

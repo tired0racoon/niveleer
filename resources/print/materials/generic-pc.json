@@ -1,0 +1,12 @@
+{
+  "kind": "material",
+  "id": "generic-pc",
+  "name": "Generic PC",
+  "family": "other",
+  "density": 1.20,
+  "filamentDiameter": 1.75,
+  "costPerKg": 35,
+  "shrinkage": { "xy": 0.7, "z": 0.7 },
+  "fitClearance": 0.3,
+  "color": "#C9D6E3"
+}

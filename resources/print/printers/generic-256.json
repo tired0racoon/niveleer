@@ -1,0 +1,9 @@
+{
+  "kind": "printer",
+  "id": "generic-256",
+  "name": "Generic 256 mm",
+  "bed": { "shape": "rectangular", "x": 256, "y": 256, "z": 256, "originAtCenter": false },
+  "nozzle": 0.4,
+  "layerHeight": { "min": 0.08, "max": 0.32 },
+  "maxPlates": 16
+}

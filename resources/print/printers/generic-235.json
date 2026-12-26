@@ -1,0 +1,9 @@
+{
+  "kind": "printer",
+  "id": "generic-235",
+  "name": "Generic 235 mm",
+  "bed": { "shape": "rectangular", "x": 235, "y": 235, "z": 250, "originAtCenter": false },
+  "nozzle": 0.4,
+  "layerHeight": { "min": 0.08, "max": 0.32 },
+  "maxPlates": 16
+}

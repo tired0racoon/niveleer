@@ -1,0 +1,11 @@
+{
+  "kind": "process",
+  "id": "strong-0.20",
+  "name": "Strong 0.20 mm",
+  "layerHeight": 0.2,
+  "walls": 4,
+  "lineWidth": 0,
+  "topLayers": 6,
+  "bottomLayers": 5,
+  "infill": 40
+}
