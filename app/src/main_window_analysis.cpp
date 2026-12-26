@@ -398,6 +398,7 @@ void AnalysisTools::init() {
     connect(panel_, &AnalysisPanel::issueHovered, this, [this](int i) { highlightIssue(i, false); });
     connect(panel_, &AnalysisPanel::issueActivated, this, [this](int i) { highlightIssue(i, true); });
     connect(panel_, &AnalysisPanel::fixRequested, this, &AnalysisTools::applyFix);
+    panel_->setAdjustable([this](const analysis::Fix& fix) { return fixCommand(fix) != nullptr; });
     connect(panel_, &AnalysisPanel::heatMapChanged, this, &AnalysisTools::setHeatMap);
     // A command or a sketch needs the command panel in front.
     connect(w_->dockStack_, &QStackedWidget::currentChanged, this, [this](int) {
@@ -798,9 +799,32 @@ std::optional<std::string> AnalysisTools::restFaceFor(const std::string& bodyId,
     return b->mesh.faceNames[best->first];
 }
 
+const features::CommandDescriptor* AnalysisTools::fixCommand(const analysis::Fix& fix) const {
+    if (fix.kind != analysis::FixKind::Feature) return nullptr;
+    if (!fix.commandId.empty())
+        if (const features::CommandDescriptor* d = w_->commands_.find(fix.commandId); d && !d->featureType.empty())
+            return d;
+    return w_->descriptorForType(fix.featureType);
+}
+
 void AnalysisTools::applyFix(int index, int alternative) {
     if (index < 0 || index >= static_cast<int>(report_.issues.size())) return;
     const analysis::Issue issue = report_.issues[static_cast<std::size_t>(index)];
+    if (alternative == -2) {
+        // The fix in the command panel, filled in: the user adjusts it and presses OK.
+        const features::CommandDescriptor* found = issue.fix ? fixCommand(*issue.fix) : nullptr;
+        if (!found || w_->commandActive() || w_->sketchActive()) return;
+        const features::CommandDescriptor d = *found;
+        Json p = Json::object();
+        for (const auto& in : d.inputs)
+            if (!in.defaultValue.is_null()) p[in.key] = in.defaultValue;
+        if (d.fixedParams.is_object())
+            for (auto it = d.fixedParams.begin(); it != d.fixedParams.end(); ++it) p[it.key()] = it.value();
+        for (auto it = issue.fix->params.begin(); it != issue.fix->params.end(); ++it) p[it.key()] = it.value();
+        clearFocus();
+        w_->startGeneratedCommand(d, p, std::string());
+        return;
+    }
     std::optional<analysis::Fix> chosen = issue.fix;
     if (alternative >= 0 && alternative < static_cast<int>(issue.alternatives.size()))
         chosen = issue.alternatives[static_cast<std::size_t>(alternative)];
@@ -1307,7 +1331,33 @@ void AnalysisTools::storeCustomizable(const std::set<std::string>& names) {
     w_->doc_.setExtra("customize", next.empty() ? Json() : next);
 }
 
+void AnalysisTools::fitCustomizeView() {
+    if (!customize_ || !customize_->view()) return;
+    // The bodies only (a plain fit also takes in the grid and axes).
+    bool any = false;
+    kernel::Vec3 lo{}, hi{};
+    for (const auto& b : w_->model_.bodies()) {
+        const auto [l, h] = kernel::boundingBox(b);
+        if (!any) {
+            lo = l;
+            hi = h;
+            any = true;
+            continue;
+        }
+        lo = {std::min(lo.x, l.x), std::min(lo.y, l.y), std::min(lo.z, l.z)};
+        hi = {std::max(hi.x, h.x), std::max(hi.y, h.y), std::max(hi.z, h.z)};
+    }
+    if (any) customize_->view()->fitBox(gp_Pnt(lo.x, lo.y, lo.z), gp_Pnt(hi.x, hi.y, hi.z));
+    else customize_->view()->fitAll();
+}
+
 CustomizeDialog* AnalysisTools::openCustomize(bool simple) {
+    if (!customizeFit_) {
+        customizeFit_ = new QTimer(this);
+        customizeFit_->setSingleShot(true);
+        customizeFit_->setInterval(400);
+        connect(customizeFit_, &QTimer::timeout, this, [this] { fitCustomizeView(); });
+    }
     if (customize_) {
         customize_->raise();
         customize_->activateWindow();
@@ -1386,7 +1436,10 @@ CustomizeDialog* AnalysisTools::openCustomize(bool simple) {
             if (w_->isVisible()) w_->viewport_->setBodies(w_->model_.bodies(), w_->hidden_);
             if (*self && (*self)->view()) (*self)->view()->setBodies(w_->model_.bodies(), w_->hidden_);
             updateLooks();
-            if (simple) w_->setModified(true);  // the values are part of the design now
+            if (simple) {
+                w_->setModified(true);  // the values are part of the design now
+                if (customizeFit_) customizeFit_->start();  // a grown model stays in view
+            }
         } catch (const std::exception& e) {
             QApplication::restoreOverrideCursor();
             w_->statusBar()->showMessage(qs(e.what()), 6000);
@@ -1453,21 +1506,7 @@ CustomizeDialog* AnalysisTools::openCustomize(bool simple) {
         });
         dlg->show();
         // Fit once now and once the GL view has its final size (the first resize can come late).
-        // Fit the bodies only (a plain fit also takes in the grid and axes).
-        for (int ms : {0, 250})
-            QTimer::singleShot(ms, dlg, [this, dlg] {
-                if (!dlg->view()) return;
-                bool any = false;
-                kernel::Vec3 lo{}, hi{};
-                for (const auto& b : w_->model_.bodies()) {
-                    const auto [l, h] = kernel::boundingBox(b);
-                    if (!any) { lo = l; hi = h; any = true; continue; }
-                    lo = {std::min(lo.x, l.x), std::min(lo.y, l.y), std::min(lo.z, l.z)};
-                    hi = {std::max(hi.x, h.x), std::max(hi.y, h.y), std::max(hi.z, h.z)};
-                }
-                if (any) dlg->view()->fitBox(gp_Pnt(lo.x, lo.y, lo.z), gp_Pnt(hi.x, hi.y, hi.z));
-                else dlg->view()->fitAll();
-            });
+        for (int ms : {0, 250}) QTimer::singleShot(ms, this, [this] { fitCustomizeView(); });
     } else {
         dlg->open();
     }
@@ -1580,6 +1619,31 @@ void MainWindow::smokeAnalysis(SmokeKit& kit) {
             if (tools.report().issues[i].checkId == "horizontal_holes") index = static_cast<int>(i);
         if (index < 0) throw std::runtime_error("the horizontal hole was not reported");
         shotBoth("analysis-hole");
+        // "Adjust First..." opens the fix in the command panel, filled in; Cancel leaves the design alone.
+        {
+            auto* item = tools.checkPanel()->issueItem(index);
+            auto* fix = item ? qobject_cast<QToolButton*>(tools.checkPanel()->issueTree()->itemWidget(item, 1)) : nullptr;
+            QAction* adjust = fix && fix->menu() ? fix->menu()->findChild<QAction*>("analysisAdjust") : nullptr;
+            if (!adjust) throw std::runtime_error("no Adjust First in the Fix menu");
+            const std::size_t before = doc_.features().size();
+            adjust->trigger();
+            kit.pump();
+            const features::CommandDescriptor* d = activeDescriptor();
+            if (!d || d->featureType != "teardrop_hole") throw std::runtime_error("Adjust First did not open the teardrop command");
+            core::Json filled;
+            QString why;
+            if (!panel_->currentParams(filled, why) || filled.value("face", std::string()).empty())
+                throw std::runtime_error("the teardrop command was not filled in with the hole");
+            kit.shot("analysis-adjust");
+            endCommand();
+            kit.pump();
+            if (doc_.features().size() != before) throw std::runtime_error("cancelling the adjusted fix changed the design");
+            wait("the check after cancel");
+            index = -1;
+            for (std::size_t i = 0; i < tools.report().issues.size(); ++i)
+                if (tools.report().issues[i].checkId == "horizontal_holes") index = static_cast<int>(i);
+            if (index < 0) throw std::runtime_error("the hole issue went away after cancel");
+        }
         auto* item = tools.checkPanel()->issueItem(index);
         auto* fix = item ? qobject_cast<QToolButton*>(tools.checkPanel()->issueTree()->itemWidget(item, 1)) : nullptr;
         if (!fix) throw std::runtime_error("no Fix button");
@@ -1696,7 +1760,8 @@ void MainWindow::smokeAnalysis(SmokeKit& kit) {
         const double v2 = kernel::massProperties(model_.bodies().front()).volume;
         if (std::abs(v2 - 1.5 * v0) > 1.0) throw std::runtime_error("the simple window did not resize the body");
         if (const QString dir = qEnvironmentVariable("MODELER_SMOKE_SHOTS"); !dir.isEmpty()) {
-            for (int i = 0; i < 5; ++i) kit.pump();
+            fitWait.restart();
+            while (fitWait.elapsed() < 700) kit.pump();  // the view refits once the values settle
             saveWindowShot(simple, dir + "/customize-simple.png");  // with its 3D view
         }
         simple->reject();

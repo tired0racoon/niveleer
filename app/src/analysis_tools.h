@@ -4,6 +4,7 @@
 #pragma once
 
 #include "modeler/analysis/analysis.h"
+#include "modeler/features/command_descriptor.h"
 #include "modeler/print/profiles.h"
 
 #include <AIS_InteractiveObject.hxx>
@@ -51,7 +52,9 @@ public:
     void runCheckNow();
     const analysis::Report& report() const { return report_; }
     bool hasReport() const { return haveReport_ && !reportStale_; }
-    void applyFix(int issue, int alternative);
+    void applyFix(int issue, int alternative);  // alternative -2: open the main fix in the command panel
+    // The plugin command that makes a feature fix in the command panel, or null.
+    const features::CommandDescriptor* fixCommand(const analysis::Fix& fix) const;
     void setHeatMap(bool on, const std::string& checkId);
     void highlightIssue(int issue, bool go);
     AnalysisPanel* checkPanel() const { return panel_; }
@@ -149,6 +152,8 @@ private:
 
     // Customize.
     QPointer<CustomizeDialog> customize_;
+    QTimer* customizeFit_ = nullptr;  // the simple window refits its view when the values settle
+    void fitCustomizeView();
 
     std::map<QString, QAction*> actions_;
 };

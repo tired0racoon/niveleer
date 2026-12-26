@@ -54,6 +54,9 @@ public:
     // Shows a report; `bodyName` gives the names of bodies by id.
     void setReport(const analysis::Report& report, const std::function<QString(const std::string&)>& bodyName);
     void setError(const QString& text);
+    // Which fixes can open in the command panel to be adjusted before they are
+    // made (a plugin command takes them); those get "Adjust first..." in their menu.
+    void setAdjustable(std::function<bool(const analysis::Fix&)> can) { adjustable_ = std::move(can); }
     // Heat map: which checks have one, which is shown, and its legend.
     void setHeatChecks(const std::vector<std::string>& ids);
     void setHeatMap(bool on, const std::string& checkId);
@@ -81,7 +84,8 @@ signals:
     void thresholdsEdited(std::optional<double> nozzle, std::optional<double> overhang, std::optional<double> minWall);
     void issueHovered(int index);  // -1: none
     void issueActivated(int index);
-    void fixRequested(int index, int alternative);  // alternative -1: the main fix
+    // alternative -1: the main fix; -2: the main fix opened in the command panel to adjust first
+    void fixRequested(int index, int alternative);
     void heatMapChanged(bool on, const std::string& checkId);
     void closeRequested();
 
@@ -92,6 +96,7 @@ private:
     void rebuild();
     void emitThresholds();
 
+    std::function<bool(const analysis::Fix&)> adjustable_;
     QLabel* status_ = nullptr;
     QProgressBar* progress_ = nullptr;
     QPushButton* run_ = nullptr;

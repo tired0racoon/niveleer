@@ -58,6 +58,8 @@
     <message><source>Split the part into %1 pieces with connectors</source><translation>Разрезать деталь на %1 части с соединителями</translation></message>
     <message><source>Steepest overhang that prints without support, from vertical</source><translation>Самое крутое нависание без поддержек, от вертикали</translation></message>
     <message><source>Suggested: %1</source><translation>Предлагается: %1</translation></message>
+    <message><source>Adjust First...</source><translation>Сначала настроить...</translation></message>
+    <message><source>Opens the fix in the command panel with its values filled in</source><translation>Открывает исправление в панели команды с заполненными значениями</translation></message>
     <message><source>The design changed; checking again…</source><translation>Модель изменилась; проверяю снова…</translation></message>
     <message><source>Thicken the wall by %1</source><translation>Утолщить стенку на %1</translation></message>
     <message><source>Thin walls</source><translation>Тонкие стенки</translation></message>

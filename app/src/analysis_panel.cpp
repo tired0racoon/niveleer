@@ -450,8 +450,15 @@ void AnalysisPanel::rebuild() {
                     b->setText(tr("Fix"));
                     b->setPopupMode(QToolButton::InstantPopup);
                 }
-                if (!altIndex.empty()) {
+                const bool adjust = applicable && adjustable_ && adjustable_(*row.issue.fix);
+                if (!altIndex.empty() || adjust) {
                     auto* menu = new QMenu(b);
+                    if (adjust) {
+                        QAction* a = menu->addAction(tr("Adjust First..."), this, [this, index] { emit fixRequested(index, -2); });
+                        a->setToolTip(tr("Opens the fix in the command panel with its values filled in"));
+                        a->setObjectName("analysisAdjust");
+                        if (!altIndex.empty()) menu->addSeparator();
+                    }
                     for (int a : altIndex) {
                         menu->addAction(fixText(row.issue.alternatives[static_cast<std::size_t>(a)]), this,
                                         [this, index, a] { emit fixRequested(index, a); });
