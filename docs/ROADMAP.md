@@ -113,7 +113,6 @@ Assemblies stay limited to interference and clearance checks, without kinematics
 
 ## Next
 
-- Heat-map and texture overlays follow the bodies in the print layout.
 - Refinements from use: more printer presets, more slicer metadata, more checks.
 - A `--demo-print` walkthrough: a teapot laid out, checked and exported.
 

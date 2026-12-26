@@ -12,6 +12,7 @@
 #include <TopoDS.hxx>
 #include <gp_Lin.hxx>
 
+#include <cmath>
 #include <limits>
 #include <sstream>
 
@@ -102,13 +103,55 @@ void Viewport::applyBodyLooks() {
     for (auto& [layer, byBody] : decorations_)
         for (auto& [bodyId, list] : byBody) {
             if (!shownIds.count(bodyId)) continue;
+            const TopLoc_Location loc(decorationTransform(bodyId));
             for (auto& o : list) {
                 if (o.IsNull()) continue;
+                context_->SetLocation(o, loc);
                 context_->Display(o, 0, -1, false);
                 context_->Deactivate(o);
                 decorationsShown_[layer].push_back(o);
             }
         }
+}
+
+gp_Trsf Viewport::decorationTransform(const std::string& bodyId) const {
+    gp_Trsf t;
+    if (print_.on)
+        if (auto it = print_.placement.find(bodyId); it != print_.placement.end()) t = it->second;
+    for (const auto& s : shown_)
+        if (s.body.id == bodyId) {
+            // A drag on the print plate moves the presentation, not the shape.
+            if (s.ais->HasTransformation()) t = s.ais->LocalTransformation() * t;
+            break;
+        }
+    return t;
+}
+
+void Viewport::placeDecorations(const std::string& bodyId) {
+    if (!context_) return;
+    const TopLoc_Location loc(decorationTransform(bodyId));
+    for (auto& [layer, byBody] : decorations_) {
+        auto it = byBody.find(bodyId);
+        if (it == byBody.end()) continue;
+        for (auto& o : it->second)
+            if (!o.IsNull() && context_->IsDisplayed(o)) context_->SetLocation(o, loc);
+    }
+}
+
+bool Viewport::decorationsPlaced(const std::string& layer) const {
+    auto it = decorations_.find(layer);
+    if (it == decorations_.end() || !context_) return true;
+    for (const auto& [bodyId, list] : it->second) {
+        const gp_Trsf want = decorationTransform(bodyId);
+        for (const auto& o : list) {
+            if (o.IsNull() || !context_->IsDisplayed(o)) continue;
+            const gp_Trsf have = o->LocalTransformation();
+            for (int r = 1; r <= 3; ++r)
+                for (int c = 1; c <= 4; ++c)
+                    if (std::abs(have.Value(r, c) - want.Value(r, c)) > 1e-6) return false;
+        }
+    }
+    return true;
 }
 
 bool Viewport::faceAt(const QPointF& pos, PickedItem& out) {

@@ -1593,6 +1593,27 @@ void MainWindow::smokeAnalysis(SmokeKit& kit) {
         if (viewport_->bodyDecorationCount("heat") == 0) throw std::runtime_error("no heat map overlay");
         viewport_->setStandardView(V3d_XposYnegZpos);
         shotBoth("analysis-thin-wall");
+        {
+            // The heat map follows the body onto the print plate and while it is dragged.
+            std::map<std::string, gp_Trsf> placement;
+            gp_Trsf moved;
+            moved.SetTranslation(gp_Vec(60, 0, 0));
+            for (const auto& b : model_.bodies()) placement[b.id] = moved;
+            viewport_->setPrintView(true, placement);
+            viewport_->setBodies(model_.bodies(), hidden_);
+            kit.pump();
+            if (!viewport_->decorationsPlaced("heat")) throw std::runtime_error("the heat map stayed off the print plate");
+            gp_Trsf drag;
+            drag.SetTranslation(gp_Vec(0, 25, 0));
+            viewport_->setPrintOffset(model_.bodies().front().id, drag);
+            if (!viewport_->decorationsPlaced("heat")) throw std::runtime_error("the heat map did not follow the drag");
+            viewport_->setPrintOffset(model_.bodies().front().id, gp_Trsf());
+            viewport_->setPrintView(false);
+            viewport_->setBodies(model_.bodies(), hidden_);
+            kit.pump();
+            if (!viewport_->decorationsPlaced("heat")) throw std::runtime_error("the heat map did not come back");
+            out << "     heat map follows the print layout\n";
+        }
         tools.setHeatMap(false, {});
         if (viewport_->bodyDecorationCount("heat") != 0) throw std::runtime_error("the heat map stayed");
         // A threshold override is kept in the design.

@@ -221,6 +221,8 @@ public:
     void setBodyDecorations(const std::string& layer,
                             std::map<std::string, std::vector<occ::handle<AIS_InteractiveObject>>> objects);
     std::size_t bodyDecorationCount(const std::string& layer) const;  // objects on screen now
+    // True when every shown decoration of `layer` sits where its body is drawn.
+    bool decorationsPlaced(const std::string& layer) const;
     // The body face under a point of the view, whatever the selection filter.
     bool faceAt(const QPointF& pos, PickedItem& out);
     // Moves the camera so that `p` is in the middle of the view.
@@ -228,6 +230,9 @@ public:
 
 private:
     void applyBodyLooks();
+    // Where a body's decorations go: its print placement and drag offset (identity in the design view).
+    gp_Trsf decorationTransform(const std::string& bodyId) const;
+    void placeDecorations(const std::string& bodyId);
     std::map<std::string, BodyLook> looks_;
     std::map<std::string, std::string> appliedLooks_;  // body id -> what is applied to its presentation
     std::map<std::string, std::map<std::string, std::vector<occ::handle<AIS_InteractiveObject>>>> decorations_;

@@ -136,6 +136,7 @@ void Viewport::setPrintOffset(const std::string& bodyId, const gp_Trsf& offset) 
     for (auto& s : shown_) {
         if (s.body.id != bodyId) continue;
         context_->SetLocation(s.ais, TopLoc_Location(offset));
+        placeDecorations(bodyId);
         break;
     }
     view_->Invalidate();
