@@ -1,0 +1,3 @@
+add_executable(modeler_gen_joints_tests test_joints.cpp)
+target_link_libraries(modeler_gen_joints_tests PRIVATE Modeler::gen_joints Modeler::features Catch2::Catch2WithMain)
+catch_discover_tests(modeler_gen_joints_tests DISCOVERY_MODE PRE_TEST)
