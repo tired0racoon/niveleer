@@ -2,6 +2,7 @@
 // mesh processors, slicer integrations and analysis checks; switching plugins
 // off and on; the toolchain check; designs that open without their plugin.
 // SPDX-License-Identifier: MIT
+#include "../unique_temp.h"
 #include "modeler/features/command_descriptor.h"
 #include "modeler/features/model.h"
 #include "modeler/io/mdl.h"
@@ -26,7 +27,7 @@ constexpr const char* kPluginId = "test.sdk4.native";
 constexpr const char* kBlock = "test.sdk4.block";
 
 fs::path scratch(const char* name) {
-    auto d = fs::temp_directory_path() / "modeler_sdk4_tests" / name;
+    auto d = modeler::tests::uniqueTemp("modeler_sdk4_tests") / name;
     fs::remove_all(d);
     fs::create_directories(d);
     return d;

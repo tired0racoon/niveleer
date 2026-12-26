@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "../unique_temp.h"
 #include "modeler/features/model.h"
 #include "modeler/io/mdl.h"
 
@@ -172,7 +173,7 @@ TEST_CASE("Undo restores the computed geometry", "[features][undo]") {
 
 TEST_CASE(".mdl save and load", "[features][io]") {
     Plate p;
-    auto dir = std::filesystem::temp_directory_path() / "modeler_tests";
+    auto dir = modeler::tests::uniqueTemp("modeler_tests");
     std::filesystem::create_directories(dir);
     auto path = dir / u8"пластина.mdl";  // non-ASCII path on purpose
     io::saveDocument(p.doc, path);

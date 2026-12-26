@@ -1,5 +1,6 @@
 // Projects: designs with saved versions in a folder (libs/io project.h).
 // SPDX-License-Identifier: MIT
+#include "../unique_temp.h"
 #include "modeler/io/mdl.h"
 #include "modeler/io/project.h"
 
@@ -14,7 +15,7 @@ namespace fs = std::filesystem;
 namespace {
 
 fs::path scratch(const char* name) {
-    auto d = fs::temp_directory_path() / "niveleer_project_tests" / name;
+    auto d = modeler::tests::uniqueTemp("niveleer_project_tests") / name;
     fs::remove_all(d);
     return d;
 }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "../unique_temp.h"
 #include "modeler/mesh/color.h"
 #include "modeler/mesh/trimesh.h"
 
@@ -130,7 +131,9 @@ TEST_CASE("Mesh checks find open, flipped and inside-out meshes", "[mesh]") {
 
 TEST_CASE("Binary STL round trip keeps the mesh", "[mesh]") {
     const mesh::TriMesh m = mesh::weldedMesh(kernel::makeCylinder("f1", {0, 0, 0}, {0, 0, 1}, 5, 8));
-    const auto path = (std::filesystem::temp_directory_path() / "niveleer_mesh_roundtrip.stl").string();
+    const auto dir = modeler::tests::uniqueTemp("niveleer_mesh_roundtrip");
+    std::filesystem::create_directories(dir);
+    const auto path = (dir / "roundtrip.stl").string();
     std::vector<mesh::Rgba> colors(m.triangleCount(), mesh::Rgba{255, 0, 0, 255});
     mesh::writeBinaryStl(m, path, &colors);
     REQUIRE(std::filesystem::file_size(path) == 84 + 50 * m.triangleCount());

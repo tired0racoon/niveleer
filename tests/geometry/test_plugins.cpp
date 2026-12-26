@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "../unique_temp.h"
 #include "mesh_check.h"
 #include "modeler/kernel/kernel.h"
 #include "modeler/pluginhost/plugin_manager.h"
@@ -50,7 +51,7 @@ StlData readBinaryStl(const fs::path& p) {
 }
 
 fs::path tempDir() {
-    auto d = fs::temp_directory_path() / "modeler_plugin_tests";
+    auto d = modeler::tests::uniqueTemp("modeler_plugin_tests");
     fs::create_directories(d);
     return d;
 }

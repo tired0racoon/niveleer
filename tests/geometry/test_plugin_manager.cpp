@@ -1,6 +1,7 @@
 // The built-in plugins (exchange formats, render) and the plugin manager:
 // switching plugins off and on, installing and removing them.
 // SPDX-License-Identifier: MIT
+#include "../unique_temp.h"
 #include "modeler/kernel/kernel.h"
 #include "modeler/pluginhost/plugin_manager.h"
 
@@ -20,7 +21,7 @@ namespace fs = std::filesystem;
 namespace {
 
 fs::path scratch(const char* name) {
-    auto d = fs::temp_directory_path() / "modeler_plugin_manager_tests" / name;
+    auto d = modeler::tests::uniqueTemp("modeler_plugin_manager_tests") / name;
     fs::remove_all(d);
     fs::create_directories(d);
     return d;

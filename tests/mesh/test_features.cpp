@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "../unique_temp.h"
 #include "modeler/mesh/color.h"
 #include "modeler/mesh/connectors.h"
 #include "modeler/mesh/features.h"
@@ -136,7 +137,7 @@ TEST_CASE("Lithophane and relief features from an embedded image", "[mesh][featu
 }
 
 TEST_CASE("Lithophane reads a PGM file next to the document", "[mesh][feature][lithophane]") {
-    const auto dir = std::filesystem::temp_directory_path() / "niveleer_mesh_images";
+    const auto dir = modeler::tests::uniqueTemp("niveleer_mesh_images");
     std::filesystem::create_directories(dir);
     {
         std::ofstream out(dir / "pic.pgm", std::ios::binary);
