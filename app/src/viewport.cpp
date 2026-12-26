@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "viewport.h"
+#include "theme.h"
 
 #include "app_errors.h"
 
@@ -185,7 +186,7 @@ void Viewport::initViewer() {
     const double r = devicePixelRatioF();
     wnd->SetSize(std::max(1, static_cast<int>(width() * r)), std::max(1, static_cast<int>(height() * r)));
     view_->SetWindow(wnd);
-    view_->SetBgGradientColors(rgb(0.80, 0.85, 0.91), rgb(0.97, 0.98, 0.99), Aspect_GradientFillMethod_Vertical);
+    applyBackground();
     view_->SetProj(V3d_XposYnegZpos);
     applyProjection();
     view_->ChangeRenderingParams().IsAntialiasingEnabled = true;
@@ -201,7 +202,7 @@ void Viewport::initScenery() {
     // from "fit all" and from picking.
     viewer_->SetRectangularGridValues(0, 0, 10, 10, 0);
     viewer_->SetRectangularGridGraphicValues(200, 200, 0);
-    viewer_->Grid()->SetColors(rgb(0.78, 0.82, 0.87), rgb(0.62, 0.67, 0.74));
+    applyGridColors();
     if (gridVisible_) viewer_->ActivateGrid(Aspect_GT_Rectangular, Aspect_GDM_Lines);
 
     // Origin axes: X red, Y green, Z blue.
@@ -300,8 +301,7 @@ void Viewport::setSketchLook(bool on) {
     groundSuppressed_ = on;
     applyProjection();
     if (view_) {
-        if (on) view_->SetBgGradientColors(rgb(0.95, 0.96, 0.98), rgb(0.95, 0.96, 0.98), Aspect_GradientFillMethod_Vertical);
-        else view_->SetBgGradientColors(rgb(0.80, 0.85, 0.91), rgb(0.97, 0.98, 0.99), Aspect_GradientFillMethod_Vertical);
+        applyBackground();
     }
     applyGrid();
 }
@@ -1370,14 +1370,14 @@ void Viewport::setGridLegend(const QString& text, double cellPixels) {
     bb.Add(bar, BRepBuilderAPI_MakeEdge(gp_Pnt(0, -tick, 0), gp_Pnt(0, tick, 0)).Edge());
     bb.Add(bar, BRepBuilderAPI_MakeEdge(gp_Pnt(len, -tick, 0), gp_Pnt(len, tick, 0)).Edge());
     occ::handle<AIS_Shape> barObj = new AIS_Shape(bar);
-    barObj->SetColor(rgb(0.25, 0.32, 0.42));
+    barObj->SetColor(theme::isDark() ? rgb(0.70, 0.75, 0.82) : rgb(0.25, 0.32, 0.42));
     barObj->SetWidth(2.0);
     barObj->SetTransformPersistence(pers(ox));
     barObj->SetZLayer(Graphic3d_ZLayerId_TopOSD);
     barObj->SetInfiniteState(true);
     occ::handle<AIS_TextLabel> label = new AIS_TextLabel();
     label->SetText(TCollection_ExtendedString(text.toUtf8().constData(), true));
-    label->SetColor(rgb(0.25, 0.32, 0.42));
+    label->SetColor(theme::isDark() ? rgb(0.70, 0.75, 0.82) : rgb(0.25, 0.32, 0.42));
     label->SetHeight(13 * r);
     label->SetFont("Segoe UI");
     label->SetHJustification(Graphic3d_HTA_LEFT);
@@ -1425,6 +1425,39 @@ QImage Viewport::snapshot(int width, int height) {
     for (int y = 0; y < img.height(); ++y) std::memcpy(img.scanLine(y), pix.Row(std::size_t(y)), rowBytes);
     if (pix.Format() == Image_Format_BGR) img = img.rgbSwapped();
     return img;
+}
+
+}  // namespace modeler::app
+
+namespace modeler::app {
+
+// Model background: a soft vertical gradient; flat while a sketch is edited, so
+// every grid cell looks alike. Dark variants for the dark theme.
+void Viewport::applyBackground() {
+    if (view_.IsNull()) return;
+    const bool dark = theme::isDark();
+    if (groundSuppressed_) {
+        const Quantity_Color flat = dark ? rgb(0.15, 0.16, 0.19) : rgb(0.95, 0.96, 0.98);
+        view_->SetBgGradientColors(flat, flat, Aspect_GradientFillMethod_Vertical);
+    } else if (dark) {
+        view_->SetBgGradientColors(rgb(0.11, 0.12, 0.15), rgb(0.23, 0.25, 0.29), Aspect_GradientFillMethod_Vertical);
+    } else {
+        view_->SetBgGradientColors(rgb(0.80, 0.85, 0.91), rgb(0.97, 0.98, 0.99), Aspect_GradientFillMethod_Vertical);
+    }
+}
+
+void Viewport::applyGridColors() {
+    if (viewer_.IsNull() || viewer_->Grid().IsNull()) return;
+    if (theme::isDark()) viewer_->Grid()->SetColors(rgb(0.27, 0.29, 0.33), rgb(0.38, 0.41, 0.46));
+    else viewer_->Grid()->SetColors(rgb(0.78, 0.82, 0.87), rgb(0.62, 0.67, 0.74));
+}
+
+void Viewport::applyTheme() {
+    if (render_.on) return;  // the render backdrop has its own colours; restored on leaving
+    applyBackground();
+    applyGridColors();
+    if (!view_.IsNull()) view_->Redraw();
+    update();
 }
 
 }  // namespace modeler::app

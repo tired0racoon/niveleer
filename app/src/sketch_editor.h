@@ -33,6 +33,12 @@ public:
     void begin(const kernel::Frame& frame, const sketch::Sketch& sketch);
     void end();
     bool isActive() const { return active_; }
+    // Redraws the grid and the sketch in the colours of the current theme.
+    void applyTheme() {
+        if (!active_) return;
+        updateGrid(true);
+        rebuild();
+    }
 
     const sketch::Sketch& sketch() const { return sketch_; }
     const kernel::Frame& frame() const { return frame_; }

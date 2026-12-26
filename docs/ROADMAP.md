@@ -67,7 +67,7 @@ strip, command panel with live preview, parameters, plugin manager, English and 
 - **Render in the view:** path tracing on the graphics card, PBR materials that you drag
   onto a body or apply to several selected bodies, light presets, a floor with shadows,
   pictures up to 4K.
-- **Settings dialog:** projection and field of view, mouse feel, language.
+- **Settings dialog:** projection and field of view, mouse feel, language, light or dark theme.
 
 ## Focus: 3D printing
 

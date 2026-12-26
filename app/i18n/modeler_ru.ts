@@ -1070,6 +1070,10 @@ It is moved to the project's .trash folder.</source><translation>Удалить 
     <message><source>Language:</source><translation>Язык:</translation></message>
     <message><source>The language changes after restarting Niveleer.</source><translation>Язык сменится после перезапуска Niveleer.</translation></message>
     <message><source>Show the splash screen at start-up</source><translation>Показывать заставку при запуске</translation></message>
+    <message><source>Theme:</source><translation>Тема:</translation></message>
+    <message><source>Same as the system</source><translation>Как в системе</translation></message>
+    <message><source>Light</source><translation>Светлая</translation></message>
+    <message><source>Dark</source><translation>Тёмная</translation></message>
     <message><source>Interface</source><translation>Интерфейс</translation></message>
     <message><source>Restore Defaults</source><translation>Сбросить по умолчанию</translation></message>
     <message><source>%1° (like a %2 mm lens)</source><translation>%1° (как объектив %2 мм)</translation></message>

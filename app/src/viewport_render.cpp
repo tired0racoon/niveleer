@@ -3,6 +3,7 @@
 // lights. Passes accumulate while the view is still; any change restarts them.
 // SPDX-License-Identifier: MIT
 #include "viewport.h"
+#include "theme.h"
 
 #include "app_errors.h"
 
@@ -203,8 +204,7 @@ void Viewport::setRenderMode(bool on) {
             viewer_->AddLight(l);
             viewer_->SetLightOn(l);
         }
-        view_->SetBgGradientColors(Quantity_Color(0.80, 0.85, 0.91, Quantity_TOC_sRGB),
-                                   Quantity_Color(0.97, 0.98, 0.99, Quantity_TOC_sRGB), Aspect_GradientFillMethod_Vertical);
+        applyBackground();
         restoreSurfaces();
         applyGrid();
         render_.frames = 0;

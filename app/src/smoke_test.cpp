@@ -6,6 +6,10 @@
 #include "brand.h"
 #include "command_panel.h"
 #include "main_window.h"
+#include "theme.h"
+
+#include <QApplication>
+#include <QComboBox>
 #include "plugin_dialog.h"
 #include "settings_dialog.h"
 #include "project_panel.h"
@@ -1569,6 +1573,19 @@ int MainWindow::runSmokeTest() {
         if (!dlg->findChildren<QSlider*>("fieldOfView").value(0) || dlg->findChildren<QSlider*>("fieldOfView").value(0)->isEnabled())
             throw std::runtime_error("the field of view stayed adjustable in a parallel view");
         actions_["perspective"]->trigger();
+        // The theme switches at once: the window palette, themed style sheets and the view.
+        auto* themeBox = dlg->findChild<QComboBox*>("theme");
+        if (!themeBox) throw std::runtime_error("the settings dialog has no theme choice");
+        themeBox->setCurrentIndex(themeBox->findData("dark"));
+        QApplication::processEvents();
+        if (!theme::isDark() || QApplication::palette().color(QPalette::Window).lightness() > 100)
+            throw std::runtime_error("the dark theme did not apply");
+        shotWidget(this, "theme-dark");
+        themeBox->setCurrentIndex(themeBox->findData("light"));
+        QApplication::processEvents();
+        if (theme::isDark() || QApplication::palette().color(QPalette::Window).lightness() < 150)
+            throw std::runtime_error("the light theme did not come back");
+        out << "     theme: dark and back to light\n";
         dlg->close();
         modified_ = false;
         newDocument();

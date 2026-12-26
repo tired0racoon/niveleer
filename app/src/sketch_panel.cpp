@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "sketch_panel.h"
+#include "theme.h"
 
 #include "icons.h"
 
@@ -94,7 +95,7 @@ SketchPanel::SketchPanel(SketchEditor* editor, QWidget* parent) : QWidget(parent
     hint_ = new QLabel(this);
     hint_->setWordWrap(true);
     hint_->setMinimumHeight(52);
-    hint_->setStyleSheet("color: #46546a; background: #eef4fb; border: 1px solid #d3e3f5; border-radius: 4px; padding: 6px;");
+    theme::style(hint_, "color: {strong}; background: {hintBg}; border: 1px solid {hintBorder}; border-radius: 4px; padding: 6px;");
     layout->addWidget(hint_);
 
     // Drawing tools.
@@ -129,7 +130,7 @@ SketchPanel::SketchPanel(SketchEditor* editor, QWidget* parent) : QWidget(parent
             if (tool == SketchEditor::Tool::Dimension && !editor_->selection().empty() &&
                 editor_->tool() == SketchEditor::Tool::Select) {
                 const QString err = editor_->dimensionSelection();
-                if (!err.isEmpty()) hint_->setText("<span style='color:#b00020'>" + err + "</span>");
+                if (!err.isEmpty()) hint_->setText("<span style='color:" + theme::hex(theme::Role::Error) + "'>" + err + "</span>");
                 refresh();
                 return;
             }
@@ -202,7 +203,7 @@ SketchPanel::SketchPanel(SketchEditor* editor, QWidget* parent) : QWidget(parent
         constraints_[c.type] = b;
         connect(b, &QToolButton::clicked, this, [this, type = std::string(c.type)] {
             const QString err = editor_->applyConstraint(type);
-            if (!err.isEmpty()) hint_->setText("<span style='color:#b00020'>" + err + "</span>");
+            if (!err.isEmpty()) hint_->setText("<span style='color:" + theme::hex(theme::Role::Error) + "'>" + err + "</span>");
             refresh();
         });
         ++i;
@@ -217,7 +218,7 @@ SketchPanel::SketchPanel(SketchEditor* editor, QWidget* parent) : QWidget(parent
     auto* listLabel = new QLabel(tr("Constraints and dimensions:"), this);
     listLabel->setToolTip(tr("Double-click a dimension to change it"));
     listLabel->setWordWrap(true);
-    listLabel->setStyleSheet("color: #6b7785;");
+    theme::style(listLabel, "color: {muted};");
     layout->addWidget(listLabel);
     list_ = new QListWidget(this);
     list_->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -293,7 +294,7 @@ SketchPanel::SketchPanel(SketchEditor* editor, QWidget* parent) : QWidget(parent
         updateHint();
     });
     connect(editor_, &SketchEditor::message, this,
-            [this](const QString& m) { hint_->setText("<span style='color:#7a4a00'>" + m + "</span>"); });
+            [this](const QString& m) { hint_->setText("<span style='color:" + theme::hex(theme::Role::Warning) + "'>" + m + "</span>"); });
     setMinimumWidth(320);
 }
 
@@ -372,11 +373,11 @@ void SketchPanel::refresh() {
     const auto& r = editor_->solveResult();
     QString text;
     if (!editor_->lastError().isEmpty())
-        text = "<span style='color:#b00020'>&#9888; " + editor_->lastError() + "</span>";
+        text = "<span style='color:" + theme::hex(theme::Role::Error) + "'>&#9888; " + editor_->lastError() + "</span>";
     else if (r.degreesOfFreedom == 0)
-        text = "<span style='color:#2e7d32'>&#10004; " + tr("Fully constrained: the sketch keeps its shape") + "</span>";
+        text = "<span style='color:" + theme::hex(theme::Role::Success) + "'>&#10004; " + tr("Fully constrained: the sketch keeps its shape") + "</span>";
     else
-        text = "<span style='color:#1e6fd8'>" +
+        text = "<span style='color:" + theme::hex(theme::Role::Info) + "'>" +
                tr("Free to move: %1 degrees of freedom (blue items). Add dimensions or constraints to fix them.")
                    .arg(r.degreesOfFreedom) +
                "</span>";
@@ -392,7 +393,7 @@ void SketchPanel::refresh() {
         QString iconName = k.isDimension() ? "dimension" : "c-" + QString::fromStdString(k.type);
         if (k.type == "pointOnCurve") iconName = "c-pointOnCurve";
         item->setIcon(icons::icon(iconName));
-        if (std::find(r.failing.begin(), r.failing.end(), k.id) != r.failing.end()) item->setForeground(QColor("#b00020"));
+        if (std::find(r.failing.begin(), r.failing.end(), k.id) != r.failing.end()) item->setForeground(theme::color(theme::Role::Error));
     }
     construction_->setChecked(editor_->constructionMode());
 }

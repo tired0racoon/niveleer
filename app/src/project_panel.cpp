@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "project_panel.h"
+#include "theme.h"
 
 #include "icons.h"
 
@@ -82,7 +83,7 @@ ProjectPanel::ProjectPanel(QWidget* parent) : QWidget(parent) {
     header_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     header_->setIcon(icons::icon("folder"));
     header_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    header_->setStyleSheet("QToolButton { font-weight: 600; text-align: left; padding: 3px 6px; }");
+    theme::style(header_, "QToolButton { font-weight: 600; text-align: left; padding: 3px 6px; }");
     auto* menu = new QMenu(header_);
     connect(menu, &QMenu::aboutToShow, this, [this, menu] {
         menu->clear();
@@ -124,14 +125,14 @@ ProjectPanel::ProjectPanel(QWidget* parent) : QWidget(parent) {
                                     "Saving adds a version; any version opens with a double click."),
                                  empty);
         intro->setWordWrap(true);
-        intro->setStyleSheet("color: #6b7785;");
+        theme::style(intro, "color: {muted};");
         auto* create = new QPushButton(icons::icon("new"), tr("New Project..."), empty);
         auto* open = new QPushButton(icons::icon("open"), tr("Open Project..."), empty);
         connect(create, &QPushButton::clicked, this, &ProjectPanel::newProjectDialog);
         connect(open, &QPushButton::clicked, this, &ProjectPanel::openProjectDialog);
         recent_ = new QListWidget(empty);
         recent_->setFrameShape(QFrame::NoFrame);
-        recent_->setStyleSheet("QListWidget { background: transparent; } QListWidget::item { padding: 3px; }");
+        theme::style(recent_, "QListWidget { background: transparent; } QListWidget::item { padding: 3px; }");
         connect(recent_, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) {
             const QString dir = item->data(kIdRole).toString();
             QTimer::singleShot(0, this, [this, dir] {  // the list is refilled when the project opens
@@ -146,7 +147,7 @@ ProjectPanel::ProjectPanel(QWidget* parent) : QWidget(parent) {
         row->addWidget(open);
         lay->addLayout(row);
         auto* recentTitle = new QLabel(tr("Recent projects"), empty);
-        recentTitle->setStyleSheet("color: #7a8694; font-size: 8pt; margin-top: 8px;");
+        theme::style(recentTitle, "color: {muted}; font-size: 8pt; margin-top: 8px;");
         lay->addWidget(recentTitle);
         lay->addWidget(recent_, 1);
     }
@@ -170,7 +171,7 @@ ProjectPanel::ProjectPanel(QWidget* parent) : QWidget(parent) {
         designList_->setUniformItemSizes(true);
         designList_->setEditTriggers(QAbstractItemView::EditKeyPressed | QAbstractItemView::SelectedClicked);
         designList_->setContextMenuPolicy(Qt::CustomContextMenu);
-        designList_->setStyleSheet("QListWidget { background: #f4f6f9; }");
+        theme::style(designList_, "QListWidget { background: {panel}; }");
         connect(designList_, &QListWidget::currentItemChanged, this, [this] {
             if (!filling_) fillVersions();
         });
@@ -194,7 +195,7 @@ ProjectPanel::ProjectPanel(QWidget* parent) : QWidget(parent) {
         connect(designList_, &QListWidget::customContextMenuRequested, this, &ProjectPanel::designMenu);
 
         versionsTitle_ = new QLabel(full);
-        versionsTitle_->setStyleSheet("color: #7a8694; font-size: 8pt; padding-top: 2px;");
+        theme::style(versionsTitle_, "color: {muted}; font-size: 8pt; padding-top: 2px;");
         versionList_ = new QTreeWidget(full);
         versionList_->setColumnCount(3);
         versionList_->setHeaderLabels({tr("Version"), tr("Saved"), tr("Comment")});
@@ -419,7 +420,7 @@ QIcon ProjectPanel::designIcon(const io::DesignInfo& d, bool current) const {
     const QRectF r = QRectF(pm.rect()).adjusted(1.5, 1.5, -1.5, -1.5);
     QPainterPath clip;
     clip.addRoundedRect(r, 6, 6);
-    p.fillPath(clip, QColor(0xe9, 0xee, 0xf4));
+    p.fillPath(clip, theme::color(theme::Role::Thumb));
     const io::VersionInfo* v = d.version(0);
     QImage thumb;
     if (v && !v->thumbnail.empty()) thumb.load(qpath(v->thumbnail));
@@ -432,7 +433,7 @@ QIcon ProjectPanel::designIcon(const io::DesignInfo& d, bool current) const {
     } else {
         icons::icon("body").paint(&p, QRect(int(r.center().x()) - 18, int(r.center().y()) - 18, 36, 36));
     }
-    p.setPen(QPen(current ? icons::kAccent : QColor(0xc9, 0xd2, 0xdc), current ? 2.5 : 1));
+    p.setPen(QPen(current ? icons::kAccent : theme::color(theme::Role::Border), current ? 2.5 : 1));
     p.setBrush(Qt::NoBrush);
     p.drawPath(clip);
     // Version badge.
@@ -444,7 +445,7 @@ QIcon ProjectPanel::designIcon(const io::DesignInfo& d, bool current) const {
     const QFontMetricsF fm(f);
     const QRectF b(r.right() - fm.horizontalAdvance(badge) - 12, r.bottom() - 17, fm.horizontalAdvance(badge) + 8, 14);
     p.setPen(Qt::NoPen);
-    p.setBrush(current ? icons::kAccent : QColor(0x55, 0x60, 0x6e));
+    p.setBrush(current ? icons::kAccent : theme::color(theme::Role::Muted));
     p.drawRoundedRect(b, 7, 7);
     p.setPen(Qt::white);
     p.drawText(b, Qt::AlignCenter, badge);

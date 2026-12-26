@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "command_panel.h"
+#include "theme.h"
 
 #include "icons.h"
 
@@ -210,7 +211,7 @@ QWidget* labelWidget(const std::string& key, QWidget* parent) {
         row->addWidget(ic);
     }
     auto* text = new QLabel(CommandPanel::labelFor(key), host);
-    text->setStyleSheet("color: #46546a; font-weight: 600;");
+    theme::style(text, "color: {strong}; font-weight: 600;");
     row->addWidget(text, 1);
     return host;
 }
@@ -246,7 +247,7 @@ CommandPanel::CommandPanel(QWidget* parent) : QWidget(parent) {
 
     hint_ = new QLabel(this);
     hint_->setWordWrap(true);
-    hint_->setStyleSheet("color: #46546a; background: #eef4fb; border: 1px solid #d3e3f5; border-radius: 4px; "
+    theme::style(hint_, "color: {strong}; background: {hintBg}; border: 1px solid {hintBorder}; border-radius: 4px; "
                          "padding: 6px;");
     layout->addWidget(hint_);
 
@@ -266,7 +267,7 @@ CommandPanel::CommandPanel(QWidget* parent) : QWidget(parent) {
 
     auto* exprHint = new QLabel(tr("Fields take expressions: <i>width / 2 + 5 mm</i>"), this);
     exprHint->setWordWrap(true);
-    exprHint->setStyleSheet("color: #8a95a3; font-size: 8pt;");
+    theme::style(exprHint, "color: {subtle}; font-size: 8pt;");
     layout->addWidget(exprHint);
 
     auto* buttons = new QHBoxLayout();
@@ -344,10 +345,10 @@ void CommandPanel::start(const QString& title, const QIcon& icon, const QString&
             pf.button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
             pf.button->setMinimumWidth(60);
             pf.button->installEventFilter(this);
-            pf.button->setStyleSheet(
-                "QToolButton { text-align: left; padding: 4px; border: 1px solid #c5ced8; border-radius: 4px; "
-                "background: white; }"
-                "QToolButton:checked { border: 2px solid #1e88e5; background: #e8f2fd; }");
+            theme::style(pf.button, 
+                "QToolButton { text-align: left; padding: 4px; border: 1px solid {border}; border-radius: 4px; "
+                "background: {base}; }"
+                "QToolButton:checked { border: 2px solid {accent}; background: {accentSoft}; }");
             const int index = static_cast<int>(picks_.size());
             connect(pf.button, &QToolButton::clicked, this, [this, index] { activatePickField(index); });
             QWidget* fieldWidget = pf.button;
@@ -631,15 +632,15 @@ bool CommandPanel::currentParams(Json& out, QString& error) const {
 
 void CommandPanel::setStatus(const QString& error, bool isError) {
     if (!error.isEmpty() && !isError) {
-        status_->setStyleSheet("color: #1e5aa8;");
+        theme::style(status_, "color: {info};");
         status_->setText(QString::fromUtf8("➜ ") + error);
         return;
     }
     if (error.isEmpty()) {
-        status_->setStyleSheet("color: #2e7d32;");
+        theme::style(status_, "color: {success};");
         status_->setText(QString::fromUtf8("✔ ") + tr("Preview is up to date"));
     } else {
-        status_->setStyleSheet("color: #b00020;");
+        theme::style(status_, "color: {error};");
         status_->setText(QString::fromUtf8("⚠ ") + error);
     }
 }

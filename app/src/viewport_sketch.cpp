@@ -2,6 +2,7 @@
 // sketch editor needs (tool input, plane picking, overlays, head-on views).
 // SPDX-License-Identifier: MIT
 #include "viewport.h"
+#include "theme.h"
 
 #include <AIS_AnimationCamera.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -36,7 +37,7 @@ namespace {
 
 Quantity_Color rgb(double r, double g, double b) { return Quantity_Color(r, g, b, Quantity_TOC_sRGB); }
 
-const Quantity_Color kSketchCurve = rgb(0.10, 0.32, 0.62);
+Quantity_Color sketchCurveColor() { return theme::isDark() ? rgb(0.45, 0.68, 0.98) : rgb(0.10, 0.32, 0.62); }
 const Quantity_Color kConstruction = rgb(0.90, 0.55, 0.10);
 const Quantity_Color kProfileFill = rgb(0.55, 0.75, 0.98);
 const Quantity_Color kPlaneFill = rgb(0.98, 0.78, 0.35);
@@ -129,7 +130,7 @@ void Viewport::setSketches(const std::vector<SketchDisplay>& sketches, const std
                 o.ais->Attributes()->ShadingAspect()->Aspect()->SetPolygonOffsets(Aspect_POM_Fill, -1.0f, -4.0f);
                 entry.objects.push_back(o);
             }
-            for (auto [kind, shape, color] : {std::tuple{SubObject::Curves, sk.curves, kSketchCurve},
+            for (auto [kind, shape, color] : {std::tuple{SubObject::Curves, sk.curves, sketchCurveColor()},
                                               std::tuple{SubObject::Construction, sk.construction, kConstruction}}) {
                 if (shape.IsNull()) continue;
                 bool empty = true;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "parameters_dialog.h"
+#include "theme.h"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -56,7 +57,7 @@ ParametersDialog::ParametersDialog(const core::ParameterTable& table, QWidget* p
     });
 
     error_ = new QLabel(this);
-    error_->setStyleSheet("color: #b00020;");
+    theme::style(error_, "color: {error};");
     error_->setWordWrap(true);
     layout->addWidget(error_);
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "render_panel.h"
+#include "theme.h"
 
 #include "icons.h"
 
@@ -197,7 +198,7 @@ private:
 
 QLabel* caption(const QString& text, QWidget* parent) {
     auto* l = new QLabel(text, parent);
-    l->setStyleSheet("color: #7a8694; font-size: 8pt; border-top: 1px solid #dde3ea; padding-top: 4px; margin-top: 4px;");
+    theme::style(l, "color: {muted}; font-size: 8pt; border-top: 1px solid {border}; padding-top: 4px; margin-top: 4px;");
     return l;
 }
 
@@ -244,7 +245,7 @@ RenderPanel::RenderPanel(Viewport* viewport, Host host, QWidget* parent)
     lay->addLayout(top);
 
     status_ = new QLabel(this);
-    status_->setStyleSheet("color: #6b7785;");
+    theme::style(status_, "color: {muted};");
     progress_ = new QProgressBar(this);
     progress_->setTextVisible(false);
     progress_->setMaximumHeight(6);
@@ -294,7 +295,7 @@ RenderPanel::RenderPanel(Viewport* viewport, Host host, QWidget* parent)
         b->setAutoRaise(true);
         b->setCheckable(true);
         b->setMinimumWidth(66);
-        b->setStyleSheet("QToolButton { font-size: 7.5pt; } QToolButton:checked { background: #dbeafb; border-radius: 4px; }");
+        theme::style(b, "QToolButton { font-size: 7.5pt; } QToolButton:checked { background: {accentSoft}; border-radius: 4px; }");
         b->setToolTip(tr("%1: click to apply to the picked bodies (all bodies when none is picked), "
                          "or drag it onto a body")
                           .arg(b->text()));
@@ -307,7 +308,7 @@ RenderPanel::RenderPanel(Viewport* viewport, Host host, QWidget* parent)
     lay->addLayout(grid);
     target_ = new QLabel(this);
     target_->setWordWrap(true);
-    target_->setStyleSheet("color: #6b7785;");
+    theme::style(target_, "color: {muted};");
     auto* colour = new QPushButton(tr("Colour..."), this);
     colour->setToolTip(tr("Pick a colour for the material of the picked bodies"));
     connect(colour, &QPushButton::clicked, this, [this] {
@@ -338,7 +339,7 @@ RenderPanel::RenderPanel(Viewport* viewport, Host host, QWidget* parent)
         b->setCheckable(true);
         b->setAutoRaise(true);
         b->setProperty("env", QString(e.id));
-        b->setStyleSheet("QToolButton { font-size: 7.5pt; } QToolButton:checked { background: #dbeafb; border-radius: 4px; }");
+        theme::style(b, "QToolButton { font-size: 7.5pt; } QToolButton:checked { background: {accentSoft}; border-radius: 4px; }");
         environments_->addButton(b);
         envRow->addWidget(b);
     }

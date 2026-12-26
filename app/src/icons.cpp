@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: MIT
 #include "icons.h"
 
+#include "theme.h"
+
+#include <QApplication>
 #include <QHash>
+#include <QIconEngine>
+#include <QStyle>
+#include <QStyleOption>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
@@ -16,26 +22,72 @@ namespace {
 
 using Draw = std::function<void(QPainter&)>;
 
-const QColor kOutline{0x2b, 0x37, 0x46};
-const QColor kTop{0xd6, 0xe0, 0xea};
-const QColor kLeft{0xa9, 0xb8, 0xc8};
-const QColor kRight{0x83, 0x95, 0xa9};
+QColor kOutline{0x2b, 0x37, 0x46};
+QColor kTop{0xd6, 0xe0, 0xea};
+QColor kLeft{0xa9, 0xb8, 0xc8};
+QColor kRight{0x83, 0x95, 0xa9};
 
-// Renders a drawing made on a 64x64 canvas at several pixel sizes.
-QIcon render(const Draw& draw) {
-    QIcon ic;
-    for (int size : {16, 20, 24, 32, 48, 64}) {
-        QPixmap pm(size, size);
-        pm.fill(Qt::transparent);
-        QPainter p(&pm);
-        p.setRenderHint(QPainter::Antialiasing);
-        p.scale(size / 64.0, size / 64.0);
-        draw(p);
-        p.end();
-        ic.addPixmap(pm);
+// Line and face colours for the light or the dark theme.
+void usePalette(bool dark) {
+    if (dark) {
+        kOutline = QColor(0xd2, 0xda, 0xe3);
+        kTop = QColor(0x7d, 0x90, 0xa5);
+        kLeft = QColor(0x5f, 0x72, 0x87);
+        kRight = QColor(0x4a, 0x5b, 0x6e);
+    } else {
+        kOutline = QColor(0x2b, 0x37, 0x46);
+        kTop = QColor(0xd6, 0xe0, 0xea);
+        kLeft = QColor(0xa9, 0xb8, 0xc8);
+        kRight = QColor(0x83, 0x95, 0xa9);
     }
-    return ic;
 }
+
+// Draws an icon when it is shown, in the colours of the theme in effect, so
+// every icon follows a theme switch without being set again.
+class DrawEngine final : public QIconEngine {
+public:
+    explicit DrawEngine(Draw draw) : draw_(std::move(draw)) {}
+    void paint(QPainter* painter, const QRect& rect, QIcon::Mode mode, QIcon::State state) override {
+        const qreal dpr = painter->device() ? painter->device()->devicePixelRatioF() : 1.0;
+        QPixmap pm = pixmap(rect.size() * dpr, mode, state);
+        pm.setDevicePixelRatio(dpr);
+        painter->drawPixmap(rect, pm);
+    }
+    QPixmap pixmap(const QSize& size, QIcon::Mode mode, QIcon::State state) override {
+        const bool dark = theme::isDark();
+        const QString key = QString("%1x%2:%3:%4").arg(size.width()).arg(size.height()).arg(int(mode)).arg(dark);
+        auto it = cache_.find(key);
+        if (it != cache_.end()) return *it;
+        const int s = std::max(1, std::min(size.width(), size.height()));
+        QPixmap pm(s, s);
+        pm.fill(Qt::transparent);
+        {
+            QPainter p(&pm);
+            p.setRenderHint(QPainter::Antialiasing);
+            p.scale(s / 64.0, s / 64.0);
+            usePalette(dark);
+            draw_(p);
+        }
+        if (mode == QIcon::Disabled) {
+            QStyleOption opt;
+            opt.palette = QApplication::palette();
+            pm = QApplication::style()->generatedIconPixmap(mode, pm, &opt);
+        }
+        cache_.insert(key, pm);
+        return pm;
+    }
+    QSize actualSize(const QSize& size, QIcon::Mode, QIcon::State) override {
+        const int s = std::min(size.width(), size.height());
+        return {s, s};
+    }
+    QIconEngine* clone() const override { return new DrawEngine(draw_); }
+
+private:
+    Draw draw_;
+    QHash<QString, QPixmap> cache_;
+};
+
+QIcon render(const Draw& draw) { return QIcon(new DrawEngine(draw)); }
 
 QPen outline(double w = 2.5) { return QPen(kOutline, w, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin); }
 

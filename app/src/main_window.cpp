@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "main_window.h"
+#include "theme.h"
 
 #include "brand.h"
 #include "command_panel.h"
@@ -263,6 +264,12 @@ MainWindow::MainWindow(QWidget* parent)
     previewTimer_->setSingleShot(true);
     previewTimer_->setInterval(250);
     connect(previewTimer_, &QTimer::timeout, this, &MainWindow::updatePreview);
+    connect(theme::Notifier::instance(), &theme::Notifier::changed, this, [this] {
+        viewport_->applyTheme();
+        refresh();
+        refreshSceneExtras();
+        sketchEditor_->applyTheme();
+    });
 
     connect(viewport_, &Viewport::selectionChanged, this, [this] {
         if (commandActive() && !syncingSelection_) {
@@ -287,7 +294,7 @@ MainWindow::MainWindow(QWidget* parent)
     navHint_ = new QLabel(tr("Left: select · Ctrl+left: add · Right drag: orbit · Middle drag: pan · Wheel: zoom · "
                              "Right click: menu"),
                           this);
-    navHint_->setStyleSheet("color: #6b7785; padding-right: 6px;");
+    theme::style(navHint_, "color: {muted}; padding-right: 6px;");
     statusBar()->addPermanentWidget(navHint_);
 
     resize(1400, 900);
@@ -575,7 +582,7 @@ void MainWindow::createToolbar() {
     QToolBar* tb = addToolBar(tr("Commands"));
     tb->setObjectName("commands");
     tb->setMovable(false);
-    tb->setStyleSheet("QToolBar { spacing: 2px; padding: 2px; }");
+    theme::style(tb, "QToolBar { spacing: 2px; padding: 2px; }");
 
     // compact: small icon-only buttons in two rows (names are in the tooltips).
     auto group = [&](const QString& title, std::initializer_list<const char*> keys, bool compact = false) {
@@ -607,7 +614,7 @@ void MainWindow::createToolbar() {
         v->addLayout(grid);
         auto* caption = new QLabel(title, box);
         caption->setAlignment(Qt::AlignCenter);
-        caption->setStyleSheet("color: #7a8694; font-size: 8pt; border-top: 1px solid #dde3ea; padding-top: 1px;");
+        theme::style(caption, "color: {muted}; font-size: 8pt; border-top: 1px solid {border}; padding-top: 1px;");
         v->addWidget(caption);
         tb->addWidget(box);
         tb->addSeparator();
@@ -722,7 +729,7 @@ void MainWindow::createDocks() {
     timeline_->setFixedHeight(84);
     timeline_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     timeline_->setContextMenuPolicy(Qt::CustomContextMenu);
-    timeline_->setStyleSheet("QListWidget { background: #f4f6f9; }");
+    theme::style(timeline_, "QListWidget { background: {panel}; }");
     connect(timeline_, &QListWidget::customContextMenuRequested, this, &MainWindow::showTimelineMenu);
     connect(timeline_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
         const std::string fid = item->data(kFeatureIdRole).toString().toStdString();
@@ -874,7 +881,7 @@ void MainWindow::rebuildBrowser() {
             text += QString::fromUtf8("  → ") + fmt(v.value->value, 4);
         auto* it = new QTreeWidgetItem(params, {text});
         if (!v.value) {
-            it->setForeground(0, QColor("#b00020"));
+            it->setForeground(0, theme::color(theme::Role::Error));
             it->setToolTip(0, qs(v.error));
         }
     }
@@ -951,13 +958,13 @@ void MainWindow::rebuildBrowser() {
         switch (st.health) {
             case features::FeatureHealth::Error:
                 ic = icons::badged(ic, icons::kCut);
-                it->setForeground(0, QColor("#b00020"));
+                it->setForeground(0, theme::color(theme::Role::Error));
                 break;
             case features::FeatureHealth::Warning: ic = icons::badged(ic, icons::kWarn); break;
             case features::FeatureHealth::Suppressed:
             case features::FeatureHealth::RolledBack:
                 ic = icons::faded(ic);
-                it->setForeground(0, QColor("#999999"));
+                it->setForeground(0, theme::color(theme::Role::Subtle));
                 break;
             case features::FeatureHealth::Ok: break;
         }
@@ -988,7 +995,7 @@ void MainWindow::rebuildTimeline() {
         switch (st.health) {
             case features::FeatureHealth::Error:
                 ic = icons::badged(ic, icons::kCut);
-                tip += "<br><span style='color:#b00020'>" + tr("Error: %1").arg(errorText(st.message).toHtmlEscaped()) +
+                tip += "<br><span style='color:" + theme::hex(theme::Role::Error) + "'>" + tr("Error: %1").arg(errorText(st.message).toHtmlEscaped()) +
                        "</span>";
                 break;
             case features::FeatureHealth::Warning:
@@ -1011,9 +1018,9 @@ void MainWindow::rebuildTimeline() {
         auto* item = new QListWidgetItem(ic, qs(f.name));
         item->setData(kFeatureIdRole, qs(f.id));
         item->setToolTip(tip);
-        if (st.health == features::FeatureHealth::Error) item->setForeground(QColor("#b00020"));
+        if (st.health == features::FeatureHealth::Error) item->setForeground(theme::color(theme::Role::Error));
         else if (st.health != features::FeatureHealth::Ok && st.health != features::FeatureHealth::Warning)
-            item->setForeground(QColor("#9aa3ad"));
+            item->setForeground(theme::color(theme::Role::Subtle));
         timeline_->addItem(item);
     }
     timeline_->scrollToBottom();
@@ -1878,11 +1885,12 @@ void MainWindow::about() {
     box.setIconPixmap(brand::mark(96));
     box.setTextFormat(Qt::RichText);
     box.setText(tr("<h2 style='margin-bottom:0'>Niveleer %1</h2>"
-                   "<p style='color:#6b7785; margin-top:2px'>Parametric 3D CAD</p>"
+                   "<p style='color:%2; margin-top:2px'>Parametric 3D CAD</p>"
                    "<p>Open source, MIT License.</p>"
                    "<p>Geometry kernel: Open CASCADE Technology (LGPL 2.1). UI: Qt (LGPL 3).</p>"
                    "<p>Niveleer is an independent project and is not affiliated with any CAD vendor.</p>")
-                    .arg(QCoreApplication::applicationVersion()));
+                    .arg(QCoreApplication::applicationVersion())
+                    .arg(theme::hex(theme::Role::Muted)));
     box.setStandardButtons(QMessageBox::Ok);
     box.exec();
 }

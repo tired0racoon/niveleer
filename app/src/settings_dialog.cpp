@@ -1,4 +1,5 @@
 #include "settings_dialog.h"
+#include "theme.h"
 
 #include "viewport.h"
 
@@ -50,7 +51,7 @@ QWidget* row(QWidget* a, QWidget* b) {
 QLabel* hint(const QString& text) {
     auto* l = new QLabel(text);
     l->setWordWrap(true);
-    l->setStyleSheet("color: #6b7785;");
+    modeler::app::theme::style(l, "color: {muted};");
     return l;
 }
 
@@ -146,6 +147,12 @@ SettingsDialog::SettingsDialog(Viewport* viewport, QAction* perspective, QAction
     languageNote_ = hint(tr("The language changes after restarting Niveleer."));
     languageNote_->hide();
     uiForm->addRow(languageNote_);
+    theme_ = new QComboBox;
+    theme_->setObjectName("theme");
+    theme_->addItem(tr("Same as the system"), "system");
+    theme_->addItem(tr("Light"), "light");
+    theme_->addItem(tr("Dark"), "dark");
+    uiForm->addRow(tr("Theme:"), theme_);
     splash_ = new QCheckBox(tr("Show the splash screen at start-up"));
     uiForm->addRow(splash_);
     tabs->addTab(ui, tr("Interface"));
@@ -184,6 +191,11 @@ SettingsDialog::SettingsDialog(Viewport* viewport, QAction* perspective, QAction
         QSettings().setValue("language", language_->currentData().toString());
         languageNote_->show();
     });
+    connect(theme_, &QComboBox::currentIndexChanged, this, [this] {
+        if (loading_) return;
+        const QString v = theme_->currentData().toString();
+        theme::setMode(v == "light" ? theme::Mode::Light : v == "dark" ? theme::Mode::Dark : theme::Mode::System);
+    });
     connect(splash_, &QCheckBox::toggled, this, [this](bool on) {
         if (!loading_) QSettings().setValue("ui/splash", on);
     });
@@ -208,6 +220,8 @@ void SettingsDialog::load() {
     const int lang = language_->findData(s.value("language", "auto").toString());
     language_->setCurrentIndex(lang < 0 ? 0 : lang);
     splash_->setChecked(s.value("ui/splash", true).toBool());
+    const theme::Mode mode = theme::storedMode();
+    theme_->setCurrentIndex(mode == theme::Mode::Light ? 1 : mode == theme::Mode::Dark ? 2 : 0);
     updateFovLabel();
     zoomLabel_->setText(QString("%1%").arg(zoomSpeed_->value()));
     orbitLabel_->setText(QString("%1%").arg(orbitSpeed_->value()));
@@ -238,6 +252,7 @@ void SettingsDialog::restoreDefaults() {
     for (const char* key : {"view/fov", "mouse/zoomSpeed", "mouse/invertZoom", "mouse/zoomAtCursor", "mouse/orbitSpeed",
                             "ui/splash"})
         s.remove(key);
+    theme::setMode(theme::Mode::System);
     perspective_->setChecked(true);
     freeOrbit_->setChecked(false);
     grid_->setChecked(true);

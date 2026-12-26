@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "plugin_dialog.h"
+#include "theme.h"
 
 #include <QCoreApplication>
 #include <QDesktopServices>
@@ -93,13 +94,13 @@ PluginDialog::PluginDialog(pluginhost::PluginManager& plugins, QString installDi
     details_->setTextFormat(Qt::RichText);
     details_->setMinimumHeight(90);
     details_->setAlignment(Qt::AlignTop | Qt::AlignLeft);
-    details_->setStyleSheet("background: #f6f8fa; border: 1px solid #dde3ea; padding: 8px;");
+    theme::style(details_, "background: {panel}; border: 1px solid {border}; padding: 8px;");
 
     auto* hint = new QLabel(tr("Tick a plugin to switch it on, untick to switch it off; this takes effect at once. "
                                "Built-in plugins can be switched off but not removed."),
                             this);
     hint->setWordWrap(true);
-    hint->setStyleSheet("color: #7a8694;");
+    theme::style(hint, "color: {muted};");
 
     auto* installButton = new QPushButton(tr("Install from File..."), this);
     connect(installButton, &QPushButton::clicked, this, &PluginDialog::install);
@@ -141,8 +142,8 @@ void PluginDialog::fill() {
         item->setText(2, r.builtIn ? tr("Built in") : tr("Installed"));
         QString adds = r.loaded ? provides(r) : r.enabled ? tr("Error: %1").arg(qs(r.error)) : tr("Switched off");
         item->setText(3, adds);
-        if (r.enabled && !r.loaded) item->setForeground(3, QColor(0xb0, 0x20, 0x20));
-        else if (!r.enabled) item->setForeground(3, QColor(0x8a, 0x93, 0x9e));
+        if (r.enabled && !r.loaded) item->setForeground(3, theme::color(theme::Role::Error));
+        else if (!r.enabled) item->setForeground(3, theme::color(theme::Role::Subtle));
         if (qs(r.id) == current) list_->setCurrentItem(item);
     }
     // Files that are not working plugins.
@@ -156,7 +157,7 @@ void PluginDialog::fill() {
         item->setText(0, qs(file));
         item->setText(2, tr("Not loaded"));
         item->setText(3, qs(e.message));
-        item->setForeground(3, QColor(0xb0, 0x20, 0x20));
+        item->setForeground(3, theme::color(theme::Role::Error));
     }
     if (!list_->currentItem() && list_->topLevelItemCount()) list_->setCurrentItem(list_->topLevelItem(0));
     filling_ = false;
@@ -174,8 +175,8 @@ void PluginDialog::showDetails() {
     }
     QString html = QString("<b>%1</b> %2<br>").arg(text(r->name).toHtmlEscaped(), qs(r->version).toHtmlEscaped());
     if (!r->description.empty()) html += text(r->description).toHtmlEscaped() + "<br>";
-    if (r->loaded) html += "<span style='color:#3b6e2e'>" + provides(*r).toHtmlEscaped() + "</span><br>";
-    html += QString("<span style='color:#7a8694'>%1 · %2 · %3</span>")
+    if (r->loaded) html += "<span style='color:" + theme::hex(theme::Role::Success) + "'>" + provides(*r).toHtmlEscaped() + "</span><br>";
+    html += QString("<span style='color:" + theme::hex(theme::Role::Muted) + "'>%1 · %2 · %3</span>")
                 .arg(tr("License %1").arg(qs(r->license)).toHtmlEscaped(), qs(r->id).toHtmlEscaped(),
                      QDir::toNativeSeparators(QString::fromStdWString(r->path.wstring())).toHtmlEscaped());
     details_->setText(html);

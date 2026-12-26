@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "sketch_editor.h"
+#include "theme.h"
 
 #include <AIS_Shape.hxx>
 #include <AIS_TextLabel.hxx>
@@ -43,7 +44,8 @@ constexpr double pi = std::numbers::pi;
 
 Quantity_Color rgb(double r, double g, double b) { return Quantity_Color(r, g, b, Quantity_TOC_sRGB); }
 const Quantity_Color kFree = rgb(0.12, 0.47, 0.90);       // under-constrained
-const Quantity_Color kFixed = rgb(0.10, 0.12, 0.16);      // fully constrained
+// Fully constrained: near-black, or near-white on the dark theme.
+Quantity_Color fixedColor() { return theme::isDark() ? rgb(0.90, 0.92, 0.95) : rgb(0.10, 0.12, 0.16); }
 const Quantity_Color kConstr = rgb(0.92, 0.55, 0.12);     // construction
 const Quantity_Color kSelected = rgb(0.95, 0.40, 0.10);
 const Quantity_Color kHover = rgb(0.35, 0.80, 1.00);
@@ -1189,7 +1191,7 @@ void SketchEditor::askValue(const std::string& type, const std::vector<std::stri
     closePopup();
     auto* frame = new QFrame(viewport_->window(), Qt::Tool | Qt::FramelessWindowHint);
     frame->setFrameShape(QFrame::Box);
-    frame->setStyleSheet("QFrame { background: white; border: 2px solid #1e88e5; border-radius: 4px; }");
+    theme::style(frame, "QFrame { background: {base}; border: 2px solid {accent}; border-radius: 4px; }");
     auto* row = new QHBoxLayout(frame);
     row->setContentsMargins(6, 4, 6, 4);
     static const std::map<std::string, const char*> names = {
@@ -1330,7 +1332,7 @@ void SketchEditor::askSize(const QString& firstText) {
 
     auto* frame = new QFrame(viewport_->window(), Qt::Tool | Qt::FramelessWindowHint);
     frame->setFrameShape(QFrame::Box);
-    frame->setStyleSheet("QFrame { background: white; border: 2px solid #1e88e5; border-radius: 4px; }"
+    theme::style(frame, "QFrame { background: {base}; border: 2px solid {accent}; border-radius: 4px; }"
                          "QLabel { border: none; }");
     auto* grid = new QGridLayout(frame);
     grid->setContentsMargins(6, 4, 6, 4);
@@ -1417,7 +1419,7 @@ void SketchEditor::askEditDimension(const std::string& constraintId) {
     closePopup();
     auto* frame = new QFrame(viewport_->window(), Qt::Tool | Qt::FramelessWindowHint);
     frame->setFrameShape(QFrame::Box);
-    frame->setStyleSheet("QFrame { background: white; border: 2px solid #1e88e5; border-radius: 4px; }");
+    theme::style(frame, "QFrame { background: {base}; border: 2px solid {accent}; border-radius: 4px; }");
     auto* row = new QHBoxLayout(frame);
     row->setContentsMargins(6, 4, 6, 4);
     static const std::map<std::string, const char*> names = {
@@ -1564,7 +1566,7 @@ void SketchEditor::askOffset() {
     closePopup();
     auto* frame = new QFrame(viewport_->window(), Qt::Tool | Qt::FramelessWindowHint);
     frame->setFrameShape(QFrame::Box);
-    frame->setStyleSheet("QFrame { background: white; border: 2px solid #1e88e5; border-radius: 4px; }");
+    theme::style(frame, "QFrame { background: {base}; border: 2px solid {accent}; border-radius: 4px; }");
     auto* row = new QHBoxLayout(frame);
     row->setContentsMargins(6, 4, 6, 4);
     row->addWidget(new QLabel(tr("Offset"), frame));
@@ -1665,7 +1667,7 @@ void SketchEditor::askFillet(const std::string& corner, bool focus) {
     filletCorner_ = corner;
     auto* frame = new QFrame(viewport_->window(), Qt::Tool | Qt::FramelessWindowHint);
     frame->setFrameShape(QFrame::Box);
-    frame->setStyleSheet("QFrame { background: white; border: 2px solid #1e88e5; border-radius: 4px; }"
+    theme::style(frame, "QFrame { background: {base}; border: 2px solid {accent}; border-radius: 4px; }"
                          "QLabel { border: none; }");
     auto* grid = new QGridLayout(frame);
     grid->setContentsMargins(6, 4, 6, 4);
@@ -2002,7 +2004,7 @@ void SketchEditor::rebuild() {
         if (id == hover_) return kHover;
         if (failing && std::find(solve_.failing.begin(), solve_.failing.end(), id) != solve_.failing.end()) return kError;
         if (construction) return kConstr;
-        return solve_.freeItems.count(id) ? kFree : kFixed;
+        return solve_.freeItems.count(id) ? kFree : fixedColor();
     };
     auto world = [&](double x, double y) {
         const kernel::Vec3 w = sketch::toWorld(frame_, x, y);
@@ -2201,8 +2203,9 @@ void SketchEditor::updateGrid(bool force) {
     }
     // Solid colours on the flat sketch background (see Viewport::setSketchLook):
     // every cell looks alike from top to bottom.
-    auto g1 = lineObject(minor, rgb(0.87, 0.90, 0.93), 1.0, Aspect_TOL_SOLID);
-    auto g2 = lineObject(major5, rgb(0.76, 0.81, 0.87), 1.0, Aspect_TOL_SOLID);
+    const bool dark = theme::isDark();
+    auto g1 = lineObject(minor, dark ? rgb(0.23, 0.25, 0.29) : rgb(0.87, 0.90, 0.93), 1.0, Aspect_TOL_SOLID);
+    auto g2 = lineObject(major5, dark ? rgb(0.32, 0.35, 0.40) : rgb(0.76, 0.81, 0.87), 1.0, Aspect_TOL_SOLID);
     g1->SetZLayer(Graphic3d_ZLayerId_Default);
     g2->SetZLayer(Graphic3d_ZLayerId_Default);
     grid.push_back(g1);

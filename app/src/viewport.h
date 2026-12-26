@@ -193,6 +193,8 @@ public:
     };
     void setRenderMode(bool on);
     bool renderMode() const { return render_.on; }
+    // Background, grid and overlay colours for the current light or dark theme.
+    void applyTheme();
     void setRenderLook(const RenderLook& look);
     const RenderLook& renderLook() const { return render_.look; }
     // Materials by body id; bodies not listed get the default plastic.
@@ -402,6 +404,8 @@ private:
     double lastPixel_ = 0;
     gp_Pnt lastCenter_;
     void applyGrid();
+    void applyBackground();
+    void applyGridColors();
     QPoint rightPressPos_;
     bool rightPressed_ = false;
     bool rightDragged_ = false;

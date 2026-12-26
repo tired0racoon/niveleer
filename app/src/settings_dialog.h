@@ -58,6 +58,7 @@ private:
     QComboBox* language_ = nullptr;
     QLabel* languageNote_ = nullptr;
     QCheckBox* splash_ = nullptr;
+    QComboBox* theme_ = nullptr;
     bool loading_ = false;
 };
 

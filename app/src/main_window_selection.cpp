@@ -3,6 +3,7 @@
 // that page and by the viewport context menu.
 // SPDX-License-Identifier: MIT
 #include "main_window.h"
+#include "theme.h"
 
 #include "icons.h"
 #include "viewport.h"
@@ -39,7 +40,7 @@ QWidget* MainWindow::createSelectionPanel() {
     v->addWidget(selectionTitle_);
     selectionInfo_ = new QLabel(selectionPanel_);
     selectionInfo_->setWordWrap(true);
-    selectionInfo_->setStyleSheet("color: #46546a;");
+    theme::style(selectionInfo_, "color: {strong};");
     v->addWidget(selectionInfo_);
     selectionActions_ = new QWidget(selectionPanel_);
     new QGridLayout(selectionActions_);
@@ -50,7 +51,7 @@ QWidget* MainWindow::createSelectionPanel() {
                                "Drag on empty space: select everything in the box<br>Esc: clear the selection"),
                             selectionPanel_);
     tips->setWordWrap(true);
-    tips->setStyleSheet("color: #6b7785; background: #f4f6f9; border: 1px solid #e1e6ec; border-radius: 4px; padding: 6px;");
+    theme::style(tips, "color: {muted}; background: {panel}; border: 1px solid {border}; border-radius: 4px; padding: 6px;");
     v->addWidget(tips);
     return selectionPanel_;
 }

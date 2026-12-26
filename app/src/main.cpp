@@ -2,6 +2,7 @@
 #include "app_errors.h"
 #include "brand.h"
 #include "main_window.h"
+#include "theme.h"
 #include "ts_translator.h"
 
 #include <QApplication>
@@ -203,6 +204,13 @@ int main(int argc, char** argv) {
     }
     const bool scripted = args.contains("--smoke-test") || args.contains("--render") ||
                           args.filter(QStringLiteral("--demo-")).size() > 0;
+    // Self-tests and demos draw in the light theme unless NIVELEER_THEME says otherwise,
+    // so their pictures do not depend on the desktop.
+    if (scripted)
+        QSettings().setValue("ui/theme", qEnvironmentVariableIsSet("NIVELEER_THEME")
+                                             ? qEnvironmentVariable("NIVELEER_THEME")
+                                             : QStringLiteral("light"));
+    modeler::app::theme::apply();
     std::unique_ptr<QSplashScreen> splash;
     if (!scripted && QSettings().value("ui/splash", true).toBool()) {
         splash = std::make_unique<QSplashScreen>(modeler::app::brand::splash(
