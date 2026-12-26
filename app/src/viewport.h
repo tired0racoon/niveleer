@@ -195,6 +195,34 @@ public:
     };
     void setRenderMode(bool on);
     // ----- [U3b analyzer, textures, colours] (public; end with public:) -----
+    // How a body looks besides its shape (viewport_overlays.cpp): its colour,
+    // colours of single faces, and faces hidden because a decoration draws
+    // them instead (the textured preview). Kept across setBodies().
+    struct BodyLook {
+        bool hasColor = false;
+        Quantity_Color color;
+        std::map<std::string, Quantity_Color> faceColors;
+        std::set<std::string> hiddenFaces;
+    };
+    void setBodyLooks(std::map<std::string, BodyLook> looks);
+    // Display-only objects that belong to bodies (heat map, textured
+    // surfaces): shown while their body is shown. Replaces the layer.
+    void setBodyDecorations(const std::string& layer,
+                            std::map<std::string, std::vector<occ::handle<AIS_InteractiveObject>>> objects);
+    std::size_t bodyDecorationCount(const std::string& layer) const;  // objects on screen now
+    // The body face under a point of the view, whatever the selection filter.
+    bool faceAt(const QPointF& pos, PickedItem& out);
+    // Moves the camera so that `p` is in the middle of the view.
+    void centerOn(const gp_Pnt& p, bool animate);
+
+private:
+    void applyBodyLooks();
+    std::map<std::string, BodyLook> looks_;
+    std::map<std::string, std::string> appliedLooks_;  // body id -> what is applied to its presentation
+    std::map<std::string, std::map<std::string, std::vector<occ::handle<AIS_InteractiveObject>>>> decorations_;
+    std::map<std::string, std::vector<occ::handle<AIS_InteractiveObject>>> decorationsShown_;  // per layer
+
+public:
     // ----- end [U3b] -----
     bool renderMode() const { return render_.on; }
     // Background, grid and overlay colours for the current light or dark theme.

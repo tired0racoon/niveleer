@@ -9,6 +9,7 @@
 #include <Aspect_NeutralWindow.hxx>
 #include <Aspect_ScrollDelta.hxx>
 #include <AIS_AnimationCamera.hxx>
+#include <AIS_ColoredShape.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
@@ -657,7 +658,7 @@ void Viewport::applySelectionMode(const occ::handle<AIS_Shape>& shape) {
 }
 
 occ::handle<AIS_Shape> Viewport::makeBodyPresentation(const TopoDS_Shape& shape, bool previewStyle) const {
-    occ::handle<AIS_Shape> ais = new AIS_Shape(shape);
+    occ::handle<AIS_Shape> ais = new AIS_ColoredShape(shape);  // [U3b] face colours (applyBodyLooks)
     ais->SetColor(previewStyle ? kPreviewColor : kBodyColor);
     ais->SetMaterial(Graphic3d_NameOfMaterial_Plastified);
     // Finer tessellation than the OCCT default: curved bodies looked faceted
@@ -705,7 +706,8 @@ void Viewport::setBodies(const std::vector<kernel::Body>& designBodies, const st
         shown_.push_back({ais, b});
     }
     for (auto& [id, s] : old) context_->Remove(s.ais, false);
-    applyPrintLook();
+    applyBodyLooks();  // [U3b] colours, textured faces, heat map
+    applyPrintLook();  // print workspace tints go over the colours
     if (firstFit_ && !shown_.empty()) {
         firstFit_ = false;
         view_->FitAll(0.1, false);

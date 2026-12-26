@@ -225,6 +225,11 @@ int main(int argc, char** argv) {
         app.processEvents();
     }
     modeler::app::MainWindow w;
+    // `--customize design.mdl`: only the Customize window (U3b).
+    if (const int i = args.indexOf("--customize"); i >= 0 && i + 1 < args.size()) {
+        if (splash) splash->close();
+        return w.runCustomizer(args[i + 1]) ? app.exec() : 1;
+    }
     w.show();
     if (splash) splash->finish(&w);
     if (args.contains("--smoke-test")) {
