@@ -114,7 +114,8 @@ private:
     void refreshIcons();
 
     MainWindow* w_;
-    print::ProfileLibrary profiles_;
+    print::ProfileLibrary profiles_;  // until the Print tab has its own
+    const print::ProfileLibrary& profiles() const;  // the Print tab's, so edits there count here
 
     // Print check.
     AnalysisPanel* panel_ = nullptr;

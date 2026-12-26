@@ -672,8 +672,9 @@ occ::handle<AIS_Shape> Viewport::makeBodyPresentation(const TopoDS_Shape& shape,
     return ais;
 }
 
-void Viewport::setBodies(const std::vector<kernel::Body>& bodies, const std::set<std::string>& hidden) {
+void Viewport::setBodies(const std::vector<kernel::Body>& designBodies, const std::set<std::string>& hidden) {
     if (!view_) initViewer();
+    const std::vector<kernel::Body> bodies = printPlaced(designBodies);  // the print view moves them onto the beds
     clearPreview();
     forgetDetection();
     // Reuse the presentation of a body whose shape did not change (shown or
@@ -706,6 +707,7 @@ void Viewport::setBodies(const std::vector<kernel::Body>& bodies, const std::set
     }
     for (auto& [id, s] : old) context_->Remove(s.ais, false);
     applyBodyLooks();  // [U3b] colours, textured faces, heat map
+    applyPrintLook();  // print workspace tints go over the colours
     if (firstFit_ && !shown_.empty()) {
         firstFit_ = false;
         view_->FitAll(0.1, false);

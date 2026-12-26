@@ -10,6 +10,7 @@
 #include "customize_dialog.h"
 #include "mesh_overlay.h"
 #include "smoke_kit.h"
+#include "print_workspace.h"
 #include "texture_panel.h"
 #include "theme.h"
 #include "viewport.h"
@@ -270,9 +271,13 @@ AnalysisTools::AnalysisTools(MainWindow* window) : QObject(window), w_(window) {
 
 AnalysisTools::~AnalysisTools() = default;
 
+const print::ProfileLibrary& AnalysisTools::profiles() const {
+    return w_->print_ ? w_->print_->profiles() : profiles_;
+}
+
 void AnalysisTools::init() {
     try {
-        const QString user = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/print";
+        const QString user = PrintWorkspace::userProfileDir();  // the same folder as the Print tab
         profiles_ = print::ProfileLibrary::load({}, user.toStdWString());
     } catch (const std::exception&) {
         profiles_ = print::ProfileLibrary::builtinPresets();
@@ -540,8 +545,8 @@ void AnalysisTools::writeAnalysisExtra(const Json& extra, const QString& label) 
 AnalysisTools::Effective AnalysisTools::effectiveSettings() const {
     Effective e;
     const print::PrintLayout layout = print::layoutFromJson(w_->doc_.extra(print::kLayoutExtraKey));
-    const print::PrinterProfile printer = profiles_.printerOrDefault(layout.printerId);
-    const print::ProcessProfile process = profiles_.processOrDefault(layout.processId);
+    const print::PrinterProfile printer = profiles().printerOrDefault(layout.printerId);
+    const print::ProcessProfile process = profiles().processOrDefault(layout.processId);
     analysis::PrintSettings& s = e.settings;
     s.bedX = printer.bedX;
     s.bedY = printer.bedY;
@@ -608,16 +613,16 @@ void AnalysisTools::runCheckNow() {
             if (!b.shape.IsNull()) copies.push_back(kernel::detachedCopy(b));
     const Json render = w_->doc_.extra("render");
     const std::string key = stateKey_;
-    const print::ProfileLibrary profiles = profiles_;
+    const print::ProfileLibrary library = profiles();  // a copy for the worker
     panel_->setThresholds({eff.printer, eff.settings.nozzle, eff.settings.overhangAngle, eff.settings.minWall,
                            eff.profileNozzle, eff.profileOverhang, eff.profileMinWall, eff.nozzleSet, eff.overhangSet,
                            eff.minWallSet});
     checker_->submit([this, request = std::move(request), copies = std::move(copies), layoutJson, render, key,
-                      profiles]() mutable -> std::function<void()> {
+                      library]() mutable -> std::function<void()> {
         try {
             if (!copies.empty()) {
                 const print::PrintPlan plan =
-                    print::buildPlan(copies, print::layoutFromJson(layoutJson), profiles, {}, render);
+                    print::buildPlan(copies, print::layoutFromJson(layoutJson), library, {}, render);
                 for (auto& b : request.bodies)
                     if (const print::PlannedBody* pb = plan.find(b.body.id); pb && pb->solid && !pb->excluded)
                         b.placement = pb->transform;
@@ -1473,7 +1478,7 @@ CustomizeDialog* AnalysisTools::openCustomize(bool simple) {
                                                         tr("3MF files (*.3mf)"));
             if (path.isEmpty()) return;
             try {
-                const print::PrintPlan plan = print::planDocument(w_->model_, profiles_);
+                const print::PrintPlan plan = print::planDocument(w_->model_, profiles());
                 const auto r = print::exportThreeMf(plan, path.toStdWString());
                 if (!r.ok()) throw std::runtime_error(r.error);
                 QMessageBox::information(w_, tr("Export for Printing"), tr("Saved %1 parts to %2").arg(r.objectCount).arg(path));
