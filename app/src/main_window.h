@@ -7,6 +7,7 @@
 #include "modeler/pluginhost/plugin_manager.h"
 
 #include <QMainWindow>
+#include <QPointer>
 
 #include <gp_XYZ.hxx>
 
@@ -265,6 +266,39 @@ private:
     void initGeneratedCommands();
     void generatedCommandsChanged();      // after plugins changed: commands came or went
     void smokeCommands(SmokeKit& kit);
+    // The toolbar action of a descriptor command: starts it filled from the selection.
+    void runGeneratedCommand(const std::string& id);
+    void startGeneratedCommand(const features::CommandDescriptor& d, const core::Json& params,
+                               const std::string& featureId);
+    // Editing a feature made by a descriptor command: true when handled here
+    // (also when it cannot be edited because its plugin is missing).
+    bool editGeneratedFeature(const std::string& featureId);
+    // Name of a new feature of a descriptor command; empty for other types.
+    std::string generatedFeatureName(const std::string& type) const;
+    const features::CommandDescriptor* activeDescriptor() const;  // of the running command, or null
+    const features::CommandDescriptor* descriptorForType(const std::string& featureType) const;
+    void generatedPreviewResult(const Trial& t);  // from updatePreview: what the preview made
+    // Where a placed generator sits: the picked flat face, its frame (z = the
+    // outward normal, x and y as the generators lay them out, origin = the
+    // position or the face centre).
+    struct GenPlacement {
+        std::string bodyId, faceName, faceKey, pointKey;
+        TopoDS_Shape face;
+        kernel::Frame frame;
+        gp_XYZ centre;  // area centre of the face
+    };
+    std::optional<GenPlacement> generatedPlacement(const core::Json& params) const;
+    void setGeneratedPosition(const gp_XYZ& p, bool snap);  // writes the position field
+    template <class AddLength, class AddAngle>  // main_window_handles.cpp, from updateHandles
+    void addDescriptorArrows(const features::CommandDescriptor& d, const core::Json& params, AddLength& add,
+                             AddAngle& addAngle);
+    std::optional<features::CommandDescriptor> genActive_;
+    std::vector<QPointer<QWidget>> genGroups_;  // toolbar groups made from descriptors
+    bool genReady_ = false;                // initGeneratedCommands ran
+    std::vector<QString> genActionKeys_;   // "cmd:<id>" in actions_
+    std::vector<std::string> genHandleKeys_;  // arrows shown for the running command
+    bool genCuts_ = false;                 // the running command removes material from the face's body
+    std::shared_ptr<class ViewportTool> genTool_;  // clicks and drags on the face (position)
     // ----- end [U3a] -----
     QDockWidget* panelDock_ = nullptr;
     QTimer* previewTimer_ = nullptr;

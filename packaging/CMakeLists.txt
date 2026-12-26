@@ -5,7 +5,7 @@
 #
 # Layout of the installed folder (everything the app needs, nothing from the build):
 #   niveleer.exe, niveleer-cli.exe, the DLLs they and the plugins load
-#   plugins\           built-in plugins (formats, render)
+#   plugins\           built-in plugins (formats, render, fasteners, joints, shapes, textures)
 #   platforms\, styles\ Qt plugins
 #   examples\          sample designs
 #   licenses\          license texts of Niveleer and of every bundled component
@@ -26,7 +26,13 @@ install(TARGETS modeler_app modeler_cli
 # The build copies the plugins' DLLs next to them as well: a separate set, so the
 # two copies of a DLL do not conflict. Both sets go next to niveleer.exe, where
 # plugins find them (LOAD_LIBRARY_SEARCH_DEFAULT_DIRS).
-install(TARGETS modeler_formats modeler_render
+set(_builtin_plugins modeler_formats modeler_render)
+foreach(_p modeler_fasteners modeler_joints modeler_shapes modeler_textures)
+  if(TARGET ${_p})
+    list(APPEND _builtin_plugins ${_p})
+  endif()
+endforeach()
+install(TARGETS ${_builtin_plugins}
   RUNTIME_DEPENDENCY_SET niveleer_plugin_runtime
   LIBRARY DESTINATION plugins COMPONENT app
   RUNTIME DESTINATION plugins COMPONENT app)
