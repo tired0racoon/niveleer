@@ -1,4 +1,12 @@
-add_executable(modeler_cli main.cpp)
+# Packages add their commands as extra .cpp files here (see cli_command.h).
+file(GLOB modeler_cli_sources CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
+add_executable(modeler_cli ${modeler_cli_sources})
 set_target_properties(modeler_cli PROPERTIES OUTPUT_NAME niveleer-cli)
 target_link_libraries(modeler_cli PRIVATE Modeler::features Modeler::io Modeler::pluginhost)
+# Optional libraries of the 3D-printing packages, linked when they exist.
+foreach(lib modeler_print modeler_analysis modeler_mesh modeler_gen_fasteners modeler_gen_joints modeler_gen_shapes)
+  if(TARGET ${lib})
+    target_link_libraries(modeler_cli PRIVATE ${lib})
+  endif()
+endforeach()
 add_dependencies(modeler_cli modeler_formats)

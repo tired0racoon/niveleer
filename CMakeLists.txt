@@ -26,7 +26,11 @@ add_subdirectory(sdk)
 
 # Subprojects are added as they are implemented (milestone M1+).
 foreach(dir libs/core libs/kernel libs/sketch libs/features libs/io libs/pluginhost
-            plugins/formats plugins/render tools/cli)
+            libs/mesh libs/print libs/analysis
+            libs/generators/fasteners libs/generators/joints libs/generators/shapes
+            plugins/formats plugins/render
+            plugins/fasteners plugins/joints plugins/shapes plugins/textures
+            tools/cli)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${dir}/CMakeLists.txt)
     add_subdirectory(${dir})
   endif()

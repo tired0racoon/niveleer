@@ -38,3 +38,11 @@ if(TARGET modeler_features)
   add_dependencies(modeler_geometry_tests modeler_formats modeler_render modeler_test_bad_plugin)
   catch_discover_tests(modeler_geometry_tests DISCOVERY_MODE PRE_TEST)
 endif()
+
+# Test suites of the 3D-printing packages: each folder has its own CMakeLists.txt
+# with its own test executable, so packages never edit this file.
+foreach(suite print analysis mesh generators sdk4)
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${suite}/CMakeLists.txt)
+    add_subdirectory(${suite})
+  endif()
+endforeach()

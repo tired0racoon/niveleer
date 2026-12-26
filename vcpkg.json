@@ -8,7 +8,8 @@
     { "name": "opencascade", "default-features": false },
     "eigen3",
     "nlohmann-json",
-    "libzip"
+    "libzip",
+    "manifold"
   ],
   "features": {
     "app": {

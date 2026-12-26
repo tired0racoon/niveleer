@@ -9,6 +9,7 @@
 // Exit codes: 0 ok, 1 usage error, 2 document/feature errors, 3 export failure.
 //
 // SPDX-License-Identifier: MIT
+#include "cli_command.h"
 #include "modeler/features/model.h"
 #include "modeler/io/mdl.h"
 #include "modeler/pluginhost/plugin_manager.h"
@@ -54,8 +55,9 @@ int usage() {
                  "  niveleer-cli info    <document>\n"
                  "  niveleer-cli export  <document> <output> [--format <id|ext>] [--options <json>]\n"
                  "  niveleer-cli convert <document> <output.mdl|.json>\n"
-                 "  niveleer-cli plugins\n"
-                 "Options: --plugins <dir>\n";
+                 "  niveleer-cli plugins\n";
+    for (const auto& c : cli::cliCommands()) std::cerr << "  niveleer-cli " << c.usage << "\n";
+    std::cerr << "Options: --plugins <dir>\n";
     return 1;
 }
 
@@ -115,10 +117,19 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    for (const auto& c : cli::cliCommands())
+        if (cmd == c.name && !c.needsDocument) {
+            core::Document empty;
+            const auto registry = features::FeatureRegistry::withBuiltins();
+            features::Model model(empty, registry);
+            cli::CliContext ctx{args, model, plugins, options, format};
+            return c.run(ctx);
+        }
     if (args.size() < 2) return usage();
     try {
         core::Document doc = io::loadDocument(args[1]);
-        const auto registry = features::FeatureRegistry::withBuiltins();
+        auto registry = features::FeatureRegistry::withBuiltins();
+        for (auto fn : cli::featureRegistrars()) fn(registry);
         features::Model model(doc, registry);
         model.recompute();
 
@@ -159,6 +170,11 @@ int main(int argc, char** argv) {
             std::printf("Exported %zu bodies to %s\n", model.bodies().size(), out.string().c_str());
             return 0;
         }
+        for (const auto& c : cli::cliCommands())
+            if (cmd == c.name) {
+                cli::CliContext ctx{args, model, plugins, options, format};
+                return c.run(ctx);
+            }
         return usage();
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << "\n";
