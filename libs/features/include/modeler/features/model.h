@@ -77,6 +77,13 @@ struct FeatureStatus {
     // References that no longer matched exactly and were resolved by the
     // fallback (old name, name used). applyRepairs writes them into params.
     std::vector<std::pair<std::string, std::string>> repairs;
+    // Set when the feature's type is not registered: the id of the plugin the
+    // design needs (FeatureRecord::plugin), or the feature type when the record
+    // does not name one. Health is Warning when the saved geometry is shown,
+    // Error when there is none.
+    std::string missingPlugin;
+    // False when the feature cannot be edited (its type is not registered).
+    bool editable = true;
 };
 
 // Feature parameters with repaired references: every string equal to an old
@@ -148,17 +155,35 @@ public:
 class FeatureRegistry {
 public:
     void add(std::unique_ptr<FeatureType> type);  // replaces a type with the same key
+    // A type owned elsewhere: a plugin (`plugin` = its id) keeps the object alive
+    // until it is removed again. Replaces a type with the same key.
+    void addExternal(const FeatureType* type, const std::string& plugin);
+    // Removes a type (built-in or external). False when there is none.
+    bool remove(const std::string& type);
     const FeatureType* find(const std::string& type) const;
     std::vector<std::string> types() const;
+    // Id of the plugin that registered the type; empty for built-in and unknown types.
+    std::string pluginOf(const std::string& type) const;
 
     // Registry with all built-in features.
     static FeatureRegistry withBuiltins();
 
 private:
-    std::map<std::string, std::unique_ptr<FeatureType>> types_;
+    struct Entry {
+        std::unique_ptr<FeatureType> owned;  // built-in types
+        const FeatureType* type = nullptr;
+        std::string plugin;
+    };
+    std::map<std::string, Entry> types_;
 };
 
 void registerBuiltinFeatures(FeatureRegistry& registry);
+
+// Adds a feature of a registered type at the rollback marker, remembering the
+// plugin that provides the type (FeatureRecord::plugin). Use it for every
+// feature created from a command. Returns the new feature id.
+std::string addRegisteredFeature(core::Document& doc, const FeatureRegistry& registry, const std::string& type,
+                                 const Json& params, const std::string& name = {});
 
 // Plane references used by sketches, construction planes and mirrors:
 // "XY", "XZ", "YZ" (origin planes), a construction plane id, or
@@ -176,6 +201,13 @@ TopoDS_Shape resolveSubShape(const std::string& ref, const ModelState& state);
 
 // Recompute engine. Keeps the geometry state after every active feature, so an
 // edit at index k recomputes only features k..marker-1.
+//
+// Plugin features: the model records the plugin on the feature (FeatureRecord::
+// plugin) and keeps each result in the document's geometry cache, which is saved
+// with the design. When a feature's type is not registered, the cached result is
+// used instead (status Warning, missingPlugin set, not editable) and the features
+// after it compute as usual; without a cached result the feature is an Error and
+// the features after it compute from the state before it.
 class Model {
 public:
     Model(core::Document& doc, const FeatureRegistry& registry);
@@ -189,6 +221,11 @@ public:
     void recompute();
     // Forces recomputing everything (e.g. after the registry changed).
     void recomputeAll();
+    // Recomputes everything after feature types were added or removed (a plugin
+    // switched on or off) but keeps the result cache: features whose type is
+    // still there are not computed again. Use recomputeAll() when a type was
+    // replaced by a different implementation (another version of a plugin).
+    void recomputeTypesChanged();
 
     const std::vector<kernel::Body>& bodies() const;
     // Geometry after the last computed feature.
@@ -204,6 +241,9 @@ public:
     const ModelState* stateBefore(const std::string& featureId) const;
     const kernel::Body* body(const std::string& id) const;
     FeatureStatus status(const std::string& featureId) const;
+    // False for a feature whose type is not registered (a missing plugin): it is
+    // shown from the saved geometry, or as an error, and cannot be edited.
+    bool isEditable(const std::string& featureId) const;
     bool hasErrors() const;
     std::size_t lastRecomputedCount() const { return lastCount_; }
     // Features taken from the result cache in the last recompute.

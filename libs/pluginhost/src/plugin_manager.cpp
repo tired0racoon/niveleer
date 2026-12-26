@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT
 #include "modeler/pluginhost/plugin_manager.h"
 
+#include "modeler/features/model.h"
+
 #include <algorithm>
 #include <cctype>
 #include <sstream>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -152,6 +155,93 @@ struct PluginManager::Impl final : public sdk::IPluginHost {
     bool registerImporter(sdk::IImporter* e) override { return add(e, allImporters, current->importers, "Importer"); }
     bool registerRenderer(sdk::IRenderer* e) override { return add(e, allRenderers, current->renderers, "Renderer"); }
 
+    // ----- SDK 4 -----
+    std::vector<sdk::IMeshProcessor*> allMeshProcessors;
+    std::vector<sdk::ISlicerIntegration*> allSlicers;
+    std::vector<sdk::IAnalysisCheck*> allChecks;
+    // Feature types and command ids of started plugins, with the plugin id.
+    std::map<std::string, std::string> featureOwner, commandOwner;
+    features::FeatureRegistry* attachedFeatures = nullptr;
+    features::CommandRegistry* attachedCommands = nullptr;
+
+    bool registerMeshProcessor(sdk::IMeshProcessor* p) override {
+        return add(p, allMeshProcessors, current->meshProcessors, "Mesh processor");
+    }
+    bool registerSlicer(sdk::ISlicerIntegration* s) override { return add(s, allSlicers, current->slicers, "Slicer"); }
+    bool registerCheck(sdk::IAnalysisCheck* c) override { return add(c, allChecks, current->checks, "Check"); }
+
+    bool registerCommand(const char* descriptorJson) override {
+        if (!current || !descriptorJson) return false;
+        const nlohmann::json j = nlohmann::json::parse(descriptorJson, nullptr, false);
+        if (j.is_discarded() || !j.is_object()) {
+            log(sdk::LogLevel::Warning, "Command refused: the descriptor is not a JSON object");
+            return false;
+        }
+        features::CommandDescriptor d;
+        try {
+            d = features::commandFromJson(j);
+        } catch (const std::exception& e) {
+            log(sdk::LogLevel::Warning, (std::string("Command refused: ") + e.what()).c_str());
+            return false;
+        }
+        if (d.id.empty() || d.name.empty()) {
+            log(sdk::LogLevel::Warning, "Command refused: it needs an id and a name");
+            return false;
+        }
+        const bool takenByPlugin = commandOwner.count(d.id) > 0 ||
+                                   std::any_of(current->commands.begin(), current->commands.end(),
+                                               [&](const features::CommandDescriptor& c) { return c.id == d.id; });
+        if (takenByPlugin || (attachedCommands && attachedCommands->find(d.id))) {
+            log(sdk::LogLevel::Warning, ("Command id already registered: " + d.id).c_str());
+            return false;
+        }
+        current->commands.push_back(std::move(d));
+        return true;
+    }
+
+    bool registerFeature(features::FeatureType* type) override {
+        if (!current || !type) return false;
+        if (current->toolchain != MODELER_SDK_TOOLCHAIN) {
+            // The object's layout and vtable cannot be trusted: do not even call it.
+            if (current->featureError.empty()) {
+                current->featureError =
+                    "Its history features are not loaded: it was built with toolchain '" +
+                    (current->toolchain.empty() ? std::string("(none given)") : current->toolchain) +
+                    "', and this Niveleer needs '" + MODELER_SDK_TOOLCHAIN +
+                    "'. Its other parts work; ask its author for a build for this version of Niveleer.";
+                log(sdk::LogLevel::Warning, current->featureError.c_str());
+            }
+            return false;
+        }
+        std::string key;
+        try {
+            key = type->type();
+        } catch (...) {
+            key.clear();
+        }
+        if (key.empty()) {
+            log(sdk::LogLevel::Warning, "Feature refused: its type key is empty");
+            return false;
+        }
+        const bool mine = std::any_of(current->features.begin(), current->features.end(),
+                                      [&](const features::FeatureType* t) { return t->type() == key; });
+        const bool builtIn = attachedFeatures && attachedFeatures->find(key) && attachedFeatures->pluginOf(key).empty();
+        if (mine || featureOwner.count(key) || builtIn) {
+            log(sdk::LogLevel::Warning, ("Feature type already registered: " + key).c_str());
+            return false;
+        }
+        current->features.push_back(type);
+        return true;
+    }
+
+    const char* hostToolchain() const override { return MODELER_SDK_TOOLCHAIN; }
+
+    // After a successful start: what the plugin registered becomes visible.
+    void publish(const PluginRecord& rec) {
+        for (const auto* t : rec.features) featureOwner[t->type()] = rec.id;
+        for (const auto& c : rec.commands) commandOwner[c.id] = rec.id;
+    }
+
     void forget(PluginRecord& rec) {
         auto drop = [](auto& all, auto& mine) {
             std::erase_if(all, [&](auto* e) { return std::find(mine.begin(), mine.end(), e) != mine.end(); });
@@ -160,6 +250,14 @@ struct PluginManager::Impl final : public sdk::IPluginHost {
         drop(allExporters, rec.exporters);
         drop(allImporters, rec.importers);
         drop(allRenderers, rec.renderers);
+        drop(allMeshProcessors, rec.meshProcessors);
+        drop(allSlicers, rec.slicers);
+        drop(allChecks, rec.checks);
+        std::erase_if(featureOwner, [&](const auto& kv) { return kv.second == rec.id; });
+        std::erase_if(commandOwner, [&](const auto& kv) { return kv.second == rec.id; });
+        rec.features.clear();
+        rec.commands.clear();
+        rec.featureError.clear();
     }
 };
 
@@ -231,11 +329,16 @@ bool PluginManager::start(PluginRecord& rec) {
     }
     rec.loaded = true;
     rec.error.clear();
+    impl_->publish(rec);
+    apply(rec, impl_->attachedFeatures, impl_->attachedCommands);
     return true;
 }
 
 void PluginManager::stop(PluginRecord& rec) {
     if (!rec.loaded) return;
+    // The application lets go of its features and commands before the plugin
+    // destroys them.
+    unapply(rec, impl_->attachedFeatures, impl_->attachedCommands);
     impl_->forget(rec);
     if (auto lib = impl_->libs.find(rec.id); lib != impl_->libs.end() && lib->second.info->shutdown) {
         try {
@@ -298,6 +401,7 @@ bool PluginManager::load(const std::filesystem::path& file, bool builtIn) {
     rec.version = str(info->version);
     rec.license = str(info->license);
     if (pluginSdk >= 3) rec.description = str(info->description);  // older PluginInfo has no such field
+    if (pluginSdk >= 4) rec.toolchain = str(info->toolchain);
     rec.sdkVersion = pluginSdk;
     rec.path = file;
     rec.builtIn = builtIn;
@@ -434,14 +538,137 @@ sdk::IExporter* PluginManager::findExporter(const std::string& idOrExtension) co
     return findByIdOrExtension(impl_->allExporters, idOrExtension);
 }
 
+// ----- SDK 4: registrations -----
+
+std::vector<sdk::IMeshProcessor*> PluginManager::meshProcessors() const { return impl_->allMeshProcessors; }
+std::vector<sdk::ISlicerIntegration*> PluginManager::slicers() const { return impl_->allSlicers; }
+std::vector<sdk::IAnalysisCheck*> PluginManager::checks() const { return impl_->allChecks; }
+
+namespace {
+template <class T>
+T* findById(const std::vector<T*>& all, const std::string& id) {
+    for (auto* e : all)
+        if (str(e->id()) == id) return e;
+    return nullptr;
+}
+}  // namespace
+
+sdk::IMeshProcessor* PluginManager::findMeshProcessor(const std::string& id) const {
+    return findById(impl_->allMeshProcessors, id);
+}
+sdk::ISlicerIntegration* PluginManager::findSlicer(const std::string& id) const { return findById(impl_->allSlicers, id); }
+sdk::IAnalysisCheck* PluginManager::findCheck(const std::string& id) const { return findById(impl_->allChecks, id); }
+
+std::vector<features::CommandDescriptor> PluginManager::commands() const {
+    std::vector<features::CommandDescriptor> out;
+    for (const auto& id : impl_->loadOrder)
+        if (const PluginRecord* r = plugin(id); r && r->loaded)
+            out.insert(out.end(), r->commands.begin(), r->commands.end());
+    return out;
+}
+
+std::vector<const features::FeatureType*> PluginManager::featureTypes() const {
+    std::vector<const features::FeatureType*> out;
+    for (const auto& id : impl_->loadOrder)
+        if (const PluginRecord* r = plugin(id); r && r->loaded) out.insert(out.end(), r->features.begin(), r->features.end());
+    return out;
+}
+
+std::string PluginManager::pluginForFeatureType(const std::string& type) const {
+    const auto it = impl_->featureOwner.find(type);
+    return it == impl_->featureOwner.end() ? std::string() : it->second;
+}
+
+std::string PluginManager::pluginForCommand(const std::string& commandId) const {
+    const auto it = impl_->commandOwner.find(commandId);
+    return it == impl_->commandOwner.end() ? std::string() : it->second;
+}
+
+const char* PluginManager::hostToolchain() { return MODELER_SDK_TOOLCHAIN; }
+
+std::size_t PluginManager::apply(const PluginRecord& rec, features::FeatureRegistry* features,
+                                 features::CommandRegistry* commands) const {
+    std::size_t added = 0;
+    auto warn = [&](const std::string& m) {
+        if (impl_->log_) impl_->log_(sdk::LogLevel::Warning, "[" + rec.id + "] " + m);
+    };
+    if (features)
+        for (const auto* t : rec.features) {
+            const std::string key = t->type();
+            if (const auto* existing = features->find(key); existing && existing != t && features->pluginOf(key) != rec.id) {
+                warn("feature type '" + key + "' is already provided by " +
+                     (features->pluginOf(key).empty() ? std::string("Niveleer") : "plugin '" + features->pluginOf(key) + "'"));
+                continue;
+            }
+            features->addExternal(t, rec.id);
+            ++added;
+        }
+    if (commands)
+        for (const auto& c : rec.commands) {
+            if (const auto* existing = commands->find(c.id); existing && features::toJson(*existing) != features::toJson(c)) {
+                warn("command '" + c.id + "' is already registered");
+                continue;
+            }
+            commands->add(c);
+            ++added;
+        }
+    return added;
+}
+
+std::size_t PluginManager::unapply(const PluginRecord& rec, features::FeatureRegistry* features,
+                                   features::CommandRegistry* commands) const {
+    std::size_t removed = 0;
+    if (features)
+        for (const auto* t : rec.features) {
+            const std::string key = t->type();
+            if (features->find(key) == t && features->pluginOf(key) == rec.id && features->remove(key)) ++removed;
+        }
+    if (commands)
+        for (const auto& c : rec.commands)
+            if (const auto* existing = commands->find(c.id); existing && features::toJson(*existing) == features::toJson(c)) {
+                commands->remove(c.id);
+                ++removed;
+            }
+    return removed;
+}
+
+std::size_t PluginManager::applyPlugin(const std::string& id, features::FeatureRegistry* features,
+                                       features::CommandRegistry* commands) const {
+    const PluginRecord* rec = plugin(id);
+    return rec && rec->loaded ? apply(*rec, features, commands) : 0;
+}
+
+std::size_t PluginManager::unapplyPlugin(const std::string& id, features::FeatureRegistry* features,
+                                         features::CommandRegistry* commands) const {
+    const PluginRecord* rec = plugin(id);
+    return rec ? unapply(*rec, features, commands) : 0;
+}
+
+void PluginManager::attach(features::FeatureRegistry* features, features::CommandRegistry* commands) {
+    detach();
+    impl_->attachedFeatures = features;
+    impl_->attachedCommands = commands;
+    for (const auto& id : impl_->loadOrder)
+        if (const PluginRecord* r = plugin(id); r && r->loaded) apply(*r, features, commands);
+}
+
+void PluginManager::detach() {
+    for (auto it = impl_->loadOrder.rbegin(); it != impl_->loadOrder.rend(); ++it)
+        if (const PluginRecord* r = plugin(*it); r && r->loaded)
+            unapply(*r, impl_->attachedFeatures, impl_->attachedCommands);
+    impl_->attachedFeatures = nullptr;
+    impl_->attachedCommands = nullptr;
+}
+
 // ----- Export -----
 
 namespace {
 
 class ExportContext final : public sdk::IExportContext {
 public:
-    ExportContext(const std::vector<kernel::Body>& bodies, std::string docName)
-        : bodies_(bodies), docName_(std::move(docName)) {}
+    ExportContext(const std::vector<kernel::Body>& bodies, std::string docName,
+                  const std::vector<MeshProcessing>* processing = nullptr, std::vector<ExportMessage>* messages = nullptr)
+        : bodies_(bodies), docName_(std::move(docName)), processing_(processing), messages_(messages) {}
 
     std::size_t bodyCount() const override { return bodies_.size(); }
     const char* bodyName(std::size_t i) const override { return i < bodies_.size() ? bodies_[i].name.c_str() : ""; }
@@ -467,6 +694,9 @@ public:
         } catch (const std::exception&) {
             return false;
         }
+        if (processing_ && messages_)
+            for (const auto& p : *processing_)
+                if (p.processor) processMesh(*p.processor, mesh_, p.optionsJson, *messages_);
         out->positions = mesh_.positions.data();
         out->vertexCount = mesh_.positions.size() / 3;
         out->normals = mesh_.normals.data();
@@ -478,6 +708,8 @@ public:
 private:
     const std::vector<kernel::Body>& bodies_;
     std::string docName_;
+    const std::vector<MeshProcessing>* processing_ = nullptr;
+    std::vector<ExportMessage>* messages_ = nullptr;
     kernel::Mesh mesh_;
     std::string brep_;
 };
@@ -496,7 +728,13 @@ private:
 bool exportBodies(sdk::IExporter& exporter, const std::vector<kernel::Body>& bodies, const std::string& documentName,
                   const std::filesystem::path& path, const std::string& optionsJson,
                   std::vector<ExportMessage>& messages) {
-    ExportContext ctx(bodies, documentName);
+    return exportBodies(exporter, bodies, documentName, path, optionsJson, {}, messages);
+}
+
+bool exportBodies(sdk::IExporter& exporter, const std::vector<kernel::Body>& bodies, const std::string& documentName,
+                  const std::filesystem::path& path, const std::string& optionsJson,
+                  const std::vector<MeshProcessing>& processing, std::vector<ExportMessage>& messages) {
+    ExportContext ctx(bodies, documentName, &processing, &messages);
     Reporter reporter(messages);
     const auto u8 = path.u8string();
     const std::string p(reinterpret_cast<const char*>(u8.data()), u8.size());
@@ -608,6 +846,214 @@ bool renderBodies(sdk::IRenderer& renderer, const RenderJob& job, const RenderPr
         return renderer.render(scene, target, job.optionsJson.empty() ? "{}" : job.optionsJson.c_str(), reporter);
     } catch (...) {
         messages.push_back({sdk::LogLevel::Error, "Renderer crashed with an exception"});
+        return false;
+    }
+}
+
+// ----- Mesh processors -----
+
+namespace {
+
+class MeshBuffer final : public sdk::IMeshBuffer {
+public:
+    explicit MeshBuffer(kernel::Mesh& mesh) : mesh_(mesh) {}
+    bool resize(std::size_t vertexCount, std::size_t triangleCount, bool withNormals) override {
+        try {
+            mesh_.positions.resize(vertexCount * 3);
+            if (withNormals) mesh_.normals.resize(vertexCount * 3);
+            else mesh_.normals.clear();
+            mesh_.indices.resize(triangleCount * 3);
+        } catch (const std::exception&) {
+            return false;
+        }
+        return true;
+    }
+    std::size_t vertexCount() const override { return mesh_.positions.size() / 3; }
+    std::size_t triangleCount() const override { return mesh_.indices.size() / 3; }
+    float* positions() override { return mesh_.positions.data(); }
+    float* normals() override { return mesh_.normals.empty() ? nullptr : mesh_.normals.data(); }
+    std::uint32_t* indices() override { return mesh_.indices.data(); }
+
+private:
+    kernel::Mesh& mesh_;
+};
+
+bool validMesh(const kernel::Mesh& m) {
+    if (m.positions.size() % 3 || m.indices.size() % 3) return false;
+    if (!m.normals.empty() && m.normals.size() != m.positions.size()) return false;
+    const std::size_t n = m.positions.size() / 3;
+    return std::all_of(m.indices.begin(), m.indices.end(), [&](std::uint32_t i) { return i < n; });
+}
+
+}  // namespace
+
+bool processMesh(sdk::IMeshProcessor& processor, kernel::Mesh& mesh, const std::string& optionsJson,
+                 std::vector<ExportMessage>& messages) {
+    kernel::Mesh out = mesh;  // starts as a copy of the input
+    sdk::MeshView in;
+    in.positions = mesh.positions.data();
+    in.vertexCount = mesh.positions.size() / 3;
+    in.normals = mesh.normals.empty() ? nullptr : mesh.normals.data();
+    in.indices = mesh.indices.data();
+    in.triangleCount = mesh.triangleCount();
+    MeshBuffer buffer(out);
+    Reporter reporter(messages);
+    bool ok = false;
+    try {
+        ok = processor.process(in, buffer, optionsJson.empty() ? "{}" : optionsJson.c_str(), reporter);
+    } catch (...) {
+        messages.push_back({sdk::LogLevel::Error, "Mesh processor " + str(processor.id()) + " crashed with an exception"});
+        return false;
+    }
+    if (!ok) return false;
+    if (!validMesh(out)) {
+        messages.push_back({sdk::LogLevel::Error, "Mesh processor " + str(processor.id()) + " returned an invalid mesh"});
+        return false;
+    }
+    mesh = std::move(out);
+    return true;
+}
+
+// ----- Slicer integrations -----
+
+namespace {
+
+class StringList final : public sdk::IStringList {
+public:
+    void add(const char* s) override {
+        if (s) items.emplace_back(s);
+    }
+    std::vector<std::string> items;
+};
+
+std::string u8(const std::filesystem::path& p) {
+    const auto s = p.u8string();
+    return {reinterpret_cast<const char*>(s.data()), s.size()};
+}
+
+std::filesystem::path fromU8(const std::string& s) {
+    return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(s.data()), s.size()));
+}
+
+#if defined(_WIN32)
+std::filesystem::path envPath(const wchar_t* name) {
+    wchar_t buf[32768];
+    const DWORD n = GetEnvironmentVariableW(name, buf, static_cast<DWORD>(std::size(buf)));
+    return n > 0 && n < std::size(buf) ? std::filesystem::path(std::wstring(buf, n)) : std::filesystem::path();
+}
+#else
+std::filesystem::path envPath(const char* name) {
+    const char* v = std::getenv(name);
+    return v && *v ? std::filesystem::path(v) : std::filesystem::path();
+}
+#endif
+
+}  // namespace
+
+std::vector<std::filesystem::path> defaultSlicerSearchRoots() {
+    std::vector<std::filesystem::path> roots;
+    auto addIf = [&](const std::filesystem::path& p) {
+        std::error_code ec;
+        if (!p.empty() && std::filesystem::is_directory(p, ec) &&
+            std::find(roots.begin(), roots.end(), p) == roots.end())
+            roots.push_back(p);
+    };
+#if defined(_WIN32)
+    addIf(envPath(L"ProgramFiles"));
+    addIf(envPath(L"ProgramFiles(x86)"));
+    addIf(envPath(L"ProgramW6432"));
+    if (const auto local = envPath(L"LOCALAPPDATA"); !local.empty()) addIf(local / "Programs");
+#elif defined(__APPLE__)
+    addIf("/Applications");
+    if (const auto home = envPath("HOME"); !home.empty()) addIf(home / "Applications");
+#else
+    for (const char* p : {"/usr/bin", "/usr/local/bin", "/opt", "/var/lib/flatpak/exports/bin", "/snap/bin"}) addIf(p);
+    if (const auto home = envPath("HOME"); !home.empty()) {
+        addIf(home / "Applications");
+        addIf(home / ".local/bin");
+        addIf(home / ".local/share/flatpak/exports/bin");
+    }
+#endif
+    return roots;
+}
+
+std::vector<std::filesystem::path> findSlicerInstallations(sdk::ISlicerIntegration& slicer,
+                                                           const std::vector<std::filesystem::path>& roots) {
+    std::vector<std::string> rootText;
+    for (const auto& r : roots) rootText.push_back(u8(r));
+    std::vector<const char*> ptrs;
+    for (const auto& r : rootText) ptrs.push_back(r.c_str());
+    StringList found;
+    try {
+        slicer.findInstallations(ptrs.data(), ptrs.size(), found);
+    } catch (...) {
+        return {};
+    }
+    std::vector<std::filesystem::path> out;
+    for (const auto& f : found.items) {
+        const auto p = fromU8(f);
+        if (std::find(out.begin(), out.end(), p) == out.end()) out.push_back(p);
+    }
+    return out;
+}
+
+std::vector<std::string> slicerCommandLine(sdk::ISlicerIntegration& slicer, const std::filesystem::path& executable,
+                                           const std::filesystem::path& file) {
+    StringList argv;
+    try {
+        if (!slicer.buildCommandLine(u8(executable).c_str(), u8(file).c_str(), argv)) return {};
+    } catch (...) {
+        return {};
+    }
+    return argv.items;
+}
+
+// ----- Analysis checks -----
+
+namespace {
+
+class IssueSink final : public sdk::IIssueSink {
+public:
+    IssueSink(std::vector<nlohmann::json>& out, std::size_t meshCount) : out_(out), meshCount_(meshCount) {}
+    bool report(const char* issueJson) override {
+        if (!issueJson) return false;
+        nlohmann::json j = nlohmann::json::parse(issueJson, nullptr, false);
+        if (j.is_discarded() || !j.is_object() || !j.contains("message") || !j["message"].is_string()) return false;
+        const std::string sev = j.value("severity", std::string("warning"));
+        if (sev != "info" && sev != "warning" && sev != "error") j["severity"] = "warning";
+        else j["severity"] = sev;
+        if (j.contains("mesh") && (!j["mesh"].is_number_unsigned() || j["mesh"].get<std::size_t>() >= meshCount_))
+            j.erase("mesh");
+        out_.push_back(std::move(j));
+        return true;
+    }
+
+private:
+    std::vector<nlohmann::json>& out_;
+    std::size_t meshCount_;
+};
+
+}  // namespace
+
+bool runCheck(sdk::IAnalysisCheck& check, const std::vector<kernel::Mesh>& meshes, const std::string& settingsJson,
+              std::vector<nlohmann::json>& issues, std::vector<ExportMessage>& messages) {
+    std::vector<sdk::MeshView> views;
+    views.reserve(meshes.size());
+    for (const auto& m : meshes) {
+        sdk::MeshView v;
+        v.positions = m.positions.data();
+        v.vertexCount = m.positions.size() / 3;
+        v.normals = m.normals.empty() ? nullptr : m.normals.data();
+        v.indices = m.indices.data();
+        v.triangleCount = m.triangleCount();
+        views.push_back(v);
+    }
+    IssueSink sink(issues, meshes.size());
+    Reporter reporter(messages);
+    try {
+        return check.run(views.data(), views.size(), settingsJson.empty() ? "{}" : settingsJson.c_str(), sink, reporter);
+    } catch (...) {
+        messages.push_back({sdk::LogLevel::Error, "Check " + str(check.id()) + " crashed with an exception"});
         return false;
     }
 }

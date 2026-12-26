@@ -1,6 +1,6 @@
 // The parametric document: user parameters plus an ordered feature timeline
-// with a rollback marker. Geometry is not stored here; it is recomputed from
-// the timeline by the features library.
+// with a rollback marker. Geometry is recomputed from the timeline by the
+// features library; only the results of plugin features are kept, as a cache.
 // SPDX-License-Identifier: MIT
 #pragma once
 
@@ -11,7 +11,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -28,8 +30,32 @@ struct FeatureRecord {
     std::string name;  // user-visible, e.g. "Box1"
     Json params = Json::object();  // values are expressions (strings) or references
     bool suppressed = false;
+    // Id of the plugin that provides `type` (e.g. "com.example.gears"); empty for
+    // built-in features. Lets a design name the plugin it needs when it is missing.
+    std::string plugin;
 
     friend bool operator==(const FeatureRecord&, const FeatureRecord&) = default;
+};
+
+// A body as stored in the geometry cache.
+struct CachedBody {
+    std::string id, name;
+    bool visible = true;
+    std::string brep;                    // OpenCascade BRep text, millimetres
+    std::vector<std::string> faceNames;  // aligned with the body's face order
+
+    friend bool operator==(const CachedBody&, const CachedBody&) = default;
+};
+
+// What one feature did to the bodies, kept so that a design opens without the
+// plugin that computes the feature. Written into the .mdl file (cache/).
+struct FeatureGeometry {
+    std::uint64_t key = 0;               // hash of the inputs it was computed from; 0 = unknown
+    std::vector<std::string> bodyIds;    // every body after the feature, in order
+    std::vector<CachedBody> bodies;      // the bodies the feature added or changed
+    int nextBodyNumber = 1;              // body numbering after the feature
+
+    friend bool operator==(const FeatureGeometry&, const FeatureGeometry&) = default;
 };
 
 class Document {
@@ -53,6 +79,9 @@ public:
     void setFeatureParams(const std::string& featureId, const Json& params);
     void renameFeature(const std::string& featureId, const std::string& name);
     void setSuppressed(const std::string& featureId, bool suppressed);
+    // Records which plugin provides the feature's type (empty: built in). Does not
+    // change geometry, so nothing is recomputed.
+    void setFeaturePlugin(const std::string& featureId, const std::string& plugin);
     bool removeFeature(const std::string& featureId);
     // Moves a feature to `newIndex` (index in the list after removal).
     void moveFeature(const std::string& featureId, std::size_t newIndex);
@@ -65,6 +94,24 @@ public:
     // (render materials, ...): one JSON value per key; null removes it.
     Json extra(const std::string& key) const;
     void setExtra(const std::string& key, const Json& value);
+
+    // ----- Geometry cache: the results of plugin features -----
+    // The model stores here what every plugin feature produced; io::saveDocument
+    // writes it into the .mdl file and io::loadDocument reads it back. When the
+    // plugin is missing, the model shows this geometry instead of computing the
+    // feature. Not part of toJson(), not touched by undo/redo (restore() keeps it).
+    using GeometryProducer = std::function<FeatureGeometry()>;
+    void setCachedGeometry(const std::string& featureId, FeatureGeometry geometry);
+    // Lazy form: `produce` runs only when the geometry is needed (when saving), so
+    // recomputing never pays for serialization. `key` is the result's input hash.
+    void setCachedGeometry(const std::string& featureId, std::uint64_t key, GeometryProducer produce);
+    // Null when there is none, or producing it failed. Runs a lazy producer once;
+    // not thread-safe.
+    const FeatureGeometry* cachedGeometry(const std::string& featureId) const;
+    std::uint64_t cachedGeometryKey(const std::string& featureId) const;  // 0 when none
+    bool hasCachedGeometry(const std::string& featureId) const { return geometryCache_.count(featureId) > 0; }
+    std::vector<std::string> cachedGeometryIds() const;
+    void clearCachedGeometry(const std::string& featureId);
 
     // Number of features that are "before" the marker, i.e. active. Features at
     // index >= marker() exist but are not computed (rolled back).
@@ -95,6 +142,13 @@ private:
     std::vector<FeatureRecord> features_;
     std::map<std::string, std::string> bodyNames_;
     Json extras_ = Json::object();
+    struct GeometrySlot {
+        std::string type;  // of the feature when it was cached
+        std::uint64_t key = 0;
+        mutable std::shared_ptr<const FeatureGeometry> data;  // shared by copies of the document
+        mutable GeometryProducer produce;                     // until data is made
+    };
+    std::map<std::string, GeometrySlot> geometryCache_;
     std::size_t marker_ = 0;
     std::uint64_t nextId_ = 1;
     std::size_t firstDirty_ = 0;

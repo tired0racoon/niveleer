@@ -176,13 +176,40 @@ kernel::Body& FeatureContext::body(const std::string& key) {
 // ----- FeatureRegistry -----
 
 void FeatureRegistry::add(std::unique_ptr<FeatureType> type) {
+    if (!type) return;
     std::string key = type->type();
-    types_[key] = std::move(type);
+    Entry& e = types_[key];
+    e.type = type.get();
+    e.owned = std::move(type);
+    e.plugin.clear();
 }
+
+void FeatureRegistry::addExternal(const FeatureType* type, const std::string& plugin) {
+    if (!type) return;
+    Entry& e = types_[type->type()];
+    e.owned.reset();
+    e.type = type;
+    e.plugin = plugin;
+}
+
+bool FeatureRegistry::remove(const std::string& type) { return types_.erase(type) > 0; }
 
 const FeatureType* FeatureRegistry::find(const std::string& type) const {
     auto it = types_.find(type);
-    return it == types_.end() ? nullptr : it->second.get();
+    return it == types_.end() ? nullptr : it->second.type;
+}
+
+std::string FeatureRegistry::pluginOf(const std::string& type) const {
+    auto it = types_.find(type);
+    return it == types_.end() ? std::string() : it->second.plugin;
+}
+
+std::string addRegisteredFeature(core::Document& doc, const FeatureRegistry& registry, const std::string& type,
+                                 const Json& params, const std::string& name) {
+    const std::string id = doc.addFeature(type, params, name);
+    const std::string plugin = registry.pluginOf(type);
+    if (!plugin.empty()) doc.setFeaturePlugin(id, plugin);
+    return id;
 }
 
 std::vector<std::string> FeatureRegistry::types() const {
@@ -203,13 +230,14 @@ struct Model::Cache {
     struct Entry {
         ModelState state;
         FeatureStatus status;
+        std::uint64_t chain = 0;  // key the next feature builds on
     };
     std::unordered_map<std::uint64_t, Entry> entries;
     std::deque<std::uint64_t> order;  // oldest first
     std::size_t capacity = 600;  // several designs and versions opened in one session
-    void put(std::uint64_t key, const ModelState& s, const FeatureStatus& st) {
+    void put(std::uint64_t key, const ModelState& s, const FeatureStatus& st, std::uint64_t chain) {
         if (entries.count(key)) return;
-        entries.emplace(key, Entry{s, st});
+        entries.emplace(key, Entry{s, st, chain});
         order.push_back(key);
         while (order.size() > capacity) {
             entries.erase(order.front());
@@ -225,6 +253,61 @@ std::uint64_t mix(std::uint64_t h, const std::string& s) {
     h ^= h >> 29;
     return h * 0xbf58476d1ce4e5b9ull;
 }
+
+bool sameBody(const kernel::Body& a, const kernel::Body& b) {
+    return a.shape.IsSame(b.shape) && a.shape.Orientation() == b.shape.Orientation() && a.name == b.name &&
+           a.visible == b.visible && a.faceNames == b.faceNames;
+}
+
+// What a feature did to the bodies, serialized only when it is asked for (on save).
+core::Document::GeometryProducer geometryProducer(const ModelState& before, const ModelState& after) {
+    struct Snapshot {
+        std::vector<kernel::Body> before, after;  // bodies share their geometry: copies are cheap
+        int nextBodyNumber = 1;
+    };
+    auto snap = std::make_shared<const Snapshot>(Snapshot{before.bodies, after.bodies, after.nextBodyNumber});
+    return [snap]() {
+        core::FeatureGeometry g;
+        g.nextBodyNumber = snap->nextBodyNumber;
+        for (const auto& b : snap->after) {
+            g.bodyIds.push_back(b.id);
+            const auto old = std::find_if(snap->before.begin(), snap->before.end(),
+                                          [&](const kernel::Body& o) { return o.id == b.id; });
+            if (old != snap->before.end() && sameBody(*old, b)) continue;
+            g.bodies.push_back({b.id, b.name, b.visible, kernel::toBrep(b.shape), b.faceNames});
+        }
+        return g;
+    };
+}
+
+// Replays a cached feature result on the state before the feature. Throws
+// FeatureError when the cache does not fit the state or cannot be read.
+void applyCachedGeometry(ModelState& state, const core::FeatureGeometry& g) {
+    std::vector<kernel::Body> bodies;
+    bodies.reserve(g.bodyIds.size());
+    for (const auto& id : g.bodyIds) {
+        const auto cached = std::find_if(g.bodies.begin(), g.bodies.end(),
+                                         [&](const core::CachedBody& c) { return c.id == id; });
+        if (cached != g.bodies.end()) {
+            kernel::Body b;
+            b.id = cached->id;
+            b.name = cached->name;
+            b.visible = cached->visible;
+            b.shape = kernel::fromBrep(cached->brep);
+            if (b.shape.IsNull()) throw FeatureError("the saved geometry of body '" + id + "' cannot be read");
+            b.faceNames = cached->faceNames;
+            bodies.push_back(std::move(b));
+        } else if (const kernel::Body* kept = state.find(id)) {
+            bodies.push_back(*kept);
+        } else {
+            throw FeatureError("the saved geometry needs body '" + id + "', which earlier features no longer make");
+        }
+    }
+    state.bodies = std::move(bodies);
+    state.nextBodyNumber = std::max(state.nextBodyNumber, g.nextBodyNumber);
+}
+
+std::string pluginLabel(const core::FeatureRecord& rec) { return rec.plugin.empty() ? rec.type : rec.plugin; }
 }  // namespace
 
 Model::Model(core::Document& doc, const FeatureRegistry& registry)
@@ -269,15 +352,37 @@ void Model::recompute() {
         const ModelState& base = i == 0 ? empty_ : states_[i - 1];
         // Key 0: the chain is broken (no key for the previous result), no caching.
         const std::uint64_t prev = i == 0 ? paramsKey : (keys_.size() >= i ? keys_[i - 1] : 0);
-        std::uint64_t key = 0;
+        // resultKey: the result computed by the feature type. A feature whose type
+        // is not registered gets another key, so its stand-in result is never
+        // taken for the real one once the plugin is back.
+        std::uint64_t resultKey = 0;
         if (prev != 0) {
-            key = mix(mix(mix(prev, rec.id), rec.type), rec.params.dump() + (rec.suppressed ? "S" : "A"));
-            if (key == 0) key = 1;
+            resultKey = mix(mix(mix(prev, rec.id), rec.type), rec.params.dump() + (rec.suppressed ? "S" : "A"));
+            if (resultKey == 0) resultKey = 1;
         }
+        const FeatureType* type = rec.suppressed ? nullptr : registry_.find(rec.type);
+        const bool missing = !rec.suppressed && !type;
+        std::uint64_t key = resultKey;
+        if (missing && key) key = std::max<std::uint64_t>(mix(key, "missing-type"), 1);
+        std::uint64_t chain = key;  // what the next feature's key builds on
+
+        // Plugin features: remember the plugin on the record and keep the result in
+        // the document's geometry cache (saved in the .mdl file), so the design
+        // opens without the plugin.
+        const std::string provider = type ? registry_.pluginOf(rec.type) : std::string();
+        if (!provider.empty() && rec.plugin != provider) doc_.setFeaturePlugin(rec.id, provider);
+        const bool cacheResult = !provider.empty();
+        auto storeResult = [&](const FeatureStatus& s) {
+            if (!cacheResult || s.health == FeatureHealth::Error) return;
+            if (resultKey && doc_.hasCachedGeometry(rec.id) && doc_.cachedGeometryKey(rec.id) == resultKey) return;
+            doc_.setCachedGeometry(rec.id, resultKey, geometryProducer(base, states_.back()));
+        };
+
         if (auto hit = key ? cache_->entries.find(key) : cache_->entries.end(); hit != cache_->entries.end()) {
             states_.push_back(hit->second.state);
             status[rec.id] = hit->second.status;
-            keys_.push_back(key);
+            keys_.push_back(hit->second.chain);
+            storeResult(hit->second.status);
             ++lastCached_;
             continue;
         }
@@ -285,9 +390,38 @@ void Model::recompute() {
         if (rec.suppressed) {
             st.health = FeatureHealth::Suppressed;
             states_.push_back(base);
-        } else if (const FeatureType* type = registry_.find(rec.type); !type) {
-            st = {FeatureHealth::Error, "Unknown feature type '" + rec.type + "' (is a plugin missing?)", {}};
-            states_.push_back(base);
+        } else if (missing) {
+            // The plugin that provides the type is missing: show the result saved
+            // with the design and go on; without one, the feature is an error and
+            // later features compute from the state before it.
+            st.missingPlugin = pluginLabel(rec);
+            st.editable = false;
+            const std::string needs = rec.plugin.empty()
+                                          ? "Needs a plugin for feature type '" + rec.type + "'"
+                                          : "Needs plugin '" + rec.plugin + "'";
+            if (const core::FeatureGeometry* saved = doc_.cachedGeometry(rec.id)) {
+                ModelState next = base;
+                try {
+                    applyCachedGeometry(next, *saved);
+                    st.health = FeatureHealth::Warning;
+                    st.message = needs;
+                    const bool fresh = resultKey && saved->key == resultKey;
+                    if (!fresh && saved->key != 0 && resultKey != 0)
+                        st.message += " (showing the geometry saved with the design; earlier changes are not applied to it)";
+                    if (fresh) chain = resultKey;  // same result as the plugin made: later results stay valid
+                    states_.push_back(std::move(next));
+                } catch (const std::exception& e) {
+                    st.health = FeatureHealth::Error;
+                    st.message = needs + "; " + e.what();
+                    states_.push_back(base);
+                }
+            } else {
+                st.health = FeatureHealth::Error;
+                st.message = rec.plugin.empty()
+                                 ? "Unknown feature type '" + rec.type + "' (is a plugin missing?)"
+                                 : needs + "; the design has no saved geometry for this feature";
+                states_.push_back(base);
+            }
         } else {
             ModelState next = base;  // bodies share OCCT geometry, copying is cheap
             FeatureContext ctx(rec, next, resolve);
@@ -315,9 +449,10 @@ void Model::recompute() {
             ++lastCount_;
         }
         status[rec.id] = st;
-        if (key) cache_->put(key, states_.back(), st);
+        if (key) cache_->put(key, states_.back(), st, chain);
+        if (!missing) storeResult(st);
         keys_.resize(i);  // keeps keys_ aligned with states_ even after a broken chain
-        keys_.push_back(key);
+        keys_.push_back(chain);
     }
     for (std::size_t i = marker; i < features.size(); ++i) status[features[i].id] = {FeatureHealth::RolledBack, {}, {}};
     status_ = std::move(status);
@@ -377,6 +512,17 @@ const kernel::Body* Model::body(const std::string& id) const {
 FeatureStatus Model::status(const std::string& featureId) const {
     auto it = status_.find(featureId);
     return it == status_.end() ? FeatureStatus{} : it->second;
+}
+
+bool Model::isEditable(const std::string& featureId) const {
+    const core::FeatureRecord* rec = doc_.feature(featureId);
+    return rec && registry_.find(rec->type) != nullptr;
+}
+
+void Model::recomputeTypesChanged() {
+    states_.clear();
+    keys_.clear();
+    recompute();
 }
 
 bool Model::hasErrors() const {

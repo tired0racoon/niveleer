@@ -152,6 +152,7 @@ Json Document::toJson() const {
     for (const auto& f : features_) {
         Json jf = {{"id", f.id}, {"type", f.type}, {"name", f.name}, {"params", f.params}};
         if (f.suppressed) jf["suppressed"] = true;
+        if (!f.plugin.empty()) jf["plugin"] = f.plugin;
         feats.push_back(std::move(jf));
     }
     return {{"format", "modeler-document"},
@@ -189,6 +190,7 @@ Document Document::fromJson(const Json& j) {
             f.name = jf.value("name", f.id);
             f.params = jf.value("params", Json::object());
             f.suppressed = jf.value("suppressed", false);
+            f.plugin = jf.value("plugin", std::string());
             if (d.indexOf(f.id)) throw std::runtime_error("Duplicate feature id '" + f.id + "'");
             if (f.id.size() > 1 && f.id[0] == 'f') {
                 try {
@@ -224,6 +226,20 @@ void Document::restore(const Document& other) {
     marker_ = other.marker_;
     bodyNames_ = other.bodyNames_;
     extras_ = other.extras_;
+    // The geometry cache is not part of undo snapshots (toJson): take what the
+    // other document has, and keep ours for features it has with the same type
+    // (undo, redo). A different design opened here drops the rest.
+    {
+        std::map<std::string, GeometrySlot> cache = other.geometryCache_;
+        for (auto& [id, slot] : geometryCache_) {
+            if (cache.count(id)) continue;
+            const auto it = std::find_if(other.features_.begin(), other.features_.end(),
+                                         [&](const FeatureRecord& f) { return f.id == id; });
+            if (it != other.features_.end() && it->type == slot.type)
+                cache.emplace(id, std::move(slot));
+        }
+        geometryCache_ = std::move(cache);
+    }
     nextId_ = std::max(nextId_, other.nextId_);  // never reuse ids, even across undo
     firstDirty_ = std::min(prevDirty, firstDiff);
     ++revision_;
@@ -293,5 +309,63 @@ bool UndoStack::redo() {
     doc_.restore(Document::fromJson(e.state));
     return true;
 }
+
+}  // namespace modeler::core
+
+namespace modeler::core {
+
+void Document::setFeaturePlugin(const std::string& featureId, const std::string& plugin) {
+    std::size_t i = requireIndex(featureId);
+    if (features_[i].plugin == plugin) return;
+    features_[i].plugin = plugin;
+    ++revision_;  // saved with the design, but the geometry is unaffected
+}
+
+void Document::setCachedGeometry(const std::string& featureId, FeatureGeometry geometry) {
+    GeometrySlot& slot = geometryCache_[featureId];
+    if (const FeatureRecord* f = feature(featureId)) slot.type = f->type;
+    slot.key = geometry.key;
+    slot.data = std::make_shared<const FeatureGeometry>(std::move(geometry));
+    slot.produce = nullptr;
+}
+
+void Document::setCachedGeometry(const std::string& featureId, std::uint64_t key, GeometryProducer produce) {
+    GeometrySlot& slot = geometryCache_[featureId];
+    if (const FeatureRecord* f = feature(featureId)) slot.type = f->type;
+    slot.key = key;
+    slot.data.reset();
+    slot.produce = std::move(produce);
+}
+
+const FeatureGeometry* Document::cachedGeometry(const std::string& featureId) const {
+    const auto it = geometryCache_.find(featureId);
+    if (it == geometryCache_.end()) return nullptr;
+    const GeometrySlot& slot = it->second;
+    if (!slot.data && slot.produce) {
+        GeometryProducer produce = std::move(slot.produce);
+        slot.produce = nullptr;
+        try {
+            FeatureGeometry g = produce();
+            g.key = slot.key;
+            slot.data = std::make_shared<const FeatureGeometry>(std::move(g));
+        } catch (const std::exception&) {
+            slot.data.reset();
+        }
+    }
+    return slot.data.get();
+}
+
+std::uint64_t Document::cachedGeometryKey(const std::string& featureId) const {
+    const auto it = geometryCache_.find(featureId);
+    return it == geometryCache_.end() ? 0 : it->second.key;
+}
+
+std::vector<std::string> Document::cachedGeometryIds() const {
+    std::vector<std::string> out;
+    for (const auto& [id, slot] : geometryCache_) out.push_back(id);
+    return out;
+}
+
+void Document::clearCachedGeometry(const std::string& featureId) { geometryCache_.erase(featureId); }
 
 }  // namespace modeler::core
