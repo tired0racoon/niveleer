@@ -757,6 +757,7 @@ void MainWindow::refresh() {
     QApplication::setOverrideCursor(Qt::WaitCursor);
     model_.recompute();
     QApplication::restoreOverrideCursor();
+    updatePrintPlan();
     viewport_->setBodies(model_.bodies(), hidden_);
     refreshSceneExtras();
     rebuildBrowser();

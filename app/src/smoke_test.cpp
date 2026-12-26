@@ -1575,6 +1575,7 @@ int MainWindow::runSmokeTest() {
             throw std::runtime_error("the field of view stayed adjustable in a parallel view");
         actions_["perspective"]->trigger();
         // The theme switches at once: the window palette, themed style sheets and the view.
+        const theme::Mode modeBefore = theme::storedMode();
         auto* themeBox = dlg->findChild<QComboBox*>("theme");
         if (!themeBox) throw std::runtime_error("the settings dialog has no theme choice");
         themeBox->setCurrentIndex(themeBox->findData("dark"));
@@ -1587,6 +1588,8 @@ int MainWindow::runSmokeTest() {
         if (theme::isDark() || QApplication::palette().color(QPalette::Window).lightness() < 150)
             throw std::runtime_error("the light theme did not come back");
         out << "     theme: dark and back to light\n";
+        theme::setMode(modeBefore);  // the rest of the run keeps the theme it started with
+        QApplication::processEvents();
         dlg->close();
         modified_ = false;
         newDocument();

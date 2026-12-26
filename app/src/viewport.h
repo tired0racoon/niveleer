@@ -284,6 +284,45 @@ public:
     // and makes the background flat, so the sketch grid looks even.
     void setSketchLook(bool on);
     // ----- [U2 print workspace] (public; end with public:) -----
+    // Print view (viewport_print.cpp): the bodies are shown where they lie on
+    // the print beds instead of where they are in the design. `placement`
+    // maps body ids to the transform from design to view coordinates; bodies
+    // that are not listed are not shown. `tints` colours bodies (their plan
+    // colour, or the warning colour). setBodies() keeps applying both, so
+    // every caller shows the print placement while the print view is on.
+    // Picks keep the bodies' face and edge names.
+    void setPrintView(bool on, const std::map<std::string, gp_Trsf>& placement = {},
+                      const std::map<std::string, Quantity_Color>& tints = {});
+    bool printView() const { return print_.on; }
+    // Moves a shown body by `offset` (applied after its placement) without
+    // rebuilding it: live feedback while it is dragged, turned or laid down.
+    void setPrintOffset(const std::string& bodyId, const gp_Trsf& offset);
+    void setPrintTint(const std::string& bodyId, const Quantity_Color& color);
+    // Dragging a body over the bed: `canDrag` says whether a body may be
+    // dragged (false: the press selects as usual); `dragged` reports the
+    // offset on the bed plane (z = 0) while dragging and once more with
+    // finished = true on release. A press without moving selects.
+    std::function<bool(const std::string& bodyId)> printCanDrag;
+    std::function<void(const std::string& bodyId, double dx, double dy, bool finished)> printDragged;
+    // Point on the bed plane (z = 0) under a widget position.
+    bool bedPoint(const QPointF& pos, double& x, double& y) const;
+    // Draws the scene again (after handles or overlays changed without a redraw).
+    void redrawPrintView();
+
+private:
+    friend class PrintDragTool;
+    std::vector<kernel::Body> printPlaced(const std::vector<kernel::Body>& bodies);
+    void applyPrintLook();
+    struct PrintState {
+        bool on = false;
+        std::map<std::string, gp_Trsf> placement;
+        std::map<std::string, Quantity_Color> tints;
+        std::map<std::string, std::pair<gp_Trsf, TopLoc_Location>> locations;  // reused while unchanged
+        std::map<const AIS_Shape*, Quantity_Color> savedColors;  // colours before tinting
+        ViewportTool* tool = nullptr;  // a QObject child of the viewport
+    } print_;
+
+public:
     // ----- end [U2] -----
 
     QPaintEngine* paintEngine() const override { return nullptr; }

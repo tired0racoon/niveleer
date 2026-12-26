@@ -108,6 +108,11 @@ private:
     // ----- [U2 print workspace] (private) -----
     void initPrintWorkspace();
     void smokePrint(SmokeKit& kit);
+    // Called by refresh() after the recompute: the print plan follows the
+    // design (new bodies get a free spot) and the print view is redrawn.
+    void updatePrintPlan();
+    class PrintWorkspace* print_ = nullptr;  // print_workspace.cpp: the Print tab, view and panel
+    friend class PrintWorkspace;
     // ----- end [U2] -----
     void updateTitle();
     void showSelectionInfo();
