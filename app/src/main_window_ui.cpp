@@ -402,7 +402,10 @@ QWidget* MainWindow::addToolbarItems(const QString& tab, const QString& title, c
         // Wide enough for the longest name of the item: never cut short.
         int textWidth = 0;
         for (QAction* a : item) textWidth = std::max(textWidth, b->fontMetrics().horizontalAdvance(a->iconText()));
-        const int menuWidth = item.size() > 1 ? 14 : 0;
+        // Room for the arrow of a menu: ours, or one the command brings (a
+        // caller may make it a split button later).
+        const bool withMenu = item.size() > 1 || std::any_of(item.begin(), item.end(), [](QAction* a) { return a->menu(); });
+        const int menuWidth = withMenu ? 16 : 0;
         if (style == GroupStyle::Icons) {
             b->setToolButtonStyle(Qt::ToolButtonIconOnly);
             b->setIconSize(QSize(22, 22));
@@ -833,6 +836,16 @@ void MainWindow::smokeInterface(SmokeKit& kit) {
         kit.shot("ui-toolbar-model");
         ribbon_->setCurrentIndex(tabIndex("View"));
         kit.shot("ui-toolbar-view");
+        for (const QString& t : {QString("Print"), tr("Insert")}) {
+            if (tabIndex(t) < 0 || !ribbon_->isTabVisible(tabIndex(t))) continue;
+            ribbon_->setCurrentIndex(tabIndex(t));
+            kit.pump();
+            // Every button is as wide as its name and menu arrow need.
+            for (QToolButton* b : ribbon_->currentWidget()->findChildren<QToolButton*>())
+                if (b->isVisible() && b->width() < b->minimumWidth())
+                    throw std::runtime_error("a button on the " + t.toStdString() + " tab is squeezed");
+            kit.shot(t == "Print" ? "ui-toolbar-print" : "ui-toolbar-insert");
+        }
         ribbon_->setCurrentIndex(tabIndex("Model"));
         darkShot("ui-toolbar-model-dark");
         ribbon_->setCurrentIndex(tabIndex("Model"));
@@ -1037,6 +1050,9 @@ void MainWindow::smokeInterface(SmokeKit& kit) {
         if (viewport_->sectionPlaneOn() || sketchPanel_->optionAction("section")->isChecked())
             throw std::runtime_error("the section stayed after the sketch");
         if (ui_->cursorLabel->isVisible()) throw std::runtime_error("the coordinates stayed after the sketch");
+        // Later steps expect the usual view.
+        viewport_->setStandardView(V3d_XposYnegZpos, false);
+        viewport_->fitAll();
     });
 
     kit.step("browser: the eye hides and shows a body; the sketch being edited stands out", [&] {
@@ -1103,6 +1119,10 @@ void MainWindow::smokeInterface(SmokeKit& kit) {
             if ((*it)->isHidden()) throw std::runtime_error("clearing the filter did not show every row");
         modified_ = false;
         newDocument();
+        // The steps after these expect the usual view (a sketch turns the
+        // camera to its plane).
+        viewport_->setStandardView(V3d_XposYnegZpos, false);
+        kit.pump();
     });
 }
 
