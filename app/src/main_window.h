@@ -321,6 +321,20 @@ private:
     // ----- [U3b analyzer, textures, colours] (private) -----
     void initAnalysisTools();
     void smokeAnalysis(SmokeKit& kit);
+    // The print check, textures, colours and Customize (analysis_tools.h).
+    class AnalysisTools* analysis_ = nullptr;
+    friend class AnalysisTools;
+    void analysisRefreshed();                    // end of refresh(): the design may have changed
+    void analysisViewportMenu(QWidget* menu);    // entries of the view's context menu (a QMenu)
+    std::set<std::string> customizableNames() const;            // parameters marked for Customize
+    void storeCustomizable(const std::set<std::string>& names);  // inside the parameters undo step
+
+public:
+    // `niveleer --customize design.mdl`: only the Customize window, for people
+    // who do not use CAD. Returns false when the design cannot be opened.
+    bool runCustomizer(const QString& design);
+
+private:
     // ----- end [U3b] -----
 };
 

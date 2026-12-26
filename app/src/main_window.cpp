@@ -765,6 +765,7 @@ void MainWindow::refresh() {
     updateActions();
     updateTitle();
     if (renderPanel_ && viewport_->renderMode()) renderPanel_->refreshBodies();
+    analysisRefreshed();  // [U3b] print check, textured preview, colours
 }
 
 void MainWindow::rebuildBrowser() {
@@ -1407,6 +1408,7 @@ void MainWindow::editFeature(const std::string& featureId) {
 void MainWindow::editParameters() {
     endCommand();
     ParametersDialog dlg(doc_.parameters(), this);
+    dlg.setCustomizable(customizableNames());  // [U3b]
     if (dlg.exec() != QDialog::Accepted) return;
     runCommand(tr("Change parameters"), [&] {
         const core::ParameterTable& next = dlg.table();
@@ -1430,6 +1432,7 @@ void MainWindow::editParameters() {
             if (later.size() == pending.size()) throw core::ExpressionError("Parameters reference each other in a cycle");
             pending = std::move(later);
         }
+        storeCustomizable(dlg.customizable());  // [U3b]
     });
 }
 
@@ -1559,6 +1562,7 @@ void MainWindow::showViewportMenu(const QPoint& globalPos) {
         });
         menu.addSeparator();
     }
+    analysisViewportMenu(&menu);  // [U3b] Colour..., Texture...
     if (!hidden_.empty()) {
         menu.addAction(icons::icon("show"), tr("Show All Bodies"), this, [this] {
             hidden_.clear();
