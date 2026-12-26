@@ -1,0 +1,235 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include "modeler/core/document.h"
+#include "modeler/features/model.h"
+#include "modeler/pluginhost/plugin_manager.h"
+
+#include <QMainWindow>
+
+#include <gp_XYZ.hxx>
+
+#include <functional>
+#include <map>
+#include <optional>
+#include <set>
+
+class QAction;
+class QActionGroup;
+class QDockWidget;
+class QLabel;
+class QListWidget;
+class QStackedWidget;
+class QTimer;
+class QToolBar;
+class QTreeWidget;
+
+namespace modeler::app {
+
+class CommandPanel;
+class SketchEditor;
+class RenderPanel;
+class ProjectPanel;
+class SketchPanel;
+class Viewport;
+struct PickedItem;
+
+class MainWindow : public QMainWindow {
+    Q_OBJECT
+public:
+    // `modeler --render design.mdl picture.png [samples] [preset[:#colour]]`.
+    int renderToFile(const QString& design, const QString& picture, int samples, const QString& material);
+    explicit MainWindow(QWidget* parent = nullptr);
+    ~MainWindow() override;
+
+    bool openFile(const QString& path);
+
+    // Scripted, non-interactive exercise of the UI (modeling commands, selection,
+    // navigation, views). Returns the number of failures; used by `--smoke-test`.
+    int runSmokeTest();
+    // Scripted teapot build recorded to <outDir>/teapot.avi (see demo_teapot.cpp).
+    int runTeapotDemo(const QString& outDir);
+    // Teapot built with sketches, revolve, sweep, loft and shell (demo_teapot2.cpp).
+    int runTeapot2Demo(const QString& outDir);
+    int runTeapot3Demo(const QString& outDir);
+
+protected:
+    void closeEvent(QCloseEvent* e) override;
+
+private:
+    // UI construction
+    void createActions();
+    void createToolbar();
+    void createDocks();
+
+    // State -> UI
+    void refresh();
+    void rebuildBrowser();
+    void rebuildTimeline();
+    void updateActions();
+    void updateTitle();
+    void showSelectionInfo();
+
+    // Commands
+    void newDocument();
+    void openDocument();
+    bool saveDocument();
+    bool saveDocumentAs();
+    // Projects (main_window_project.cpp): designs with saved versions in a folder.
+    void openDesign(const QString& designId, int version);
+    void newProjectDesign();
+    bool saveProjectVersion();
+    bool addToProject();
+    void loadDocument(const core::Document& loaded);
+    QString currentDesignName() const;
+    void exportDocument();
+    void showRender();      // render mode on and off (the Render command)
+    void enterRender();
+    void leaveRender();
+    void showPlugins();     // the plugin manager
+    void showSettings();    // the application settings dialog
+    void pluginsChanged();  // switched, installed or removed: update menus, remember the choice
+    static QString userPluginDir();
+    void createPrimitive(const std::string& type);
+    void createCombine(const std::string& operation);
+    void createSplit();
+    void createEdgeFeature(const std::string& type);
+    // Commands added with sketches and solid features (main_window_sketch.cpp).
+    void createFeature(const std::string& type);
+    void createSketch();
+    void startSketchEditing(const std::string& featureId, const std::string& plane, const core::Json& offset);
+    void finishSketch();
+    void cancelSketch();
+    bool sketchActive() const;
+    void renameBody(const std::string& bodyId);
+    void setSection(int axis);
+    void refreshSceneExtras();  // sketches and construction planes in the view
+    QString objectName(const std::string& id) const;  // body, sketch or plane name
+    void hideConsumedSketches(const core::Json& params);
+    void importDocument();
+    bool importFromFile(const QString& path);
+    void editFeature(const std::string& featureId);
+    void editParameters();
+    void showTimelineMenu(const QPoint& pos);
+    void showBrowserMenu(const QPoint& pos);
+    void showViewportMenu(const QPoint& globalPos);
+    void setLanguage(const QString& code);
+    void about();
+
+    // The command panel: one create/edit command at a time, with live preview.
+    void startCommand(const std::string& type, const core::Json& params, const std::string& featureId);
+    void schedulePreview();
+    void updatePreview();
+    void acceptCommand();
+    void endCommand();
+    bool commandActive() const;
+
+    struct Trial {
+        QString error;
+        std::vector<kernel::Body> bodies;
+        std::optional<kernel::Frame> plane;  // a plane command: where the plane lands
+    };
+    // Evaluates `params` for a feature on a scratch copy of the document.
+    Trial runTrial(const std::string& featureId, const std::string& type, const core::Json& params) const;
+    // Fillet or chamfer too large: the largest size that builds (bisection).
+    std::optional<double> largestWorkingSize(const core::Json& params);
+    void showTangentChain(const core::Json& params, bool say);  // edges a fillet follows besides the picked ones
+    static std::map<std::string, std::vector<std::string>> edgesByBody(const core::Json& params);
+    struct {
+        std::string key;     // command and parameters other than the size
+        double failing = 0;  // the size that failed
+        std::optional<double> most;
+    } largestCache_;
+    // Drag handles in the viewport for the lengths of the active command.
+    void updateHandles();
+    void showPointMarker(const std::optional<gp_XYZ>& at);  // the point of a point command, while it runs
+    void showPlanePreview(const std::optional<kernel::Frame>& f);  // the plane of a plane command, while it runs
+    std::optional<kernel::Frame> cmdPlane_;
+    std::optional<double> evalLength(const std::string& text) const;
+    std::optional<double> evalNumber(const std::string& text) const;
+    std::optional<double> evalAngleDeg(const std::string& text) const;  // degrees
+    // Centre of the bounding box of bodies and half its diagonal.
+    std::optional<std::pair<gp_XYZ, double>> bodiesCentre(const std::vector<std::string>& ids) const;
+    // Writes a dragged handle value into its panel field.
+    void applyHandleValue(const std::string& key, double value);
+    std::map<std::string, std::function<void(double)>> handleSetters_;
+
+    // The right-hand panel when no command runs: what is selected and the
+    // commands that apply to it (several items at once where they can).
+    QWidget* createSelectionPanel();
+    void updateSelectionPanel();
+    void showIdlePanel();
+    // The current selection sorted by what each item is, so that every command
+    // can take what it needs from it ("everything has context").
+    struct SelectionContext {
+        std::vector<PickedItem> bodies, faces, edges, profiles, curves, planes, axes, points;
+        std::vector<std::string> bodyIds;  // picked bodies, else the bodies of the picked faces and edges
+        std::size_t count = 0;
+        // Reference strings as features take them: "<owner>|<name>" or an id.
+        static std::string ref(const PickedItem& p);
+    };
+    SelectionContext selectionContext() const;
+    // Edges of the picked edges and of the picked faces (all their edges), as references.
+    std::vector<std::string> contextEdges(const SelectionContext& c) const;
+    // A plane reference from a picked plane or flat face, or empty.
+    std::string contextPlane(const SelectionContext& c) const;
+    // An axis reference from a picked axis, straight edge or sketch line, or empty.
+    std::string contextAxis(const SelectionContext& c) const;
+    std::vector<QString> actionsForSelection() const;
+    void removeSelectedBodies();
+    QWidget* selectionPanel_ = nullptr;
+    QLabel* selectionTitle_ = nullptr;
+    QLabel* selectionInfo_ = nullptr;
+    QWidget* selectionActions_ = nullptr;
+
+    bool confirmDiscard();
+    void setModified(bool m);
+    void runCommand(const QString& label, const std::function<void()>& mutate);
+
+    core::Document doc_;
+    core::UndoStack undo_{doc_};
+    features::FeatureRegistry registry_ = features::FeatureRegistry::withBuiltins();
+    features::Model model_{doc_, registry_};
+    pluginhost::PluginManager plugins_;
+    RenderPanel* renderPanel_ = nullptr;
+    std::set<std::string> hidden_;
+    QString filePath_;
+    ProjectPanel* projectPanel_ = nullptr;
+    QString designId_;      // the design of the open project shown in the window; empty: none
+    int designVersion_ = 0;  // its version; 0 = not saved yet
+    bool modified_ = false;
+    bool interactive_ = true;  // false during the smoke test: no message boxes
+
+    struct ActiveCommand {
+        std::string type;
+        std::string featureId;  // empty when creating
+        QString label;
+    } cmd_;
+    bool syncingSelection_ = false;
+    struct SketchSession {
+        bool active = false;
+        std::string featureId;  // empty for a new sketch
+        std::string plane;
+        core::Json offset;
+        bool aligned = true;  // axes follow the world (see kernel::alignedFrame)
+        QString label;
+    } sketchSession_;
+    SketchEditor* sketchEditor_ = nullptr;
+    SketchPanel* sketchPanel_ = nullptr;
+    QStackedWidget* dockStack_ = nullptr;
+    bool sectionFlip_ = false;
+
+    Viewport* viewport_ = nullptr;
+    CommandPanel* panel_ = nullptr;
+    QDockWidget* panelDock_ = nullptr;
+    QTimer* previewTimer_ = nullptr;
+    QTreeWidget* browser_ = nullptr;
+    QListWidget* timeline_ = nullptr;
+    QLabel* navHint_ = nullptr;
+    QActionGroup* filterGroup_ = nullptr;
+    std::map<QString, QAction*> actions_;
+    QAction* undoAct_ = nullptr;
+    QAction* redoAct_ = nullptr;
+};
+
+}  // namespace modeler::app

@@ -1,0 +1,26 @@
+{
+  "format": "modeler-document",
+  "version": 1,
+  "parameters": [
+    { "name": "width", "expression": "60 mm", "kind": "length", "comment": "Plate width" },
+    { "name": "depth", "expression": "40 mm", "kind": "length" },
+    { "name": "thickness", "expression": "5 mm", "kind": "length" },
+    { "name": "hole_d", "expression": "8 mm", "kind": "length", "comment": "Mounting hole diameter" },
+    { "name": "corner_r", "expression": "4 mm", "kind": "length" }
+  ],
+  "features": [
+    { "id": "f1", "type": "box", "name": "Plate",
+      "params": { "width": "width", "depth": "depth", "height": "thickness" } },
+    { "id": "f2", "type": "cylinder", "name": "Hole tool",
+      "params": { "center": ["width / 2", "depth / 2", "-1 mm"], "radius": "hole_d / 2", "height": "thickness + 2 mm" } },
+    { "id": "f3", "type": "combine", "name": "Drill",
+      "params": { "target": "f1", "tools": ["f2"], "operation": "cut" } },
+    { "id": "f4", "type": "fillet", "name": "Round corners",
+      "params": { "body": "f1", "radius": "corner_r",
+                  "edges": ["f1:xmax|f1:ymax", "f1:xmax|f1:ymin", "f1:xmin|f1:ymax", "f1:xmin|f1:ymin"] } },
+    { "id": "f5", "type": "chamfer", "name": "Hole chamfer",
+      "params": { "body": "f1", "distance": "0.5 mm", "edges": ["f1:zmax|f2:side"] } }
+  ],
+  "marker": 5,
+  "nextId": 6
+}

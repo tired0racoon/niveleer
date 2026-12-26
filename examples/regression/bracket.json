@@ -1,0 +1,201 @@
+{
+  "bodyNames": {},
+  "features": [
+    {
+      "id": "f1",
+      "name": "Outline",
+      "params": {
+        "plane": "XY",
+        "sketch": {
+          "constraints": [
+            {
+              "id": "k1",
+              "refs": [
+                "l1"
+              ],
+              "type": "horizontal"
+            },
+            {
+              "id": "k2",
+              "refs": [
+                "l2"
+              ],
+              "type": "vertical"
+            },
+            {
+              "id": "k3",
+              "refs": [
+                "l3"
+              ],
+              "type": "horizontal"
+            },
+            {
+              "id": "k4",
+              "refs": [
+                "l4"
+              ],
+              "type": "vertical"
+            },
+            {
+              "id": "k5",
+              "refs": [
+                "l1"
+              ],
+              "type": "length",
+              "value": "w"
+            },
+            {
+              "id": "k6",
+              "refs": [
+                "l2"
+              ],
+              "type": "length",
+              "value": "24"
+            },
+            {
+              "id": "k7",
+              "refs": [
+                "p1"
+              ],
+              "type": "fix",
+              "x": 0.0,
+              "y": 0.0
+            }
+          ],
+          "curves": [
+            {
+              "a": "p1",
+              "b": "p2",
+              "id": "l1",
+              "type": "line"
+            },
+            {
+              "a": "p2",
+              "b": "p3",
+              "id": "l2",
+              "type": "line"
+            },
+            {
+              "a": "p3",
+              "b": "p4",
+              "id": "l3",
+              "type": "line"
+            },
+            {
+              "a": "p4",
+              "b": "p1",
+              "id": "l4",
+              "type": "line"
+            }
+          ],
+          "points": [
+            {
+              "id": "p1",
+              "x": 0.0,
+              "y": 0.0
+            },
+            {
+              "id": "p2",
+              "x": 40.0,
+              "y": 0.0
+            },
+            {
+              "id": "p3",
+              "x": 40.0,
+              "y": 24.0
+            },
+            {
+              "id": "p4",
+              "x": 0.0,
+              "y": 24.0
+            }
+          ]
+        }
+      },
+      "type": "sketch"
+    },
+    {
+      "id": "f2",
+      "name": "Plate",
+      "params": {
+        "distance": "t",
+        "operation": "new",
+        "profiles": [
+          "f1|l1,l2,l3,l4"
+        ]
+      },
+      "type": "extrude"
+    },
+    {
+      "id": "f3",
+      "name": "Corners",
+      "params": {
+        "edges": [
+          "f2|f2:side[l3]|f2:side[l4]",
+          "f2|f2:side[l1]|f2:side[l4]",
+          "f2|f2:side[l2]|f2:side[l3]",
+          "f2|f2:side[l1]|f2:side[l2]"
+        ],
+        "radius": "3"
+      },
+      "type": "fillet"
+    },
+    {
+      "id": "f4",
+      "name": "Mount",
+      "params": {
+        "cbDepth": "2",
+        "cbDiameter": "9",
+        "center": [
+          "w / 2",
+          "12",
+          "t"
+        ],
+        "depth": "t + 2 mm",
+        "diameter": "5",
+        "direction": [
+          "0",
+          "0",
+          "-1"
+        ],
+        "holeType": "counterbore",
+        "operation": "cut"
+      },
+      "type": "hole"
+    }
+  ],
+  "format": "modeler-document",
+  "marker": 4,
+  "nextId": 5,
+  "parameters": [
+    {
+      "expression": "40 mm",
+      "kind": "length",
+      "name": "w"
+    },
+    {
+      "expression": "6 mm",
+      "kind": "length",
+      "name": "t"
+    }
+  ],
+  "regression": {
+    "bodies": 1,
+    "edits": [
+      {
+        "bodies": 1,
+        "expression": "55 mm",
+        "parameter": "w",
+        "volume": 7667.8716844835935
+      },
+      {
+        "bodies": 1,
+        "expression": "9 mm",
+        "parameter": "t",
+        "volume": 11545.789823875648
+      }
+    ],
+    "volume": 5507.871684483716
+  },
+  "version": 1
+}

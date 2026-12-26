@@ -1,0 +1,74 @@
+{
+  "bodyNames": {},
+  "features": [
+    {
+      "id": "f1",
+      "name": "Block",
+      "params": {
+        "depth": "W",
+        "height": "15",
+        "width": "L"
+      },
+      "type": "box"
+    },
+    {
+      "id": "f2",
+      "name": "Corners",
+      "params": {
+        "edges": [
+          "f1|f1:xmax|f1:ymax",
+          "f1|f1:xmax|f1:ymin",
+          "f1|f1:xmin|f1:ymax",
+          "f1|f1:xmin|f1:ymin"
+        ],
+        "radius": "6"
+      },
+      "type": "fillet"
+    },
+    {
+      "id": "f3",
+      "name": "Hollow",
+      "params": {
+        "faces": [
+          "f1|f1:zmax"
+        ],
+        "thickness": "2"
+      },
+      "type": "shell"
+    }
+  ],
+  "format": "modeler-document",
+  "marker": 3,
+  "nextId": 4,
+  "parameters": [
+    {
+      "expression": "60 mm",
+      "kind": "length",
+      "name": "L"
+    },
+    {
+      "expression": "40 mm",
+      "kind": "length",
+      "name": "W"
+    }
+  ],
+  "regression": {
+    "bodies": 1,
+    "edits": [
+      {
+        "bodies": 1,
+        "expression": "80 mm",
+        "parameter": "L",
+        "volume": 12147.008760991797
+      },
+      {
+        "bodies": 1,
+        "expression": "30 mm",
+        "parameter": "W",
+        "volume": 10027.00876099181
+      }
+    ],
+    "volume": 9507.008760991817
+  },
+  "version": 1
+}

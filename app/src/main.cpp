@@ -1,0 +1,241 @@
+// SPDX-License-Identifier: MIT
+#include "app_errors.h"
+#include "brand.h"
+#include "main_window.h"
+#include "ts_translator.h"
+
+#include <QApplication>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QLibraryInfo>
+#include <QLocale>
+#include <QMessageBox>
+#include <QSettings>
+#include <QSplashScreen>
+#include <QStandardPaths>
+#include <QTextStream>
+#include <QTranslator>
+
+#include <exception>
+#include <memory>
+
+#if defined(_WIN32)
+#  include <windows.h>
+#  include <dbghelp.h>
+#  include <cstdio>
+#endif
+
+namespace {
+int g_errorCount = 0;
+bool g_quiet = false;
+
+QString logPath() {
+    QString dir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    QDir().mkpath(dir);
+    return dir + "/niveleer.log";
+}
+
+// The app was called "Modeler" before it became Niveleer: carry the settings
+// (language, disabled plugins, ...) and user-installed plugins over once.
+void migrateOldSettings() {
+    QSettings now;
+    if (now.value("migratedFromModeler").toBool()) return;
+    QSettings old("Modeler", "Modeler");
+    for (const QString& key : old.allKeys())
+        if (!now.contains(key)) now.setValue(key, old.value(key));
+    const QString newData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QString oldData = newData;
+    oldData.replace("/Niveleer/Niveleer", "/Modeler/Modeler");
+    if (oldData != newData && QDir(oldData + "/plugins").exists() && !QDir(newData + "/plugins").exists()) {
+        QDir().mkpath(newData);
+        QDir().rename(oldData + "/plugins", newData + "/plugins");
+    }
+    now.setValue("migratedFromModeler", true);
+}
+
+void appendLog(const QString& text) {
+    QFile f(logPath());
+    if (f.open(QIODevice::Append | QIODevice::Text)) {
+        QTextStream(&f) << QDateTime::currentDateTime().toString(Qt::ISODate) << "  " << text << "\n";
+    }
+}
+
+#if defined(_WIN32)
+// Prints the call stack of a crash (symbols from the .pdb next to the exe) to
+// stderr and the log, so crashes in the field come with a usable report.
+LONG WINAPI crashHandler(EXCEPTION_POINTERS* info) {
+    HANDLE process = GetCurrentProcess();
+    SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS);
+    SymInitialize(process, nullptr, TRUE);
+    CONTEXT ctx = *info->ContextRecord;
+    STACKFRAME64 frame{};
+    frame.AddrPC.Offset = ctx.Rip;
+    frame.AddrFrame.Offset = ctx.Rbp;
+    frame.AddrStack.Offset = ctx.Rsp;
+    frame.AddrPC.Mode = frame.AddrFrame.Mode = frame.AddrStack.Mode = AddrModeFlat;
+    QString text = QString("CRASH: exception 0x%1 at 0x%2\n")
+                       .arg(info->ExceptionRecord->ExceptionCode, 8, 16, QChar('0'))
+                       .arg(reinterpret_cast<quintptr>(info->ExceptionRecord->ExceptionAddress), 0, 16);
+    for (int i = 0; i < 40; ++i) {
+        if (!StackWalk64(IMAGE_FILE_MACHINE_AMD64, process, GetCurrentThread(), &frame, &ctx, nullptr,
+                         SymFunctionTableAccess64, SymGetModuleBase64, nullptr) || frame.AddrPC.Offset == 0)
+            break;
+        char buffer[sizeof(SYMBOL_INFO) + 512] = {};
+        auto* sym = reinterpret_cast<SYMBOL_INFO*>(buffer);
+        sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+        sym->MaxNameLen = 511;
+        DWORD64 disp = 0;
+        QString line = QString("  #%1 ").arg(i);
+        if (SymFromAddr(process, frame.AddrPC.Offset, &disp, sym)) line += QString::fromLocal8Bit(sym->Name);
+        else line += QString("0x%1").arg(frame.AddrPC.Offset, 0, 16);
+        IMAGEHLP_LINE64 src{};
+        src.SizeOfStruct = sizeof(src);
+        DWORD lineDisp = 0;
+        if (SymGetLineFromAddr64(process, frame.AddrPC.Offset, &lineDisp, &src))
+            line += QString("  %1:%2").arg(QString::fromLocal8Bit(src.FileName)).arg(src.LineNumber);
+        text += line + "\n";
+    }
+    fprintf(stderr, "%s", text.toLocal8Bit().constData());
+    fflush(stderr);
+    appendLog(text);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+#endif
+
+// Qt cannot propagate exceptions out of event handlers; without this an
+// unexpected exception in any slot terminates the application.
+class Application final : public QApplication {
+public:
+    using QApplication::QApplication;
+
+    bool notify(QObject* receiver, QEvent* event) override {
+        try {
+            return QApplication::notify(receiver, event);
+        } catch (const std::exception& e) {
+            report(QString::fromUtf8(e.what()));
+        } catch (...) {
+            report(QStringLiteral("unknown exception"));
+        }
+        return false;
+    }
+
+private:
+    void report(const QString& what) {
+        ++g_errorCount;
+        appendLog("Unhandled exception: " + what);
+        if (g_quiet) {
+            QTextStream(stderr) << "Unhandled exception: " << what << "\n";
+            return;
+        }
+        if (reporting_) return;  // avoid nested dialogs
+        reporting_ = true;
+        QMessageBox::critical(activeWindow(), QStringLiteral("Niveleer"),
+                              QCoreApplication::translate("Application", "An internal error occurred:\n%1\n\n"
+                                                                         "The action was cancelled. Details: %2")
+                                  .arg(what, QDir::toNativeSeparators(logPath())));
+        reporting_ = false;
+    }
+    bool reporting_ = false;
+};
+
+}  // namespace
+
+namespace modeler::app {
+int unhandledErrorCount() { return g_errorCount; }
+void setQuietErrors(bool quiet) { g_quiet = quiet; }
+void logError(const QString& text) {
+    ++g_errorCount;
+    appendLog(text);
+}
+}  // namespace modeler::app
+
+int main(int argc, char** argv) {
+#if defined(_WIN32)
+    SetUnhandledExceptionFilter(crashHandler);
+#endif
+    Application app(argc, argv);
+    // NIVELEER_* variables; the older MODELER_* names keep working.
+    for (const char* name : {"SMOKE_SHOTS", "TRACE_INPUT", "DEBUG_SHELL"}) {
+        const QByteArray now = QByteArray("NIVELEER_") + name, old = QByteArray("MODELER_") + name;
+        if (qEnvironmentVariableIsSet(now.constData())) qputenv(old.constData(), qgetenv(now.constData()));
+    }
+    QCoreApplication::setOrganizationName("Niveleer");
+    QCoreApplication::setApplicationName("Niveleer");
+    QCoreApplication::setApplicationVersion(MODELER_VERSION);
+    QApplication::setWindowIcon(modeler::app::brand::appIcon());
+    {
+        // Self-tests and demos run with their own, fresh settings: they never
+        // change the user's preferences, plugins or recent projects, and their
+        // screenshots do not show them.
+        const QStringList a = QCoreApplication::arguments();
+        if (a.contains("--smoke-test") || !a.filter(QStringLiteral("--demo-")).isEmpty()) {
+            QCoreApplication::setApplicationName("Niveleer-scripted");
+            QSettings().clear();
+        } else {
+            migrateOldSettings();
+        }
+    }
+
+    std::set_terminate([] {
+        appendLog("std::terminate called");
+        std::abort();
+    });
+
+    QString lang = QSettings().value("language", "auto").toString();
+    if (const QString forced = qEnvironmentVariable("NIVELEER_LANG"); !forced.isEmpty()) lang = forced;  // screenshots, tests
+    if (lang == "auto") lang = QLocale::system().name().section('_', 0, 0);
+    app.setProperty("niveleerLanguage", lang);
+
+    QTranslator qtTr;
+    modeler::app::TsTranslator appTr;
+    if (lang != "en") {
+        if (qtTr.load("qtbase_" + lang, QLibraryInfo::path(QLibraryInfo::TranslationsPath))) app.installTranslator(&qtTr);
+        if (appTr.loadTs(":/i18n/modeler_" + lang + ".ts")) app.installTranslator(&appTr);
+    }
+
+    const QStringList args = QCoreApplication::arguments();
+    if (const int i = args.indexOf("--write-brand"); i >= 0 && i + 1 < args.size()) {
+        QString err;
+        const bool ok = modeler::app::brand::writeAssets(args[i + 1], &err);
+        if (!ok) QTextStream(stderr) << err << "\n";
+        return ok ? 0 : 1;
+    }
+    const bool scripted = args.contains("--smoke-test") || args.contains("--render") ||
+                          args.filter(QStringLiteral("--demo-")).size() > 0;
+    std::unique_ptr<QSplashScreen> splash;
+    if (!scripted && QSettings().value("ui/splash", true).toBool()) {
+        splash = std::make_unique<QSplashScreen>(modeler::app::brand::splash(
+            QCoreApplication::applicationVersion(), QCoreApplication::translate("Application", "Parametric 3D CAD")));
+        splash->show();
+        splash->showMessage(QCoreApplication::translate("Application", "Loading plugins…"),
+                            Qt::AlignRight | Qt::AlignBottom, QColor(255, 255, 255, 150));
+        app.processEvents();
+    }
+    modeler::app::MainWindow w;
+    w.show();
+    if (splash) splash->finish(&w);
+    if (args.contains("--smoke-test")) {
+        modeler::app::setQuietErrors(true);
+        return w.runSmokeTest();
+    }
+    if (const int i = args.indexOf("--demo-teapot3"); i >= 0) {
+        modeler::app::setQuietErrors(true);
+        return w.runTeapot3Demo(i + 1 < args.size() ? args[i + 1] : QStringLiteral("teapot3-demo"));
+    }
+    if (const int i = args.indexOf("--demo-teapot2"); i >= 0) {
+        modeler::app::setQuietErrors(true);
+        return w.runTeapot2Demo(i + 1 < args.size() ? args[i + 1] : QStringLiteral("teapot2-demo"));
+    }
+    if (const int i = args.indexOf("--demo-teapot"); i >= 0) {
+        modeler::app::setQuietErrors(true);
+        return w.runTeapotDemo(i + 1 < args.size() ? args[i + 1] : QStringLiteral("teapot-demo"));
+    }
+    if (const int i = args.indexOf("--render"); i >= 0 && i + 2 < args.size()) {
+        modeler::app::setQuietErrors(true);
+        return w.renderToFile(args[i + 1], args[i + 2], i + 3 < args.size() ? args[i + 3].toInt() : 96,
+                              i + 4 < args.size() ? args[i + 4] : QString());
+    }
+    if (args.size() > 1) w.openFile(args.last());
+    return app.exec();
+}

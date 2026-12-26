@@ -1,0 +1,85 @@
+# Architecture
+
+The core libraries never depend on the Qt GUI. Built-in features register through the
+same `FeatureRegistry` that plugins use.
+
+```
+app (Qt) ──► features ──► sketch ──► core
+   │            │                     ▲
+   │            └──► kernel (OCCT) ◄──┤
+   │                    ▲             │
+   ├──► io (.mdl, projects) ──► core, kernel
+   └──► pluginhost ──► sdk ◄── plugins (.dll/.so)
+```
+
+| Library | Role |
+|---|---|
+| `libs/core` | Document, parameters and expressions, feature timeline, undo |
+| `libs/kernel` | Geometry facade over Open CASCADE: bodies, booleans, modelling, surfaces, tessellation, mass properties |
+| `libs/sketch` | Sketch entities, constraints, solver, profile detection |
+| `libs/features` | Built-in features and the recompute model with its result cache |
+| `libs/io` | The `.mdl` format and project folders |
+| `libs/pluginhost` | Loads, starts, stops, installs and removes plugins |
+| `sdk/` | Public plugin headers: plain C types and abstract interfaces |
+
+## Document model
+
+- **Feature**: `{ id, type, params (JSON), references (stable names), suppressed }`. It
+  executes into bodies and a topology history.
+- **Timeline**: an ordered list of features plus a rollback marker. Editing a feature
+  makes it and everything after it dirty. Recompute runs from the first dirty feature up
+  to the marker, on the UI thread.
+- **Result cache**: each result is keyed by a chain of hashes (the feature's parameters
+  plus the keys of everything before it). Editing a late feature reuses every earlier
+  result, and going back to a version opened before costs nothing. The command preview
+  shares the cache.
+- **Parameters**: named expressions with units (`width = 40 mm`, `h = width / 2`).
+- **Undo/Redo**: a command stack over document snapshots. The feature tree JSON is small,
+  and the cache restores the geometry.
+
+## Topological naming
+
+A reference to a face or edge is stored as a name. The name comes from how the element was
+created: the feature id, a role such as "extrude side from sketch edge e3", and its
+modification history taken from Open CASCADE's `BRepTools_History`. After a recompute the
+name is resolved again. If it no longer matches, the feature takes the nearest name and
+shows a warning in the timeline; *Accept Changed References* stores the new names.
+
+## Plugins
+
+See `sdk/include/modeler/sdk/plugin.h` and [plugin-sdk.md](plugin-sdk.md). A plugin
+exports `modeler_plugin_entry` and returns a `PluginInfo` for a matching SDK version. It
+then registers exporters, importers and renderers through `IPluginHost`. Only C types and
+abstract interfaces cross the boundary. Exporters receive tessellated meshes from the host,
+so they do not need to link Open CASCADE.
+
+A plugin that is switched off leaves nothing behind in the application: its commands
+leave the menus and the toolbar. The render mode, for example, needs the `render` plugin.
+
+## Native format `.mdl`
+
+A ZIP archive with:
+- `document.json`: parameters, feature timeline, metadata, format version, and extra
+  per-design data such as render settings;
+- `cache/<feature-id>.brep`: an optional geometry cache, safe to delete.
+
+## Projects
+
+A project is a folder with a `project.json` and `designs/<id>/`. Each design keeps numbered
+versions (`v0001.mdl` with a `v0001.png` thumbnail) and a `design.json` with names and
+comments. Removed designs move to `.trash`. Version files added by hand are picked up.
+
+## Application
+
+- **Viewport**: Open CASCADE AIS/V3d in a native Qt widget. Navigation comes from
+  `AIS_ViewController`, with turntable or free orbit and a configurable field of view.
+  Grips and arrows are drawn as overlay objects, and sketches are edited in place.
+- **Render mode**: the same view switches to Open CASCADE path tracing on the GPU. It has
+  a procedural environment map, a sun light, PBR materials per body and a floor with
+  shadows. Passes accumulate while the camera stands still; any camera or size change
+  starts them again. Overlay layers (navigator, labels) are drawn without tracing, on top.
+- **Settings**: application-wide preferences live in `QSettings` (organization and
+  application "Niveleer"). Per-design data lives in the document. Self-tests and demos use
+  a separate, fresh settings scope.
+- **Self-test**: `niveleer --smoke-test` drives the real UI with simulated mouse input
+  and checks the results.

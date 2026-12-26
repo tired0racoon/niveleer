@@ -1,0 +1,77 @@
+; Inno Setup script for the Niveleer installer.
+; CMake fills in the @...@ values (packaging/CMakeLists.txt); build it with
+; scripts\package.bat, which installs the program into the stage folder first.
+
+#define AppName "Niveleer"
+#define AppVersion "@PROJECT_VERSION@"
+#define AppExe "niveleer.exe"
+#define StageDir "@NIVELEER_STAGE_DIR_NATIVE@"
+#define SourceDir "@NIVELEER_SOURCE_DIR_NATIVE@"
+
+[Setup]
+; Keep AppId for every release: it ties upgrades and the uninstaller together.
+AppId={{F434A681-484F-4CDC-8D5A-41D74405B9AF}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppVerName={#AppName} {#AppVersion}
+AppPublisher=Niveleer contributors
+AppPublisherURL=https://github.com/tired0racoon/niveleer
+AppSupportURL=https://github.com/tired0racoon/niveleer/issues
+AppComments=Open-source parametric 3D CAD
+VersionInfoVersion={#AppVersion}
+VersionInfoDescription={#AppName} installer
+DefaultDirName={autopf}\{#AppName}
+DefaultGroupName={#AppName}
+DisableProgramGroupPage=yes
+; Installs for everyone (administrator) or only for the current user, as the user chooses.
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+LicenseFile={#SourceDir}\LICENSE
+SetupIconFile={#SourceDir}\app\resources\niveleer.ico
+UninstallDisplayIcon={app}\{#AppExe}
+UninstallDisplayName={#AppName} {#AppVersion}
+WizardStyle=modern
+Compression=lzma2/max
+SolidCompression=yes
+ChangesAssociations=yes
+CloseApplications=yes
+OutputDir=@NIVELEER_INSTALLER_DIR_NATIVE@
+OutputBaseFilename=Niveleer-{#AppVersion}-setup
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+
+[CustomMessages]
+english.AssocTask=Open .mdl designs with {#AppName}
+russian.AssocTask=Открывать файлы .mdl в {#AppName}
+english.DesignFile={#AppName} design
+russian.DesignFile=Деталь {#AppName}
+english.ExamplesIcon={#AppName} examples
+russian.ExamplesIcon=Примеры {#AppName}
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "assoc"; Description: "{cm:AssocTask}"; GroupDescription: "{cm:AssocFileExtension,{#AppName},.mdl}"
+
+[Files]
+Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
+Name: "{autoprograms}\{cm:ExamplesIcon}"; Filename: "{app}\examples"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+
+[Registry]
+; .mdl -> Niveleer.Design; HKA is HKLM for an all-users install and HKCU otherwise.
+Root: HKA; Subkey: "Software\Classes\.mdl\OpenWithProgids"; ValueType: string; ValueName: "Niveleer.Design"; ValueData: ""; Flags: uninsdeletevalue; Tasks: assoc
+Root: HKA; Subkey: "Software\Classes\Niveleer.Design"; ValueType: string; ValueName: ""; ValueData: "{cm:DesignFile}"; Flags: uninsdeletekey; Tasks: assoc
+Root: HKA; Subkey: "Software\Classes\Niveleer.Design\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExe},0"; Tasks: assoc
+Root: HKA; Subkey: "Software\Classes\Niveleer.Design\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""; Tasks: assoc
+Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; ValueType: string; ValueName: ".mdl"; ValueData: ""; Flags: uninsdeletekey
+
+[Run]
+Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent

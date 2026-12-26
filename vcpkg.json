@@ -1,0 +1,26 @@
+{
+  "name": "niveleer",
+  "version-string": "0.1.0",
+  "description": "Open-source parametric 3D CAD",
+  "license": "MIT",
+  "builtin-baseline": "4a8137c3f270e790e83bf168ca4e7ddd3833e27e",
+  "dependencies": [
+    { "name": "opencascade", "default-features": false },
+    "eigen3",
+    "nlohmann-json",
+    "libzip"
+  ],
+  "features": {
+    "app": {
+      "description": "Qt desktop application",
+      "dependencies": [
+        { "name": "opencascade", "default-features": false, "features": ["freetype"] },
+        { "name": "qtbase", "default-features": false, "features": ["widgets", "opengl", "gui", "png", "freetype"] }
+      ]
+    },
+    "tests": {
+      "description": "Unit and geometry tests",
+      "dependencies": ["catch2"]
+    }
+  }
+}

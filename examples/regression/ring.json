@@ -1,0 +1,207 @@
+{
+  "bodyNames": {},
+  "features": [
+    {
+      "id": "f1",
+      "name": "Section",
+      "params": {
+        "plane": "XZ",
+        "sketch": {
+          "constraints": [
+            {
+              "id": "k1",
+              "refs": [
+                "l1"
+              ],
+              "type": "horizontal"
+            },
+            {
+              "id": "k2",
+              "refs": [
+                "l2"
+              ],
+              "type": "vertical"
+            },
+            {
+              "id": "k3",
+              "refs": [
+                "l3"
+              ],
+              "type": "horizontal"
+            },
+            {
+              "id": "k4",
+              "refs": [
+                "l4"
+              ],
+              "type": "vertical"
+            },
+            {
+              "id": "k5",
+              "refs": [
+                "l1"
+              ],
+              "type": "length",
+              "value": "12"
+            },
+            {
+              "id": "k6",
+              "refs": [
+                "l2"
+              ],
+              "type": "length",
+              "value": "h"
+            },
+            {
+              "id": "k7",
+              "refs": [
+                "p1"
+              ],
+              "type": "fix",
+              "x": 20.0,
+              "y": 0.0
+            }
+          ],
+          "curves": [
+            {
+              "a": "p1",
+              "b": "p2",
+              "id": "l1",
+              "type": "line"
+            },
+            {
+              "a": "p2",
+              "b": "p3",
+              "id": "l2",
+              "type": "line"
+            },
+            {
+              "a": "p3",
+              "b": "p4",
+              "id": "l3",
+              "type": "line"
+            },
+            {
+              "a": "p4",
+              "b": "p1",
+              "id": "l4",
+              "type": "line"
+            }
+          ],
+          "points": [
+            {
+              "id": "p1",
+              "x": 20.0,
+              "y": 0.0
+            },
+            {
+              "id": "p2",
+              "x": 32.0,
+              "y": 0.0
+            },
+            {
+              "id": "p3",
+              "x": 32.0,
+              "y": 10.0
+            },
+            {
+              "id": "p4",
+              "x": 20.0,
+              "y": 10.0
+            }
+          ]
+        }
+      },
+      "type": "sketch"
+    },
+    {
+      "id": "f2",
+      "name": "Ring",
+      "params": {
+        "axis": "Z",
+        "profiles": [
+          "f1|l1,l2,l3,l4"
+        ]
+      },
+      "type": "revolve"
+    },
+    {
+      "id": "f3",
+      "name": "Pin",
+      "params": {
+        "axis": [
+          "0",
+          "0",
+          "1"
+        ],
+        "center": [
+          "26",
+          "0",
+          "-1"
+        ],
+        "height": "h + 2 mm",
+        "radius": "2.5"
+      },
+      "type": "cylinder"
+    },
+    {
+      "id": "f4",
+      "name": "Pins",
+      "params": {
+        "axis": "Z",
+        "bodies": [
+          "f3"
+        ],
+        "count": "n"
+      },
+      "type": "pattern_circ"
+    },
+    {
+      "id": "f5",
+      "name": "Drill",
+      "params": {
+        "operation": "cut",
+        "target": "f2",
+        "tools": [
+          "f3",
+          "f4.*"
+        ]
+      },
+      "type": "combine"
+    }
+  ],
+  "format": "modeler-document",
+  "marker": 5,
+  "nextId": 6,
+  "parameters": [
+    {
+      "expression": "6",
+      "kind": "unitless",
+      "name": "n"
+    },
+    {
+      "expression": "10 mm",
+      "kind": "length",
+      "name": "h"
+    }
+  ],
+  "regression": {
+    "bodies": 1,
+    "edits": [
+      {
+        "bodies": 1,
+        "expression": "8",
+        "parameter": "n",
+        "volume": 18032.74183160543
+      },
+      {
+        "bodies": 1,
+        "expression": "14 mm",
+        "parameter": "h",
+        "volume": 25245.838564246933
+      }
+    ],
+    "volume": 18425.44091330414
+  },
+  "version": 1
+}

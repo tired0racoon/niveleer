@@ -1,0 +1,56 @@
+{
+  "bodyNames": {},
+  "features": [
+    {
+      "id": "f1",
+      "name": "Block",
+      "params": {
+        "depth": "20",
+        "height": "30",
+        "width": "30"
+      },
+      "type": "box"
+    },
+    {
+      "id": "f2",
+      "name": "Cut",
+      "params": {
+        "normal": [
+          "0",
+          "0",
+          "1"
+        ],
+        "origin": [
+          "0",
+          "0",
+          "z"
+        ],
+        "target": "f1"
+      },
+      "type": "split_body"
+    }
+  ],
+  "format": "modeler-document",
+  "marker": 2,
+  "nextId": 3,
+  "parameters": [
+    {
+      "expression": "12 mm",
+      "kind": "length",
+      "name": "z"
+    }
+  ],
+  "regression": {
+    "bodies": 2,
+    "edits": [
+      {
+        "bodies": 2,
+        "expression": "20 mm",
+        "parameter": "z",
+        "volume": 18000.0
+      }
+    ],
+    "volume": 18000.0
+  },
+  "version": 1
+}

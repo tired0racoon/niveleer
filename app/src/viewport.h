@@ -1,0 +1,476 @@
+// 3D viewport: an OpenCascade V3d view rendered into a native Qt widget.
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include "modeler/kernel/kernel.h"
+
+#include <AIS_InteractiveContext.hxx>
+#include <AIS_Shape.hxx>
+#include <AIS_TextLabel.hxx>
+#include <AIS_ViewController.hxx>
+#include <Graphic3d_CLight.hxx>
+#include <Graphic3d_ClipPlane.hxx>
+#include <V3d_View.hxx>
+
+#include <QImage>
+#include <QWidget>
+
+class QTimer;
+
+#include <array>
+#include <functional>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace modeler::app {
+
+// What a click picks. Profile: closed regions of sketches; Curve: sketch curves
+// and body edges; Plane: origin planes, construction planes and flat faces;
+// Reference: faces and edges of bodies, sketch curves, construction axes,
+// points and planes (axes, "up to" targets, points).
+// Auto (the default when no command runs): whatever is under the cursor:
+// a face or an edge of a body, a sketch region or curve, a construction
+// plane, axis or point. Commands read the kind of each picked item.
+// None: nothing (while a sketch is edited).
+enum class SelectionFilter { Auto, Body, Face, Edge, Profile, Curve, Plane, Reference, None };
+
+// Takes over left-button input while active (the sketch editor). Each handler
+// returns true when it consumed the event; right and middle buttons keep
+// navigating the view.
+class ViewportTool {
+public:
+    virtual ~ViewportTool() = default;
+    virtual bool mousePress(const QPointF& pos, Qt::MouseButton button, Qt::KeyboardModifiers mods) = 0;
+    virtual bool mouseMove(const QPointF& pos, Qt::MouseButtons buttons, Qt::KeyboardModifiers mods) = 0;
+    virtual bool mouseRelease(const QPointF& pos, Qt::MouseButton button, Qt::KeyboardModifiers mods) = 0;
+    virtual bool mouseDoubleClick(const QPointF& pos) { (void)pos; return false; }
+    virtual bool keyPress(QKeyEvent* e) { (void)e; return false; }
+};
+
+// A sketch as the viewport shows it.
+struct SketchDisplay {
+    std::string id;
+    kernel::Body profiles;  // id = sketch id, shape = compound of profile faces, faceNames = profile keys
+    TopoDS_Shape curves, construction;
+    std::map<std::string, TopoDS_Shape> curveEdges;  // curve id -> edge
+};
+
+struct PlaneDisplay {
+    std::string id;
+    kernel::Frame frame;
+    double size = 60;  // mm, edge length of the square drawn
+};
+
+struct AxisDisplay {
+    std::string id;
+    gp_Pnt origin;
+    gp_Dir direction;
+    double length = 100;  // mm, drawn centred on the projection of the model centre
+};
+
+struct PointDisplay {
+    std::string id;
+    gp_Pnt position;
+};
+
+enum class PickKind { Body, Face, Edge, Profile, Curve, Plane, Axis, Point };
+
+struct PickedItem {
+    std::string bodyId;
+    std::string name;    // face/edge stable name; empty when a whole body is picked
+    TopoDS_Shape shape;  // the picked face, edge or body shape
+    PickKind kind = PickKind::Body;  // what was picked (filled in by Viewport::selection)
+};
+
+class Viewport : public QWidget, protected AIS_ViewController {
+    Q_OBJECT
+public:
+    explicit Viewport(QWidget* parent = nullptr);
+    ~Viewport() override;
+
+    // Replaces displayed geometry. Bodies whose ids are in `hidden` are not shown.
+    void setBodies(const std::vector<kernel::Body>& bodies, const std::set<std::string>& hidden);
+
+    // Shows the result of a command before it is applied: bodies that the
+    // command changes or removes turn into translucent ghosts, new and changed
+    // bodies are drawn in the accent colour. Preview bodies are not pickable,
+    // so the ghosts below them can still be selected.
+    void setPreview(const std::vector<kernel::Body>& bodies, const std::set<std::string>& hidden);
+    void clearPreview();
+    bool hasPreview() const { return !preview_.empty() || !ghosted_.empty(); }
+
+    // Drag handles: arrows the user pulls to change a length of the command
+    // being edited (e.g. the width of a box). `origin` is where the arrow
+    // starts (on the face that moves) and `direction` the way the value grows.
+    struct DragHandle {
+        std::string key;  // parameter name, reported back by handleDragged
+        gp_Pnt origin;
+        gp_Dir direction;
+        double value = 0.0;  // current value, shown next to the arrow
+        double minValue = 0.01;
+        double maxValue = 1e9;
+        // Millimetres the arrow travels per unit of value (e.g. 0.5 for a
+        // diameter measured from the centre).
+        double scale = 1.0;
+        // Angular handles turn around `axis` through `center`, starting from
+        // `zeroDir` (value 0); the value is in degrees and the arrow sits at
+        // `radius` from the axis.
+        bool angular = false;
+        gp_Pnt center;
+        gp_Dir axis;
+        gp_Dir zeroDir;
+        double radius = 10.0;
+        // Items (owner, sub-shape name as PickedItem gives them) that can be
+        // dragged instead of the arrow: the profile of an extrude, the edges
+        // of a fillet, ... A click on them without dragging still selects.
+        std::vector<std::pair<std::string, std::string>> grips;
+    };
+    void setHandles(const std::vector<DragHandle>& handles);
+    std::size_t handleCount() const { return handles_.size(); }
+    // How many objects an overlay group shows (0 when it is not shown).
+    std::size_t overlaySize(const std::string& group) const {
+        auto it = overlays_.find(group);
+        return it == overlays_.end() ? 0 : it->second.size();
+    }
+    void clearHandles();
+    bool isDraggingHandle() const { return handleDrag_.active; }
+    // Widget position of a handle's arrow and the screen direction it points
+    // to (unit vector); false when there is no such handle.
+    bool handleScreenAxis(const std::string& key, QPointF& grab, QPointF& direction) const;
+
+    // Plain clicks add or remove items instead of replacing the selection
+    // (while a command collects several items). Ctrl+click always toggles.
+    void setAdditiveClicks(bool on);
+    void setSelectionFilter(SelectionFilter filter);
+    SelectionFilter selectionFilter() const { return filter_; }
+    std::vector<PickedItem> selection() const;
+    // Replaces the selection (items whose body or name is not shown are skipped).
+    void setSelection(const std::vector<PickedItem>& items);
+    // Shows and selects one origin plane ("XY", "XZ", "YZ") by itself; it goes
+    // away again once something else is selected.
+    void focusOriginPlane(const std::string& id);
+    std::size_t originPlaneCount() const { return originPlanes_.size(); }
+    void clearSelection();
+
+    // Text shown in the middle of an empty scene.
+    void setEmptyHint(const QString& text);
+    // Caption in the top-left corner of the view (demos, tutorials); empty hides it.
+    void setCaption(const QString& text);
+    // Sketch grid scale, bottom left: a bar one cell long (in logical pixels) and its text; empty text hides it.
+    void setGridLegend(const QString& text, double cellPixels);
+
+    // Direction the camera looks along, and its up direction (world space).
+    gp_Dir viewDirection() const;
+    gp_Dir viewUp() const;
+
+    void fitAll();
+    // Where the camera is, for drawing the same view elsewhere (rendering).
+    struct CameraState {
+        gp_Pnt eye, center;
+        gp_Dir up;
+        double fovYDeg = 30;
+        bool orthographic = false;
+        double viewHeight = 100;  // mm, orthographic views
+        QSize pixels;             // the size of the view on screen
+    };
+    CameraState cameraState() const;
+
+    // ----- Render mode (viewport_render.cpp) -----
+    // A photo-like look in the view itself: path tracing on the graphics card,
+    // refined pass by pass while the view stays still; orbiting stays live.
+    struct SurfaceLook {
+        float color[3] = {0.8f, 0.8f, 0.8f};  // linear RGB
+        float metallic = 0, roughness = 0.4f, transmission = 0, clearcoat = 0;
+    };
+    struct RenderLook {
+        QString environment = QStringLiteral("studio");  // studio, soft, contrast, sunset
+        double lightTurn = 0;  // degrees around the vertical
+        double exposure = 0;   // stops
+        bool floor = true;
+        int maxFrames = 1024;
+    };
+    void setRenderMode(bool on);
+    bool renderMode() const { return render_.on; }
+    void setRenderLook(const RenderLook& look);
+    const RenderLook& renderLook() const { return render_.look; }
+    // Materials by body id; bodies not listed get the default plastic.
+    void setSurfaceLooks(const std::map<std::string, SurfaceLook>& looks);
+    int renderFrames() const { return render_.frames; }
+    // The current view rendered off screen; progress(done) may return false to stop early.
+    QImage renderImage(int width, int height, int frames, const std::function<bool(int)>& progress = {});
+    // The body under a point of the view, empty if none.
+    std::string bodyAt(const QPoint& pos);
+    // An off-screen picture of the current view (thumbnails); null when the view is not ready.
+    QImage snapshot(int width, int height);
+    // Looks along a standard direction and fits the model; `animate` turns the
+    // camera smoothly instead of jumping.
+    void setStandardView(V3d_TypeOfOrientation orientation, bool animate = false);
+
+    // Orbit style: turntable keeps the world Z axis vertical (default); free
+    // orbit rotates around the screen axes (trackball).
+    void setTurntableOrbit(bool turntable);
+    bool turntableOrbit() const { return turntable_; }
+    // Perspective (default) or orthographic projection, in sketches too: a
+    // plane seen face-on keeps a uniform scale either way, and a turned view
+    // keeps its depth.
+    void setPerspective(bool on);
+    bool perspective() const { return perspective_; }
+    // Vertical field of view of the perspective camera, in degrees (8..60).
+    // Narrow angles flatten the depth like a long lens; the size of what is at
+    // the centre of the view is kept when it changes.
+    void setFieldOfView(double degrees);
+    double fieldOfView() const { return fovDeg_; }
+    // Mouse feel: wheel zoom speed (1 = normal) and direction, zoom towards
+    // the cursor or the view centre, orbit speed (1 = normal).
+    void setNavigationFeel(double zoomSpeed, bool invertZoom, bool zoomAtCursor, double orbitSpeed);
+    // Widget position of the axis navigator ball that looks along `axis`
+    // (one of the six world axis directions).
+    QPointF navigatorBallPos(const gp_Dir& axis) const;
+    // True while a camera animation (standard view, navigator click) runs.
+    bool isAnimating();
+
+    // Sketches and construction planes (ids in `hidden` are not shown).
+    void setSketches(const std::vector<SketchDisplay>& sketches, const std::set<std::string>& hidden);
+    void setPlanes(const std::vector<PlaneDisplay>& planes, const std::set<std::string>& hidden);
+    void setConstruction(const std::vector<AxisDisplay>& axes, const std::vector<PointDisplay>& points,
+                         const std::set<std::string>& hidden);
+    // Section view: cuts the model with a plane perpendicular to axis 0..2 (X, Y, Z)
+    // at `offset`; axis -1 turns it off. `flip` keeps the other half.
+    void setSection(int axis, double offset, bool flip);
+    int sectionAxis() const { return sectionAxis_; }
+
+    // Sketch editing support.
+    void setTool(ViewportTool* tool);
+    // What is under the widget position (bodies, faces, edges, curves; as the
+    // selection filter allows). False over empty space.
+    bool itemAt(const QPointF& pos, PickedItem& out);
+    // Whether a sketch (its curves or profiles) is displayed.
+    bool showsSketch(const std::string& id) const;
+    ViewportTool* tool() const { return tool_; }
+    // Point under the cursor on a plane, in the plane's coordinates.
+    bool screenToPlane(const QPointF& pos, const kernel::Frame& frame, double& x, double& y) const;
+    QPointF worldToScreen(const gp_Pnt& p) const;
+    double pixelSize() const;  // mm per logical pixel
+    // Named groups of display-only objects (not pickable); replacing a group
+    // removes its previous objects.
+    void setOverlay(const std::string& group, const std::vector<occ::handle<AIS_InteractiveObject>>& objects);
+    void clearOverlays();
+    // Looks at a plane head-on (from the side its normal points to).
+    void lookAlong(const kernel::Frame& frame, bool animate);
+    void fitBox(const gp_Pnt& lo, const gp_Pnt& hi);
+
+    void setWireframe(bool wireframe);
+    void setGridVisible(bool visible);
+    // Sketch mode: hides the ground grid (without changing the user setting)
+    // and makes the background flat, so the sketch grid looks even.
+    void setSketchLook(bool on);
+
+    QPaintEngine* paintEngine() const override { return nullptr; }
+
+signals:
+    void selectionChanged();
+    void selectionFilterChanged(modeler::app::SelectionFilter filter);
+    // Right click without dragging; the item under the cursor is selected first
+    // when the current selection does not include it.
+    void contextMenuRequested(const QPoint& globalPos);
+    // A double-click on a helper plane, axis or point (its feature id).
+    void helperDoubleClicked(const QString& id);
+    // A drag handle was pulled to `value` mm (continuously while dragging).
+    void handleDragged(const QString& key, double value);
+    void handleReleased(const QString& key);
+    // The camera zoomed or moved (emitted after the frame is drawn).
+    void viewChanged();
+    // Render mode: passes done so far (restarts when the view or the scene changes).
+    void renderProgress(int frames, int maxFrames);
+    // Something dragged from the render panel (a material) was dropped on a body.
+    void surfaceDropped(const QString& payload, const std::string& bodyId);
+
+protected:
+    void paintEvent(QPaintEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
+    void showEvent(QShowEvent*) override;
+    void mousePressEvent(QMouseEvent*) override;
+    void mouseReleaseEvent(QMouseEvent*) override;
+    void mouseMoveEvent(QMouseEvent*) override;
+    void mouseDoubleClickEvent(QMouseEvent*) override;
+    void wheelEvent(QWheelEvent*) override;
+    void keyPressEvent(QKeyEvent*) override;
+    void dragEnterEvent(QDragEnterEvent*) override;
+    void dragMoveEvent(QDragMoveEvent*) override;
+    void dropEvent(QDropEvent*) override;
+
+    // AIS_ViewController
+    void OnSelectionChanged(const occ::handle<AIS_InteractiveContext>& ctx,
+                            const occ::handle<V3d_View>& view) override;
+    void handleViewRedraw(const occ::handle<AIS_InteractiveContext>& ctx,
+                          const occ::handle<V3d_View>& view) override;
+
+private:
+    void initViewer();
+    void initScenery();
+    void applySelectionMode(const occ::handle<AIS_Shape>& shape);
+    void applySelectionModes();
+    std::vector<PickedItem> subSelection() const;  // picks among sketches and planes
+    void selectSubItem(const PickedItem& item);
+    void forgetDetection();
+    void resetCamera();
+    void updateEmptyHint();
+    void requestUpdate();
+    occ::handle<AIS_Shape> makeBodyPresentation(const TopoDS_Shape& shape, bool previewStyle) const;
+    void initNavigator();
+    int navigatorBallAt(const QPointF& pos);  // index into navBalls_, or -1
+    void flushInputNow();  // handle pending view input immediately
+    void alignToNavigatorBall(int index);
+    void animateCameraTo(const occ::handle<Graphic3d_Camera>& target);
+
+    occ::handle<V3d_Viewer> viewer_;
+    occ::handle<V3d_View> view_;
+    struct RenderState {
+        bool on = false;
+        RenderLook look;
+        std::map<std::string, SurfaceLook> surfaces;
+        occ::handle<AIS_Shape> floor;
+        std::vector<occ::handle<Graphic3d_CLight>> savedLights;
+        Graphic3d_RenderingParams savedParams;
+        QTimer* timer = nullptr;
+        int frames = 0;
+        std::array<double, 12> cameraKey{};
+        bool failed = false;
+    } render_;
+    void applyRenderLook();
+    void applySurfaces();
+    void restoreSurfaces();
+    void updateRenderFloor();
+    void renderTick();
+    // Restarts the progressive passes when the camera or the view size changed
+    // (orbit, zoom, a window restored): every redraw after that would show one pass.
+    void renderKick();
+    std::array<double, 12> renderCameraKey() const;
+    occ::handle<AIS_InteractiveContext> context_;
+    struct Shown {
+        occ::handle<AIS_Shape> ais;
+        kernel::Body body;
+    };
+    std::vector<Shown> shown_;
+    // Hidden bodies keep their presentation (erased, not removed): showing
+    // one again does not tessellate it again.
+    std::map<std::string, Shown> erasedBodies_;
+    std::vector<occ::handle<AIS_Shape>> preview_;
+    std::vector<occ::handle<AIS_Shape>> ghosted_;
+    std::vector<occ::handle<AIS_InteractiveObject>> scenery_;  // origin axes; never pickable
+    // Sketch profiles, sketch curves, construction planes and the origin planes
+    // (shown while picking a plane).
+    struct SubObject {
+        enum Kind { Profile, Curves, Construction, Plane, OriginPlane, Axis, Point } kind;
+        std::string owner;  // sketch id, plane id or "XY"/"XZ"/"YZ"
+        occ::handle<AIS_Shape> ais;
+        kernel::Body body;  // profiles: names of the faces
+        std::map<std::string, TopoDS_Shape> edges;  // curves: id -> edge
+    };
+    std::vector<SubObject> subObjects_;
+    // The presentations of each sketch, shown or hidden, with the shapes they
+    // were made from: kept while those shapes stay the same.
+    struct SketchCache {
+        TopoDS_Shape curves, construction, profiles;
+        std::vector<std::string> profileNames;
+        std::vector<SubObject> objects;
+    };
+    std::map<std::string, SketchCache> sketchCache_;
+    std::vector<SubObject> originPlanes_;
+    std::map<std::string, std::vector<occ::handle<AIS_InteractiveObject>>> overlays_;
+    ViewportTool* tool_ = nullptr;
+    occ::handle<Graphic3d_ClipPlane> clip_;
+    int sectionAxis_ = -1;
+    // The origin planes on screen: all three while planes are being picked,
+    // otherwise only the one picked in the browser (focusedOrigin_), if any.
+    void showOriginPlanes(bool all);
+    std::string focusedOrigin_;
+    std::string originShown_;  // which are on screen: "", "*" or a plane id
+    occ::handle<AIS_TextLabel> emptyHint_;
+    occ::handle<AIS_TextLabel> caption_;
+    std::vector<occ::handle<AIS_InteractiveObject>> gridLegend_;
+    QString emptyHintText_;
+    SelectionFilter filter_ = SelectionFilter::Auto;
+    bool wireframe_ = false;
+    bool firstFit_ = true;
+    bool gridVisible_ = true;
+    bool groundSuppressed_ = false;
+    bool perspective_ = true;
+    void applyProjection();
+    double lastPixel_ = 0;
+    gp_Pnt lastCenter_;
+    void applyGrid();
+    QPoint rightPressPos_;
+    bool rightPressed_ = false;
+    bool rightDragged_ = false;
+    bool turntable_ = true;
+    double fovDeg_ = 20.0;
+    double zoomSpeed_ = 1.0;
+    bool invertZoom_ = false;
+    double orbitSpeed_ = 1.0;
+    void applyOrbitFeel();
+
+    // Axis navigator in the top-right corner: a ball for each of +-X, +-Y, +-Z.
+    // Clicking a ball looks along that axis; dragging the navigator orbits.
+    struct NavBall {
+        occ::handle<AIS_Shape> ais;
+        gp_Dir axis;  // the side of the model the camera moves to
+        V3d_TypeOfOrientation orientation;
+    };
+    std::vector<NavBall> navBalls_;
+    std::vector<occ::handle<AIS_InteractiveObject>> navDecor_;  // axis lines
+    struct NavLabel {
+        occ::handle<AIS_TextLabel> ais;
+        gp_Dir axis;
+    };
+    std::vector<NavLabel> navLabels_;
+    gp_Dir navLabelDir_, navLabelUp_;
+    void updateNavigatorLabels(bool force = false);
+    int navPressed_ = -1;
+    bool navDragging_ = false;
+    QPointF navPressPos_;
+
+    struct HandleView {
+        DragHandle handle;
+        occ::handle<AIS_Shape> arrow;
+        occ::handle<AIS_TextLabel> label;
+    };
+    std::vector<HandleView> handles_;
+    struct {
+        bool active = false;
+        std::string key;
+        gp_Pnt origin;
+        gp_Dir direction;
+        double value0 = 0.0, t0 = 0.0, minValue = 0.0, maxValue = 1e9, last = 0.0, scale = 1.0;
+        bool angular = false;
+        int index = -1;
+        double prevRaw = 0.0, acc = 0.0;  // angular: last raw angle, accumulated turn
+        DragHandle h;  // the handle as it was when the drag started
+    } handleDrag_;
+    double handleLabelScale_ = 0.0;  // camera scale the labels were placed for
+    int handleAt(const QPointF& pos);  // index into handles_, or -1
+    int gripAt(const QPointF& pos);    // handle whose grip is under the cursor, or -1
+    bool detectedItem(PickedItem& out) const;  // what the cursor is over (after MoveTo)
+    bool dragParameter(const DragHandle& h, const QPointF& pos, double& t) const;
+    void startHandleDrag(int index, double t0);
+    void replayClick(const QPointF& pos, Qt::KeyboardModifiers mods);
+    void applyClickScheme();
+    // A left press that becomes a grip drag or a selection box once the mouse
+    // moves, or a plain click when it is released in place.
+    struct {
+        bool active = false;
+        int grip = -1;  // handle index, or -1 for a selection box
+        QPointF pos;
+        Qt::KeyboardModifiers mods;
+        double t0 = 0.0;
+        bool boxing = false;
+    } pendingPress_;
+    bool additiveClicks_ = false;
+    bool rayParameter(const QPointF& pos, const gp_Pnt& origin, const gp_Dir& dir, double& t) const;
+    void placeHandle(HandleView& h);
+    void updateHandleLabels(bool force = false);
+};
+
+}  // namespace modeler::app
