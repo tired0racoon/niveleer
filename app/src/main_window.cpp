@@ -5,6 +5,7 @@
 
 #include "brand.h"
 #include "command_panel.h"
+#include "descriptor_ui.h"
 #include "sketch_editor.h"
 #include "sketch_panel.h"
 #include "error_text.h"
@@ -70,6 +71,7 @@ namespace {
 QString qs(const std::string& s) { return QString::fromStdString(s); }
 
 QString featureTypeLabel(const std::string& type) {
+    if (QString g = descriptors::typeLabel(type); !g.isEmpty()) return g;  // [U3a] commands built from descriptors
     static const std::map<std::string, const char*> names = {
         {"box", QT_TRANSLATE_NOOP("FeatureTypes", "Box")},
         {"cylinder", QT_TRANSLATE_NOOP("FeatureTypes", "Cylinder")},
@@ -1293,6 +1295,7 @@ void MainWindow::updatePreview() {
             t.error += "\n" + tr("The largest that works here: about %1 mm").arg(QString::number(*most, 'f', 2));
     }
     panel_->setStatus(t.error);
+    if (activeDescriptor()) generatedPreviewResult(t);  // [U3a]
     if (t.error.isEmpty()) viewport_->setPreview(t.bodies, hidden_);
     else viewport_->clearPreview();
     if (cmd_.type == "fillet" || cmd_.type == "chamfer") showTangentChain(params, t.error.isEmpty());
@@ -1434,7 +1437,8 @@ void MainWindow::acceptCommand() {
     endCommand();
     hideConsumedSketches(params);
     runCommand(cmd.label, [&] {
-        if (cmd.featureId.empty()) doc_.addFeature(cmd.type, params);
+        if (cmd.featureId.empty())  // remembers the plugin of the type ([U3a])
+            features::addRegisteredFeature(doc_, registry_, cmd.type, params, generatedFeatureName(cmd.type));
         else doc_.setFeatureParams(cmd.featureId, params);
     });
     viewport_->clearSelection();
@@ -1534,6 +1538,7 @@ void MainWindow::editFeature(const std::string& featureId) {
         startSketchEditing(featureId, {}, {});
         return;
     }
+    if (editGeneratedFeature(featureId)) return;  // [U3a] commands built from descriptors
     const Json params = f->params;
     const std::string type = f->type;
     startCommand(type, params, featureId);

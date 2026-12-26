@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "icons.h"
 
+#include "descriptor_ui.h"
 #include "theme.h"
 
 #include <QApplication>
@@ -1098,6 +1099,7 @@ QIcon icon(const QString& name) {
 }
 
 QIcon featureIcon(const std::string& type) {
+    if (QIcon g = descriptors::typeIcon(type); !g.isNull()) return g;  // commands built from descriptors
     if (type == "pattern_rect" || type == "pattern_circ" || type == "split_face" || type == "construction_plane")
         return icon(QString::fromStdString(type));
     if (type == "combine") return icon("join");

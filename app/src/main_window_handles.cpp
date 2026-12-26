@@ -10,6 +10,11 @@
 #include "viewport.h"
 
 #include <AIS_Point.hxx>
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepLProp_SLProps.hxx>
+#include <BRep_Tool.hxx>
+#include <GeomAPI_ProjectPointOnSurf.hxx>
+#include <TopoDS.hxx>
 #include <AIS_Shape.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <Graphic3d_AspectFillArea3d.hxx>
@@ -29,6 +34,7 @@
 #include <gp_Pnt.hxx>
 #include <gp_XYZ.hxx>
 
+#include <cctype>
 #include <cmath>
 #include <numbers>
 
@@ -106,6 +112,184 @@ std::optional<std::pair<gp_XYZ, double>> MainWindow::bodiesCentre(const std::vec
     if (!any) return std::nullopt;
     const gp_XYZ l(lo[0], lo[1], lo[2]), h(hi[0], hi[1], hi[2]);
     return std::pair{(l + h) / 2, (h - l).Modulus() / 2};
+}
+
+// Drag arrows of a command described as data: each arrow of the descriptor is
+// bound to a Length or Angle input and sits at its anchor (the picked face, a
+// point input, a plane or the origin), pointing along its direction.
+template <class AddLength, class AddAngle>
+void MainWindow::addDescriptorArrows(const features::CommandDescriptor& d, const Json& params, AddLength& add,
+                                     AddAngle& addAngle) {
+    genHandleKeys_.clear();
+    const features::ModelState& state = model_.current();
+    const auto pl = generatedPlacement(params);
+    auto evalPoint = [&](const Json& v) -> std::optional<gp_XYZ> {
+        if (!v.is_array() || v.size() != 3) return std::nullopt;
+        double c[3];
+        for (int i = 0; i < 3; ++i) {
+            const Json& e = v[static_cast<std::size_t>(i)];
+            const auto r = evalLength(e.is_string() ? e.get<std::string>() : e.dump());
+            if (!r) return std::nullopt;
+            c[i] = *r;
+        }
+        return gp_XYZ(c[0], c[1], c[2]);
+    };
+    auto lower = [](std::string s) {
+        std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return s;
+    };
+    for (const auto& a : d.arrows) {
+        const features::CommandInput* in = nullptr;
+        for (const auto& i : d.inputs)
+            if (i.key == a.input) in = &i;
+        if (!in || (in->kind != features::InputKind::Length && in->kind != features::InputKind::Angle)) continue;
+        if (!panel_->isFieldVisible(a.input)) continue;
+
+        // The anchor: a point, the normal there and two axes across it.
+        std::optional<gp_XYZ> at;
+        gp_XYZ n(0, 0, 1), xd(1, 0, 0), yd(0, 1, 0);
+        bool onFace = false, planarFace = false;
+        std::string faceBody;
+        const auto colon = a.anchor.find(':');
+        const std::string kind = a.anchor.substr(0, colon);
+        const std::string ref = colon == std::string::npos ? std::string() : a.anchor.substr(colon + 1);
+        if ((kind == "face-center" || kind == "face-normal") && pl && ref == pl->faceKey) {
+            at = xyz(pl->frame.origin);
+            n = xyz(pl->frame.normal), xd = xyz(pl->frame.xDir), yd = xyz(pl->frame.yDir);
+            onFace = planarFace = true;
+            faceBody = pl->bodyId;
+        } else if (kind == "face-center" || kind == "face-normal") {
+            // Another face input (several faces: the first), flat or curved.
+            std::string faceRef;
+            if (params.contains(ref)) {
+                const Json& v = params[ref];
+                if (v.is_string()) faceRef = v.get<std::string>();
+                else if (v.is_array() && !v.empty() && v[0].is_string()) faceRef = v[0].get<std::string>();
+            }
+            auto [owner, name] = splitRef(faceRef);
+            if (const kernel::Body* b = name.empty() ? nullptr : state.find(owner)) {
+                if (auto fr = kernel::planeOfFace(*b, name)) {
+                    const kernel::Frame f = kernel::alignedFrame(*fr);
+                    at = xyz(f.origin), n = xyz(f.normal), xd = xyz(f.xDir), yd = xyz(f.yDir);
+                    planarFace = true;
+                } else if (const TopoDS_Shape s = kernel::findByName(*b, name); !s.IsNull() && s.ShapeType() == TopAbs_FACE) {
+                    // A round face: the point of the surface nearest its centre and the normal there.
+                    GProp_GProps g;
+                    BRepGProp::SurfaceProperties(s, g);
+                    BRepAdaptor_Surface surf(TopoDS::Face(s));
+                    GeomAPI_ProjectPointOnSurf proj(g.CentreOfMass(), BRep_Tool::Surface(TopoDS::Face(s)));
+                    if (proj.NbPoints() > 0) {
+                        double u = 0, v = 0;
+                        proj.LowerDistanceParameters(u, v);
+                        BRepLProp_SLProps props(surf, u, v, 1, 1e-6);
+                        if (props.IsNormalDefined()) {
+                            gp_Dir nd = props.Normal();
+                            if (s.Orientation() == TopAbs_REVERSED) nd.Reverse();
+                            at = props.Value().XYZ();
+                            n = nd.XYZ();
+                            xd = perpendicular(n);
+                            yd = n.Crossed(xd);
+                        }
+                    }
+                }
+                onFace = at.has_value();
+                faceBody = owner;
+            }
+        } else if (kind == "point") {
+            if (params.contains(ref)) at = evalPoint(params[ref]);
+            if (!at && pl) at = xyz(pl->frame.origin);
+            if (!at) at = gp_XYZ(0, 0, 0);
+        } else {
+            // "origin": on the placement face when one is picked, else at a
+            // point input (position, origin), else at the world origin.
+            if (pl) {
+                at = xyz(pl->frame.origin);
+                n = xyz(pl->frame.normal), xd = xyz(pl->frame.xDir), yd = xyz(pl->frame.yDir);
+                onFace = planarFace = true;
+            } else {
+                for (const auto& i : d.inputs)
+                    if (!at && i.kind == features::InputKind::Point && !i.multiple && params.contains(i.key))
+                        at = evalPoint(params[i.key]);
+                if (!at) at = gp_XYZ(0, 0, 0);
+            }
+            // A plane input: the arrow stands on the plane, next to the body it cuts.
+            for (const auto& i : d.inputs) {
+                if (i.kind != features::InputKind::Plane || !params.contains(i.key) || !params[i.key].is_string()) continue;
+                try {
+                    const kernel::Frame f = features::resolvePlane(params[i.key].get<std::string>(), state);
+                    n = xyz(f.normal), xd = xyz(f.xDir), yd = xyz(f.yDir);
+                    gp_XYZ base = xyz(f.origin);
+                    std::vector<std::string> ids;
+                    for (const auto& b : d.inputs)
+                        if (b.kind == features::InputKind::Body && params.contains(b.key)) {
+                            const Json& v = params[b.key];
+                            if (v.is_string()) ids.push_back(v.get<std::string>());
+                            else if (v.is_array())
+                                for (const auto& e : v)
+                                    if (e.is_string()) ids.push_back(e.get<std::string>());
+                        }
+                    if (const auto box = bodiesCentre(ids)) base = box->first - n * (box->first - base).Dot(n);
+                    at = base;
+                } catch (const std::exception&) {
+                }
+                break;
+            }
+        }
+        if (!at) continue;
+
+        gp_XYZ dir = n;
+        if (a.direction == "x") dir = xd;
+        else if (a.direction == "y") dir = yd;
+        else if (a.direction == "z") dir = onFace ? n : gp_XYZ(0, 0, 1);
+        else if (a.direction == "radial") dir = planarFace || !onFace ? xd : n;
+        const bool alongNormal = a.direction == "normal" || (a.direction == "z" && onFace);
+        if (alongNormal && onFace && genCuts_ && faceBody == (pl ? pl->bodyId : faceBody)) dir.Reverse();  // into the body
+
+        if (in->kind == features::InputKind::Angle) {
+            const auto deg = evalAngleDeg(params.contains(a.input) && params[a.input].is_string() ? params[a.input].get<std::string>()
+                                                                                                  : std::string("0 deg"));
+            addAngle(a.input, *at, n, xd, 15.0, deg.value_or(0.0), in->min.value_or(-360.0), in->max.value_or(360.0));
+            genHandleKeys_.push_back(a.input);
+            continue;
+        }
+        // A length left empty uses the feature's default: the arrow starts at a
+        // plausible size and the first drag writes a value.
+        double value = panel_->lengthValue(a.input).value_or(std::clamp(5.0, in->min.value_or(0.0), in->max.value_or(1e9)));
+        // Sizes across a centred feature: the arrow sits at half the size.
+        const std::string k = lower(a.input);
+        const bool across = a.direction == "x" || a.direction == "y" || a.direction == "radial";
+        const double scale = across && (onFace || a.direction == "radial") &&
+                                     (k.find("diameter") != std::string::npos || k.find("width") != std::string::npos ||
+                                      k.find("length") != std::string::npos || k == "height" || k == "cellsize")
+                                 ? 0.5
+                                 : 1.0;
+        const double minValue = in->min ? *in->min : 0.0;
+        auto& h = add(a.input, *at + dir * (value * scale), dir, value, minValue, scale);
+        if (in->max) h.maxValue = *in->max;
+        genHandleKeys_.push_back(a.input);
+    }
+    // A placed generator turns about the face normal: a ring handle for its
+    // rotation, whether or not the descriptor names an arrow for it.
+    if (pl && panel_->hasAngle("rotation") && panel_->isFieldVisible("rotation") &&
+        std::find(genHandleKeys_.begin(), genHandleKeys_.end(), "rotation") == genHandleKeys_.end()) {
+        const features::CommandInput* in = nullptr;
+        for (const auto& i : d.inputs)
+            if (i.key == "rotation") in = &i;
+        const Json& r = params.contains("rotation") ? params["rotation"] : Json("0 deg");
+        const auto deg = evalAngleDeg(r.is_string() ? r.get<std::string>() : r.dump());
+        // The ring starts from the face's own x axis, before the rotation.
+        const kernel::Body* b = state.find(pl->bodyId);
+        const auto plane = b ? kernel::planeOfFace(*b, pl->faceName) : std::nullopt;
+        const gp_XYZ zero = plane ? xyz(kernel::alignedFrame(*plane).xDir) : xyz(pl->frame.xDir);
+        double radius = 12.0;
+        if (b) {
+            const auto [lo, hi] = kernel::boundingBox(*b);
+            radius = std::clamp(gp_XYZ(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z).Modulus() * 0.25, 6.0, 40.0);
+        }
+        addAngle("rotation", xyz(pl->frame.origin), xyz(pl->frame.normal), zero, radius, deg.value_or(0.0),
+                 in && in->min ? *in->min : -360.0, in && in->max ? *in->max : 360.0);
+        genHandleKeys_.push_back("rotation");
+    }
 }
 
 void MainWindow::updateHandles() {
@@ -186,7 +370,12 @@ void MainWindow::updateHandles() {
     };
 
     const std::string& type = cmd_.type;
-    if (type == "box") {
+    if (const features::CommandDescriptor* gd = activeDescriptor()) {
+        addDescriptorArrows(*gd, params, add, addAngle);
+        // Where the generator sits on its face: a dot that drags over the face.
+        const auto pl = generatedPlacement(params);
+        showPointMarker(pl ? std::optional<gp_XYZ>(xyz(pl->frame.origin)) : std::nullopt);
+    } else if (type == "box") {
         const auto c = vec("corner", {}, false);
         const auto w = len("width"), d = len("depth"), h = len("height");
         if (c && w && d && h) {
