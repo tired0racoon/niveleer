@@ -1,0 +1,3 @@
+add_executable(modeler_gen_shapes_tests test_shapes.cpp)
+target_link_libraries(modeler_gen_shapes_tests PRIVATE Modeler::gen_shapes Modeler::features Catch2::Catch2WithMain)
+catch_discover_tests(modeler_gen_shapes_tests DISCOVERY_MODE PRE_TEST)
