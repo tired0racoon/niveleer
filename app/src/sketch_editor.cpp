@@ -147,6 +147,7 @@ void SketchEditor::begin(const kernel::Frame& frame, const sketch::Sketch& s) {
     viewport_->setTool(this);
     resolve();
     rebuild();
+    emit activeChanged(true);
     emit toolChanged();
     emit changed();
 }
@@ -166,6 +167,8 @@ void SketchEditor::end() {
     legendCell_ = 0;
     gridN_ = 0;
     rulerKey_.clear();
+    mouseValid_ = false;
+    emit activeChanged(false);
 }
 
 void SketchEditor::resetDrawing() {
@@ -277,6 +280,24 @@ void SketchEditor::setConstructionMode(bool on) {
     emit toolChanged();
 }
 
+void SketchEditor::setShowConstraints(bool on) {
+    if (showConstraints_ == on) return;
+    showConstraints_ = on;
+    rebuild();
+}
+
+void SketchEditor::setShowDimensions(bool on) {
+    if (showDimensions_ == on) return;
+    showDimensions_ = on;
+    rebuild();
+}
+
+void SketchEditor::setShowPoints(bool on) {
+    if (showPoints_ == on) return;
+    showPoints_ = on;
+    rebuild();
+}
+
 void SketchEditor::setSelection(const std::vector<std::string>& ids) {
     selection_ = ids;
     rebuild();
@@ -317,7 +338,7 @@ SketchEditor::Snap SketchEditor::snap(const QPointF& pos, Qt::KeyboardModifiers 
         s.kind = 'p';
         return s;
     }
-    const bool free = mods & Qt::ControlModifier;
+    const bool free = (mods & Qt::ControlModifier) || !snap_;
     if (!free) {
         // Curves moving with the dragged point do not attract it.
         auto uses = [&](const sketch::Curve& c) {
@@ -386,7 +407,7 @@ SketchEditor::Snap SketchEditor::snap(const QPointF& pos, Qt::KeyboardModifiers 
     }
     // The sketch axes attract points too: a profile meant to touch the axis of
     // a revolve must not cross it by a hair.
-    const bool onYAxis = std::abs(s.x) < tol, onXAxis = std::abs(s.y) < tol;
+    const bool onYAxis = snap_ && std::abs(s.x) < tol, onXAxis = snap_ && std::abs(s.y) < tol;
     if (onYAxis) s.x = 0;
     if (onXAxis) s.y = 0;
     if (!free) {
@@ -914,6 +935,7 @@ bool SketchEditor::mouseMove(const QPointF& pos, Qt::MouseButtons buttons, Qt::K
     mouseX_ = s.x;
     mouseY_ = s.y;
     mouseValid_ = true;
+    emit cursorMoved(s.x, s.y);
 
     if (tool_ == Tool::Select && (buttons & Qt::LeftButton) && !dragItem_.empty()) {
         if (!dragging_ && (pos - pressPos_).manhattanLength() < 4) return true;
@@ -2055,6 +2077,7 @@ void SketchEditor::rebuild() {
     {
         std::vector<occ::handle<AIS_InteractiveObject>> objs;
         for (const auto& p : sketch_.points) {
+            if (!showPoints_ && !isSel(p.id) && p.id != hover_) continue;
             occ::handle<AIS_Shape> a = new AIS_Shape(BRepBuilderAPI_MakeVertex(world(p.x, p.y)).Vertex());
             const Quantity_Color col = colorOf(p.id, false);
             a->Attributes()->SetPointAspect(new Prs3d_PointAspect(Aspect_TOM_BALL, col, isSel(p.id) || p.id == hover_ ? 2.2 : 1.4));
@@ -2080,6 +2103,8 @@ void SketchEditor::rebuild() {
         std::map<std::string, int> glyphCount;
         for (const auto& k : sketch_.constraints) {
             const bool bad = std::find(solve_.failing.begin(), solve_.failing.end(), k.id) != solve_.failing.end();
+            // Hidden kinds are left out, unless they are what makes the sketch fail.
+            if (!bad && (k.isDimension() ? !showDimensions_ : !showConstraints_)) continue;
             if (k.isDimension()) {
                 double x = 0, y = 0;
                 const sketch::Curve* c = sketch_.curve(k.refs.front());

@@ -55,6 +55,24 @@ public:
     void setConstructionMode(bool on);
     bool constructionMode() const { return construction_; }
 
+    // What the sketch shows and how points snap (the sketch options). Hidden
+    // dimensions cannot be clicked; with snapping off points land where the
+    // cursor is (as with Ctrl held), existing points still attract.
+    void setShowConstraints(bool on);
+    void setShowDimensions(bool on);
+    void setShowPoints(bool on);  // off: only picked and hovered points are drawn
+    void setSnap(bool on) { snap_ = on; }
+    bool showConstraints() const { return showConstraints_; }
+    bool showDimensions() const { return showDimensions_; }
+    bool showPoints() const { return showPoints_; }
+    bool snapEnabled() const { return snap_; }
+    Viewport* viewport() const { return viewport_; }
+    // The last cursor position on the sketch plane after snapping (sketch mm).
+    bool cursorPosition(double& x, double& y) const {
+        x = mouseX_, y = mouseY_;
+        return mouseValid_;
+    }
+
     // Selected point and curve ids.
     const std::vector<std::string>& selection() const { return selection_; }
     void setSelection(const std::vector<std::string>& ids);
@@ -95,6 +113,10 @@ signals:
     void changed();      // geometry, constraints or selection
     void toolChanged();
     void message(const QString& text);  // feedback for the status line
+    void activeChanged(bool active);    // a sketch session began or ended
+    // The cursor moved over the sketch plane: where a click would place a
+    // point (after snapping), in sketch coordinates (mm).
+    void cursorMoved(double x, double y);
 
 private:
     struct Snap {
@@ -175,6 +197,7 @@ private:
 
     Tool tool_ = Tool::Select;
     bool construction_ = false;
+    bool showConstraints_ = true, showDimensions_ = true, showPoints_ = true, snap_ = true;
     std::vector<std::string> selection_;
     std::string hover_;
 

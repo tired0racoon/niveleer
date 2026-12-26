@@ -74,6 +74,25 @@ private:
     // ----- [U1 interface] (private) -----
     void initInterface();               // called once from the constructor, after the docks
     void smokeInterface(SmokeKit& kit);
+    struct Interface;                   // widgets and state of the interface polish (main_window_ui.cpp)
+    Interface* ui_ = nullptr;           // a child QObject, made by createToolbar()
+    // A toolbar group whose items may be menus of related commands: an item of
+    // several actions is one button that runs the last one used, with an
+    // arrow listing the others (remembered between sessions).
+    // Big: large icons with the name below. Icons: small icons in two rows.
+    // Rows: small icons with the name beside them, three rows to a column.
+    enum class GroupStyle { Big, Icons, Rows };
+    QWidget* addToolbarItems(const QString& tab, const QString& title, const QList<QList<QAction*>>& items,
+                             GroupStyle style);
+    QDockWidget* createBrowserDock();   // filter field and tree with an eye on every row
+    void applyBrowserFilter();
+    void sketchSessionChanged(bool active);
+    // Finish and Cancel at the right end of the toolbar while a sketch, a
+    // command or render mode is active. A panel of a package placed in the
+    // right dock gets them too when its page widget has the dynamic
+    // properties "modeFinishAction", "modeCancelAction" (QAction*, as
+    // QObject*) and "modeTitle".
+    void updateModeBar();
     // ----- end [U1] -----
 
     // State -> UI

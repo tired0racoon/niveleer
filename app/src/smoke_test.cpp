@@ -1408,12 +1408,12 @@ int MainWindow::runSmokeTest() {
         if (!openFile(path)) throw std::runtime_error("cannot open the teapot");
         QTreeWidgetItem* sketch = nullptr;
         for (QTreeWidgetItemIterator it(browser_); *it; ++it)
-            if ((*it)->text(0) == "Sketch1" && (*it)->flags().testFlag(Qt::ItemIsUserCheckable)) sketch = *it;
+            if ((*it)->text(0) == "Sketch1" && !(*it)->data(0, Qt::UserRole + 2).toString().isEmpty()) sketch = *it;
         if (!sketch) throw std::runtime_error("no Sketch1 in the browser");
         QElapsedTimer timer;
         timer.start();
         for (int i = 0; i < 4; ++i) {
-            sketch->setCheckState(0, sketch->checkState(0) == Qt::Checked ? Qt::Unchecked : Qt::Checked);
+            emit browser_->itemClicked(sketch, 1);  // its eye
             QCoreApplication::processEvents();
         }
         const double ms = timer.elapsed() / 4.0;

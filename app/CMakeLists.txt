@@ -12,6 +12,7 @@ qt_add_executable(modeler_app WIN32
   src/parameters_dialog.cpp src/parameters_dialog.h src/settings_dialog.cpp src/settings_dialog.h src/theme.cpp src/theme.h src/packages.cpp src/packages.h src/smoke_kit.h src/main_window_ui.cpp src/main_window_print.cpp src/main_window_commands.cpp src/main_window_analysis.cpp
   src/plugin_dialog.cpp src/plugin_dialog.h
   src/render_panel.cpp src/render_panel.h src/viewport_render.cpp
+  src/command_search.cpp src/command_search.h src/interface_icons.cpp src/interface_icons.h
   src/ts_translator.cpp src/ts_translator.h
   src/smoke_test.cpp src/app_errors.h src/error_text.cpp src/error_text.h
   src/window_shot.cpp src/window_shot.h src/video_writer.cpp src/video_writer.h src/demo_teapot.cpp src/demo_teapot2.cpp src/demo_teapot3.cpp src/demo_text.h)
