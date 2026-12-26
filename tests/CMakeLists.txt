@@ -33,6 +33,7 @@ if(TARGET modeler_features)
   target_compile_definitions(modeler_geometry_tests PRIVATE
     MODELER_PLUGIN_DIR="${MODELER_PLUGIN_OUTPUT_DIR}"
     MODELER_BAD_PLUGIN="$<TARGET_FILE:modeler_test_bad_plugin>"
+    MODELER_PLUGIN_EXT="$<IF:$<PLATFORM_ID:Windows>,.dll,$<IF:$<PLATFORM_ID:Darwin>,.dylib,.so>>"
     MODELER_REGRESSION_DIR="${PROJECT_SOURCE_DIR}/examples/regression")
   add_dependencies(modeler_geometry_tests modeler_formats modeler_render modeler_test_bad_plugin)
   catch_discover_tests(modeler_geometry_tests DISCOVERY_MODE PRE_TEST)

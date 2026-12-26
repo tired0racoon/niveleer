@@ -1,7 +1,7 @@
 <p align="center"><img src="app/resources/niveleer-lockup.png" alt="Niveleer" height="72"></p>
 
 <p align="center">
-  <b>Open-source parametric 3D CAD for the desktop</b><br>
+  <b>Open-source parametric 3D CAD for 3D printing</b><br>
   English · <a href="README.ru.md">Русский</a>
 </p>
 
@@ -18,7 +18,8 @@
 Niveleer is a parametric CAD application. You draw a sketch, constrain it, turn it into
 solids and surfaces, and every step stays in an editable history. Change a dimension at
 the start and the whole model rebuilds. It runs on [Open CASCADE Technology](https://dev.opencascade.org/)
-and Qt 6, and plugins extend it.
+and Qt 6, and plugins extend it. Its focus is 3D printing: from the design to the slicer
+in a few clicks, with parts that print well and fit the first time ([roadmap](docs/ROADMAP.md)).
 
 The name comes from the surveyor's level (Russian *нивелир*), an instrument that reads true
 level. A CAD model should stay just as exact, whatever you change in it.

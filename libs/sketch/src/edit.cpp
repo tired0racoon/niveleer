@@ -87,7 +87,7 @@ Handle(Geom2d_Curve) curve2d(const Sketch& s, const Curve& c, bool infinite = fa
                 Geom2dAPI_Interpolate interp(arr, periodic, 1e-7);
                 interp.Perform();
                 if (!interp.IsDone()) return {};
-                return interp.Curve();
+                return Handle(Geom2d_Curve)(interp.Curve());
             }
         }
     } catch (const Standard_Failure&) {

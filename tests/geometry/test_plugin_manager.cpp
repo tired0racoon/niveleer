@@ -162,27 +162,27 @@ TEST_CASE("plugins are installed into a folder and removed again", "[plugins][ma
     const fs::path dir = scratch("installed");
     pluginhost::PluginManager pm;  // no built-in plugins loaded, so the render plugin is new here
     std::string error;
-    const auto id = pm.install(fs::path(MODELER_PLUGIN_DIR) / "modeler_render.dll", dir, error);
+    const auto id = pm.install(fs::path(MODELER_PLUGIN_DIR) / "modeler_render" MODELER_PLUGIN_EXT, dir, error);
     INFO(error);
     REQUIRE(id);
     CHECK(*id == "org.modeler.render");
-    CHECK(fs::exists(dir / "modeler_render.dll"));
+    CHECK(fs::exists(dir / "modeler_render" MODELER_PLUGIN_EXT));
     CHECK_FALSE(pm.plugin(*id)->builtIn);
     CHECK(pm.findRenderer(""));
 
     // The same file again: refused.
-    CHECK_FALSE(pm.install(fs::path(MODELER_PLUGIN_DIR) / "modeler_render.dll", dir, error));
+    CHECK_FALSE(pm.install(fs::path(MODELER_PLUGIN_DIR) / "modeler_render" MODELER_PLUGIN_EXT, dir, error));
     // Not a plugin: refused, nothing left behind.
-    std::ofstream(dir.parent_path() / "junk.dll") << "not a library";
-    CHECK_FALSE(pm.install(dir.parent_path() / "junk.dll", dir, error));
-    CHECK_FALSE(fs::exists(dir / "junk.dll"));
+    std::ofstream(dir.parent_path() / "junk" MODELER_PLUGIN_EXT) << "not a library";
+    CHECK_FALSE(pm.install(dir.parent_path() / "junk" MODELER_PLUGIN_EXT, dir, error));
+    CHECK_FALSE(fs::exists(dir / "junk" MODELER_PLUGIN_EXT));
     CHECK_FALSE(pm.install(MODELER_BAD_PLUGIN, dir, error));
     CHECK_FALSE(fs::exists(dir / fs::path(MODELER_BAD_PLUGIN).filename()));
 
     REQUIRE(pm.uninstall(*id, error));
     CHECK(pm.plugin(*id) == nullptr);
     CHECK(pm.renderers().empty());
-    CHECK_FALSE(fs::exists(dir / "modeler_render.dll"));
+    CHECK_FALSE(fs::exists(dir / "modeler_render" MODELER_PLUGIN_EXT));
     fs::remove_all(dir.parent_path());
 }
 

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <ctime>
 #include <fstream>
@@ -189,7 +190,10 @@ DesignInfo Project::readDesign(const fs::path& dir) const {
             const auto t = fs::last_write_time(e.path(), ec);
             if (!ec)
                 v.savedAt = std::chrono::duration_cast<std::chrono::seconds>(
-                                std::chrono::clock_cast<std::chrono::system_clock>(t).time_since_epoch())
+                                (std::chrono::system_clock::now() +
+                                 std::chrono::duration_cast<std::chrono::system_clock::duration>(
+                                     t - fs::file_time_type::clock::now()))
+                                    .time_since_epoch())
                                 .count();
         }
         fs::path thumb = e.path();

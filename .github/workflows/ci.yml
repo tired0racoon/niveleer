@@ -4,9 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-
-env:
-  VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
+  workflow_dispatch:
 
 jobs:
   build:
@@ -19,19 +17,12 @@ jobs:
           - os: ubuntu-latest
             preset: linux-headless
     runs-on: ${{ matrix.os }}
+    env:
+      # vcpkg keeps built packages here; actions/cache carries the folder between runs,
+      # so only the first run builds Open CASCADE and the other dependencies.
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-binary-cache
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Export GitHub Actions cache variables for vcpkg
-        uses: actions/github-script@v7
-        with:
-          script: |
-            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
-            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
-
-      - name: Set up MSVC
-        if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
+      - uses: actions/checkout@v5
 
       - name: Install Linux build tools
         if: runner.os == 'Linux'
@@ -40,16 +31,42 @@ jobs:
       - name: Set up vcpkg
         shell: bash
         run: |
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
           git clone https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
           git -C "$RUNNER_TEMP/vcpkg" checkout "$(jq -r '."builtin-baseline"' vcpkg.json)"
-          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics || "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.bat" -disableMetrics
+          if [ "$RUNNER_OS" = "Windows" ]; then "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.bat" -disableMetrics; else "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics; fi
           echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+          echo "NIVELEER_VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
 
+      - name: Restore vcpkg packages
+        id: vcpkg-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: vcpkg-binary-cache
+          key: vcpkg-${{ matrix.preset }}-${{ hashFiles('vcpkg.json') }}-${{ github.sha }}
+          restore-keys: |
+            vcpkg-${{ matrix.preset }}-${{ hashFiles('vcpkg.json') }}-
+            vcpkg-${{ matrix.preset }}-
+
+      # Windows goes through scripts\dev.bat, which opens the MSVC environment.
       - name: Configure
-        run: cmake --preset ${{ matrix.preset }}
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then cmd //c "scripts\\dev.bat cmake --preset ${{ matrix.preset }}"; else cmake --preset ${{ matrix.preset }}; fi
+
+      - name: Save vcpkg packages
+        if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: vcpkg-binary-cache
+          key: vcpkg-${{ matrix.preset }}-${{ hashFiles('vcpkg.json') }}-${{ github.sha }}
 
       - name: Build
-        run: cmake --build --preset ${{ matrix.preset }}
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then cmd //c "scripts\\dev.bat cmake --build --preset ${{ matrix.preset }}"; else cmake --build --preset ${{ matrix.preset }}; fi
 
       - name: Test
-        run: ctest --preset ${{ matrix.preset }}
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then cmd //c "scripts\\dev.bat ctest --preset ${{ matrix.preset }}"; else ctest --preset ${{ matrix.preset }}; fi

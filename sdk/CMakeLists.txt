@@ -14,4 +14,7 @@ function(modeler_add_plugin target)
     LIBRARY_OUTPUT_DIRECTORY ${MODELER_PLUGIN_OUTPUT_DIR}
     RUNTIME_OUTPUT_DIRECTORY ${MODELER_PLUGIN_OUTPUT_DIR}
     CXX_VISIBILITY_PRESET hidden)
+  if(APPLE)
+    set_target_properties(${target} PROPERTIES SUFFIX ".dylib")  # what the plugin manager looks for
+  endif()
 endfunction()
