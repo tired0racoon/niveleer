@@ -4,6 +4,9 @@ This plan breaks [ROADMAP.md](ROADMAP.md), stages A–E, into work packages. Eac
 names the files it owns, what it depends on and how it is accepted. Packages in one wave
 run in parallel, each on its own branch, and are merged at the end of the wave.
 
+**Status (December 2026):** waves 1 and 2 are merged into `main`; wave 3 (integration)
+is in progress.
+
 ## Decisions
 
 These points were open in the roadmap and are settled here.

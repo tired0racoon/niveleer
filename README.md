@@ -43,6 +43,27 @@ level. A CAD model should stay just as exact, whatever you change in it.
 - Meshes: import STL / OBJ / PLY; Mesh to B-rep turns a closed mesh into a solid.
 - Section view, and lengths, areas and volumes of the selection in the status bar.
 
+**3D printing**
+- **Print tab:** the same bodies laid out for printing, saved with the design. Click a face
+  to lay a body on it, or let Niveleer pick the flattest face or the fewest overhangs.
+  Arrange the parts over one or more plates of your printer.
+- **To the slicer:** export the plate as a 3MF with every part named, coloured and in
+  place, or as a ZIP of STL files lying on the bed. *Open in slicer* finds the installed
+  slicer (Cura, PrusaSlicer, OrcaSlicer, Bambu Studio, Creality Print, SuperSlicer) and
+  opens the plate in it. Printer and material profiles give the filament mass and cost.
+- **Print check:** thin walls, overhangs, horizontal holes, the bottom edge, small details,
+  stability, size, clearance and layer strength, painted on the model as a heat map. *Fix*
+  adds a teardrop hole, a thicker wall or a bed chamfer as an ordinary history step.
+- **Generators** with drag arrows: metric threads, heat-set insert holes, nut traps, bolt
+  holes, snap fits, dovetails, pins, hinges, magnet and bearing pockets, boxes with lids,
+  vent grilles, knurling, gears, text and Gridfinity bins. A printed tolerance test piece
+  sets the clearance every fit uses.
+- **Surface:** textures on chosen faces (knurl, leather, wood, honeycomb, an image), colours
+  per body and face for multi-colour printers, lithophanes, booleans on downloaded STL
+  files, and splitting a large part with connectors.
+- **Customize:** the parameters of a design become sliders, so people without CAD
+  experience can resize it.
+
 **Working with it**
 - Mouse first: most commands have arrows you drag in the view, and dragging the picked
   profile, edge or face changes the main value (extrude distance, fillet radius, shell
@@ -56,7 +77,8 @@ level. A CAD model should stay just as exact, whatever you change in it.
   ceramic, rubber) onto bodies, pick a light setup, and save the picture at up to 4K.
 - **Plugins:** the formats plugin imports and exports STEP, IGES, BREP, STL, 3MF, OBJ,
   PLY and glTF. A plugin manager switches plugins on and off while the app runs.
-- English and Russian interface; settings for the field of view, mouse feel and language.
+- Tabbed toolbar with captioned groups, command search (Ctrl+K), light and dark themes.
+- English and Russian interface; settings for the field of view, mouse feel, language and theme.
 
 <p align="center">
   <img src="examples/teapot3/teapot3-render.png" alt="Rendered teapot" width="420">
@@ -132,6 +154,10 @@ niveleer-cli info examples\plate.json             # rebuild and print the histor
 niveleer-cli export examples\plate.json plate.stl
 niveleer-cli convert examples\plate.json plate.mdl
 niveleer-cli plugins                              # loaded plugins and formats
+niveleer-cli analyze design.mdl                   # print check, issues as text or JSON
+niveleer-cli print-export design.mdl plate.3mf    # lay out and export the print plate (.3mf or .zip)
+niveleer-cli print-estimate design.mdl            # filament volume, mass, length and cost
+niveleer-cli slicers                              # installed slicers
 
 niveleer --render design.mdl picture.png 512      # render a picture without the window
 niveleer --smoke-test                             # GUI self-test, exit code = failures
@@ -151,9 +177,14 @@ They show what Niveleer can do and serve as a benchmark.
 | `libs/sketch` | Sketch geometry and constraint solver |
 | `libs/features` | Built-in modelling features |
 | `libs/io` | `.mdl` file format and projects |
+| `libs/print` | Print layout, profiles, 3MF and STL ZIP export, slicers |
+| `libs/analysis` | Print checks and repair features |
+| `libs/mesh` | Triangle meshes, mesh booleans, textures, lithophanes |
+| `libs/generators` | Fasteners, joints and shapes for printing |
 | `libs/pluginhost` | Plugin loading, switching and installation |
 | `sdk/` | Public plugin API, versioned ([docs/plugin-sdk.md](docs/plugin-sdk.md)) |
-| `plugins/` | Built-in plugins: `formats` and `render` |
+| `plugins/` | Built-in plugins: `formats`, `render`, `fasteners`, `joints`, `shapes`, `textures` |
+| `resources/print` | Built-in printer and material profiles |
 | `tools/cli` | `niveleer-cli` |
 | `packaging/` | Install rules and the Windows installer script |
 | `tests/` | Unit, geometry and regression tests |

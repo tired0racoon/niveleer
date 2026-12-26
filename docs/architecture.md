@@ -20,7 +20,33 @@ app (Qt) ──► features ──► sketch ──► core
 | `libs/features` | Built-in features and the recompute model with its result cache |
 | `libs/io` | The `.mdl` format and project folders |
 | `libs/pluginhost` | Loads, starts, stops, installs and removes plugins |
+| `libs/print` | Printer and material profiles, print layout (orientation, arrangement over plates), filament estimate, 3MF and STL ZIP writers, slicer detection |
+| `libs/analysis` | Print checks on the B-rep and its mesh, and the repair features they suggest |
+| `libs/mesh` | Triangle meshes with face ids, booleans through Manifold, surface textures, colours, lithophanes, split connectors |
+| `libs/generators/*` | Fasteners, joints and shapes for printing: feature types plus command descriptors |
 | `sdk/` | Public plugin headers: plain C types and abstract interfaces |
+
+The generator libraries reach the application through the built-in plugins
+`plugins/fasteners`, `joints`, `shapes` and `textures`, so each can be switched off. The
+command-line tool links them directly.
+
+## 3D printing data
+
+- **Print layout** lives in the document extras under `print`: the printer and material
+  profile ids and, for each body, its plate, rest face (a stable face name or an automatic
+  mode), rotation around Z, position and an exclude flag. The layout is recomputed from
+  this data whenever the design changes; a new body gets an automatic orientation and a
+  free spot.
+- **Profiles** are JSON files: built-in presets in `resources/print`, user profiles in the
+  application data folder.
+- **Textures and colours** are stored per face in the extras `textures` and `colors`. They
+  change only the preview and export meshes; the B-rep stays exact.
+- **Commands as data**: a `CommandDescriptor` (`libs/features/.../command_descriptor.h`)
+  lists a command's inputs, picks and drag arrows. The application builds the command
+  panel, the live preview and the arrows from it, so generators and analyzer fixes need
+  no hand-written UI.
+- **Fit clearance**: every fit reads the feature's `clearance`, else the document
+  parameter `fit_clearance`, else 0.2 mm per side. The tolerance test piece sets it.
 
 ## Document model
 
@@ -99,6 +125,11 @@ comments. Removed designs move to `.trash`. Version files added by hand are pick
   a procedural environment map, a sun light, PBR materials per body and a floor with
   shadows. Passes accumulate while the camera stands still; any camera or size change
   starts them again. Overlay layers (navigator, labels) are drawn without tracing, on top.
+- **Workspaces**: the Print tab shows the print layout in the same view, with beds drawn
+  under the parts; analysis heat maps and textures are overlay objects coloured per
+  triangle.
+- **Themes**: `app/src/theme.*` sets light or dark palettes and resolves colour tokens in
+  style sheets; icons are drawn per theme.
 - **Settings**: application-wide preferences live in `QSettings` (organization and
   application "Niveleer"). Per-design data lives in the document. Self-tests and demos use
   a separate, fresh settings scope.

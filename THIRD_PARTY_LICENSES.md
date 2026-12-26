@@ -34,5 +34,11 @@ licenses. LGPL components are linked dynamically, so users can replace them.
 | Catch2 | BSL-1.0 |
 | vcpkg | MIT |
 
+## Open designs followed
+
+| Design | License | Use |
+|---|---|---|
+| Gridfinity (Zack Freedman) | MIT | Bin and baseplate generator (`libs/generators/shapes`), built from the published dimensions; no code or models are copied |
+
 The application icon, the brand mark and every UI icon are drawn in code by the project
 (`app/src/brand.cpp`, `app/src/icons.cpp`) and are MIT-licensed like the rest of Niveleer.
