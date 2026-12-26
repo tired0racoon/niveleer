@@ -7,6 +7,7 @@
 #include "command_panel.h"
 #include "main_window.h"
 #include "theme.h"
+#include "smoke_kit.h"
 
 #include <QApplication>
 #include <QComboBox>
@@ -1698,6 +1699,24 @@ int MainWindow::runSmokeTest() {
         modified_ = false;
         newDocument();
     });
+
+    // Steps of the interface packages, each in its own file.
+    {
+        SmokeKit kit;
+        kit.step = step;
+        kit.pump = pump;
+        kit.shot = shot;
+        kit.shotWidget = shotWidget;
+        kit.click = [&](QPointF p, Qt::KeyboardModifiers m) { click(p, m); };
+        kit.hover = hover;
+        kit.drag = [&](Qt::MouseButton b, QPointF from, QPointF to, Qt::KeyboardModifiers m) { drag(b, from, to, m); };
+        kit.center = center;
+        kit.out = &out;
+        smokeInterface(kit);
+        smokePrint(kit);
+        smokeCommands(kit);
+        smokeAnalysis(kit);
+    }
 
     out << (failures ? "SMOKE TEST FAILED: " + QString::number(failures) + " failure(s)\n" : "SMOKE TEST PASSED\n");
     out.flush();

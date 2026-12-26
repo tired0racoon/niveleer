@@ -35,6 +35,7 @@ class ProjectPanel;
 class SketchPanel;
 class Viewport;
 struct PickedItem;
+struct SmokeKit;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -70,12 +71,20 @@ private:
     void createActions();
     void createToolbar();
     void createDocks();
+    // ----- [U1 interface] (private) -----
+    void initInterface();               // called once from the constructor, after the docks
+    void smokeInterface(SmokeKit& kit);
+    // ----- end [U1] -----
 
     // State -> UI
     void refresh();
     void rebuildBrowser();
     void rebuildTimeline();
     void updateActions();
+    // ----- [U2 print workspace] (private) -----
+    void initPrintWorkspace();
+    void smokePrint(SmokeKit& kit);
+    // ----- end [U2] -----
     void updateTitle();
     void showSelectionInfo();
 
@@ -233,6 +242,11 @@ private:
 
     Viewport* viewport_ = nullptr;
     CommandPanel* panel_ = nullptr;
+    // ----- [U3a generated commands] (private) -----
+    void initGeneratedCommands();
+    void generatedCommandsChanged();      // after plugins changed: commands came or went
+    void smokeCommands(SmokeKit& kit);
+    // ----- end [U3a] -----
     QDockWidget* panelDock_ = nullptr;
     QTimer* previewTimer_ = nullptr;
     QTreeWidget* browser_ = nullptr;
@@ -242,6 +256,10 @@ private:
     std::map<QString, QAction*> actions_;
     QAction* undoAct_ = nullptr;
     QAction* redoAct_ = nullptr;
+    // ----- [U3b analyzer, textures, colours] (private) -----
+    void initAnalysisTools();
+    void smokeAnalysis(SmokeKit& kit);
+    // ----- end [U3b] -----
 };
 
 }  // namespace modeler::app

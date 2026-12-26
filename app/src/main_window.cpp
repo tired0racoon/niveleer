@@ -265,6 +265,10 @@ MainWindow::MainWindow(QWidget* parent)
     plugins_.loadDirectory(userPluginDir().toStdWString(), false);
     plugins_.attach(&registry_, &commands_);  // plugin features and commands follow the plugins on and off
     pluginsChanged();
+    initInterface();
+    initPrintWorkspace();
+    initGeneratedCommands();
+    initAnalysisTools();
 
     previewTimer_ = new QTimer(this);
     previewTimer_->setSingleShot(true);
@@ -1843,6 +1847,7 @@ void MainWindow::pluginsChanged() {
     // Feature types may have come or gone: features of a missing plugin fall back
     // to their saved geometry, and come back to life with the plugin.
     model_.recomputeTypesChanged();
+    generatedCommandsChanged();
     QStringList off;
     for (const auto& id : plugins_.disabled()) off << qs(id);
     QSettings().setValue("plugins/disabled", off);

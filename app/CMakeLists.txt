@@ -9,7 +9,7 @@ qt_add_executable(modeler_app WIN32
   src/main_window_sketch.cpp src/main_window_project.cpp src/project_panel.cpp src/project_panel.h  src/main_window_handles.cpp src/main_window_selection.cpp src/sketch_editor.cpp src/sketch_editor.h src/sketch_panel.cpp src/sketch_panel.h
   src/command_panel.cpp src/command_panel.h
   src/icons.cpp src/icons.h src/brand.cpp src/brand.h
-  src/parameters_dialog.cpp src/parameters_dialog.h src/settings_dialog.cpp src/settings_dialog.h src/theme.cpp src/theme.h src/packages.cpp src/packages.h
+  src/parameters_dialog.cpp src/parameters_dialog.h src/settings_dialog.cpp src/settings_dialog.h src/theme.cpp src/theme.h src/packages.cpp src/packages.h src/smoke_kit.h src/main_window_ui.cpp src/main_window_print.cpp src/main_window_commands.cpp src/main_window_analysis.cpp
   src/plugin_dialog.cpp src/plugin_dialog.h
   src/render_panel.cpp src/render_panel.h src/viewport_render.cpp
   src/ts_translator.cpp src/ts_translator.h

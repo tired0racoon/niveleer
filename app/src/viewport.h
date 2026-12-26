@@ -143,6 +143,8 @@ public:
     // Plain clicks add or remove items instead of replacing the selection
     // (while a command collects several items). Ctrl+click always toggles.
     void setAdditiveClicks(bool on);
+    // ----- [U1 interface] (public; switch access inside and end with public:) -----
+    // ----- end [U1] -----
     void setSelectionFilter(SelectionFilter filter);
     SelectionFilter selectionFilter() const { return filter_; }
     std::vector<PickedItem> selection() const;
@@ -192,6 +194,8 @@ public:
         int maxFrames = 1024;
     };
     void setRenderMode(bool on);
+    // ----- [U3b analyzer, textures, colours] (public; end with public:) -----
+    // ----- end [U3b] -----
     bool renderMode() const { return render_.on; }
     // Background, grid and overlay colours for the current light or dark theme.
     void applyTheme();
@@ -268,6 +272,8 @@ public:
     // Sketch mode: hides the ground grid (without changing the user setting)
     // and makes the background flat, so the sketch grid looks even.
     void setSketchLook(bool on);
+    // ----- [U2 print workspace] (public; end with public:) -----
+    // ----- end [U2] -----
 
     QPaintEngine* paintEngine() const override { return nullptr; }
 
