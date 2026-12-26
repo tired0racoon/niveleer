@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <string>
+#include <string_view>
 
 namespace gentest {
 
@@ -30,8 +31,10 @@ inline void requireError(modeler::features::Model& m, const std::string& feature
     REQUIRE(m.status(featureId).health == modeler::features::FeatureHealth::Error);
 }
 
-inline const modeler::kernel::Body& body(const modeler::features::Model& m, const std::string& id) {
-    const modeler::kernel::Body* b = m.body(id);
+// The id is taken by value (string_view) so GCC does not flag the result as
+// a reference into a temporary id string.
+inline const modeler::kernel::Body& body(const modeler::features::Model& m, std::string_view id) {
+    const modeler::kernel::Body* b = m.body(std::string(id));
     INFO("body " << id);
     REQUIRE(b);
     return *b;

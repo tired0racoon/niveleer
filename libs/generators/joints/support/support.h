@@ -17,6 +17,7 @@
 #include <gp_Trsf.hxx>
 
 #include <functional>
+#include <utility>
 #include <numbers>
 #include <string>
 #include <vector>
@@ -134,6 +135,10 @@ TopoDS_Shape loft(const std::vector<TopoDS_Wire>& sections, bool ruled);
 // The planar face swept up z by `height` while turning by `twist` (rad) about
 // the z axis: helical gears and knurling. Only the outer wire is used.
 TopoDS_Shape twistedPrism(const TopoDS_Wire& profile, double height, double twist);
+// The same for a polygon, with flat triangular facets: `segments` slices,
+// each turned linearly. Booleans between such solids stay fast where smooth
+// twisted surfaces would make them crawl (crossing knurl grooves).
+TopoDS_Shape twistedPolyhedron(const std::vector<gp_Pnt2d>& polygon, double height, double twist, int segments);
 
 // ----- Booleans on raw shapes (throw FeatureError with `what` on failure) -----
 

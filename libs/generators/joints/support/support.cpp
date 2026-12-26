@@ -60,7 +60,7 @@ using features::FeatureError;
 namespace {
 
 template <class F>
-auto occ(const char* what, F&& fn) -> decltype(fn()) {
+auto guard(const char* what, F&& fn) -> decltype(fn()) {
     try {
         return fn();
     } catch (const FeatureError&) {
@@ -347,7 +347,7 @@ gp_Vec localNormal(const TopoDS_Face& face) {
 // ----- Solids -----
 
 TopoDS_Wire polygonWire(const std::vector<gp_Pnt2d>& points, double z) {
-    return occ("Polygon", [&] {
+    return guard("Polygon", [&] {
         BRepBuilderAPI_MakePolygon poly;
         for (const auto& p : points) poly.Add(gp_Pnt(p.X(), p.Y(), z));
         poly.Close();
@@ -359,7 +359,7 @@ TopoDS_Wire polygonWire(const std::vector<gp_Pnt2d>& points, double z) {
 TopoDS_Face polygonFace(const std::vector<gp_Pnt2d>& points, double z) { return faceOf(polygonWire(points, z)); }
 
 TopoDS_Face faceOf(const TopoDS_Wire& outer) {
-    return occ("Face", [&] {
+    return guard("Face", [&] {
         BRepBuilderAPI_MakeFace mk(outer, true);
         if (!mk.IsDone()) throw FeatureError("Face failed: the outline is not flat");
         return mk.Face();
@@ -371,7 +371,7 @@ TopoDS_Wire roundedRectWire(double w, double h, double r, double z, double cx, d
     r = std::clamp(r, 0.0, 0.5 * std::min(w, h) - 1e-6);
     const double x0 = cx - w / 2, x1 = cx + w / 2, y0 = cy - h / 2, y1 = cy + h / 2;
     if (r < 1e-6) return polygonWire({{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}, z);
-    return occ("Rounded rectangle", [&] {
+    return guard("Rounded rectangle", [&] {
         BRepBuilderAPI_MakeWire mk;
         auto P = [z](double x, double y) { return gp_Pnt(x, y, z); };
         auto line = [&](gp_Pnt a, gp_Pnt b) { mk.Add(BRepBuilderAPI_MakeEdge(a, b).Edge()); };
@@ -394,7 +394,7 @@ TopoDS_Wire roundedRectWire(double w, double h, double r, double z, double cx, d
 }
 
 TopoDS_Face circleFace(double cx, double cy, double r, double z) {
-    return occ("Circle", [&] {
+    return guard("Circle", [&] {
         gp_Circ c(gp_Ax2(gp_Pnt(cx, cy, z), gp_Dir(0, 0, 1)), r);
         TopoDS_Wire w = BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(c).Edge()).Wire();
         return faceOf(w);
@@ -402,7 +402,7 @@ TopoDS_Face circleFace(double cx, double cy, double r, double z) {
 }
 
 TopoDS_Shape prism(const TopoDS_Shape& face, const gp_Vec& v) {
-    return occ("Extrusion", [&] {
+    return guard("Extrusion", [&] {
         BRepPrimAPI_MakePrism mk(face, v);
         if (!mk.IsDone()) throw FeatureError("Extrusion failed");
         return mk.Shape();
@@ -413,16 +413,16 @@ TopoDS_Shape prismZ(const TopoDS_Shape& face, double dz) { return prism(face, gp
 
 TopoDS_Shape box(double x0, double y0, double z0, double x1, double y1, double z1) {
     if (x1 - x0 <= kTol || y1 - y0 <= kTol || z1 - z0 <= kTol) throw FeatureError("A block has zero size");
-    return occ("Block", [&] { return BRepPrimAPI_MakeBox(gp_Pnt(x0, y0, z0), gp_Pnt(x1, y1, z1)).Shape(); });
+    return guard("Block", [&] { return BRepPrimAPI_MakeBox(gp_Pnt(x0, y0, z0), gp_Pnt(x1, y1, z1)).Shape(); });
 }
 
 TopoDS_Shape cylinder(const gp_Pnt& base, const gp_Dir& axis, double r, double h) {
     if (r <= kTol || h <= kTol) throw FeatureError("A cylinder has zero size");
-    return occ("Cylinder", [&] { return BRepPrimAPI_MakeCylinder(gp_Ax2(base, axis), r, h).Shape(); });
+    return guard("Cylinder", [&] { return BRepPrimAPI_MakeCylinder(gp_Ax2(base, axis), r, h).Shape(); });
 }
 
 TopoDS_Shape revolveZ(const std::vector<gp_Pnt2d>& rz) {
-    return occ("Revolve", [&] {
+    return guard("Revolve", [&] {
         std::vector<gp_Pnt2d> pts;
         for (const auto& p : rz) pts.emplace_back(p.X(), p.Y());
         // The (r, z) outline lies in the XZ plane.
@@ -437,7 +437,7 @@ TopoDS_Shape revolveZ(const std::vector<gp_Pnt2d>& rz) {
 }
 
 TopoDS_Shape polyhedron(const std::vector<gp_Pnt>& points, const std::vector<std::vector<int>>& faces) {
-    return occ("Polyhedron", [&] {
+    return guard("Polyhedron", [&] {
         BRepBuilderAPI_Sewing sew(1e-6);
         for (const auto& f : faces) {
             BRepBuilderAPI_MakePolygon poly;
@@ -461,7 +461,7 @@ TopoDS_Shape polyhedron(const std::vector<gp_Pnt>& points, const std::vector<std
 }
 
 TopoDS_Shape loft(const std::vector<TopoDS_Wire>& sections, bool ruled) {
-    return occ("Loft", [&] {
+    return guard("Loft", [&] {
         BRepOffsetAPI_ThruSections mk(true, ruled, 1e-6);
         mk.CheckCompatibility(false);
         for (const auto& w : sections) mk.AddWire(w);
@@ -473,7 +473,7 @@ TopoDS_Shape loft(const std::vector<TopoDS_Wire>& sections, bool ruled) {
 
 TopoDS_Shape twistedPrism(const TopoDS_Wire& profile, double height, double twist) {
     if (std::abs(twist) < 1e-9) return prismZ(faceOf(profile), height);
-    return occ("Twisted extrusion", [&] {
+    return guard("Twisted extrusion", [&] {
         // The profile moves up a straight spine while an auxiliary helix turns it.
         TopoDS_Wire spine =
             BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(gp_Pnt(0, 0, 0), gp_Pnt(0, 0, height)).Edge()).Wire();
@@ -509,12 +509,38 @@ TopoDS_Shape twistedPrism(const TopoDS_Wire& profile, double height, double twis
     });
 }
 
+TopoDS_Shape twistedPolyhedron(const std::vector<gp_Pnt2d>& polygon, double height, double twist, int segments) {
+    const int m = static_cast<int>(polygon.size());
+    if (m < 3 || segments < 1) throw FeatureError("Twisted extrusion needs a polygon");
+    std::vector<gp_Pnt> v;
+    v.reserve(static_cast<std::size_t>(m * (segments + 1)));
+    for (int s = 0; s <= segments; ++s) {
+        const double a = twist * s / segments, z = height * s / segments, c = std::cos(a), sn = std::sin(a);
+        for (const auto& q : polygon) v.emplace_back(q.X() * c - q.Y() * sn, q.X() * sn + q.Y() * c, z);
+    }
+    std::vector<std::vector<int>> faces;
+    std::vector<int> bottom, top;
+    for (int i = 0; i < m; ++i) {
+        bottom.push_back(i);
+        top.push_back(segments * m + i);
+    }
+    faces.push_back(bottom);
+    faces.push_back(top);
+    for (int s = 0; s < segments; ++s)
+        for (int i = 0; i < m; ++i) {
+            const int a = s * m + i, b = s * m + (i + 1) % m, c = (s + 1) * m + (i + 1) % m, d = (s + 1) * m + i;
+            faces.push_back({a, b, c});
+            faces.push_back({a, c, d});
+        }
+    return polyhedron(v, faces);
+}
+
 // ----- Booleans -----
 
 TopoDS_Shape fuse(const std::vector<TopoDS_Shape>& shapes, const char* what) {
     if (shapes.empty()) throw FeatureError(std::string(what) + ": nothing to combine");
     if (shapes.size() == 1) return shapes.front();
-    return occ(what, [&] {
+    return guard(what, [&] {
         BRepAlgoAPI_Fuse op;
         NCollection_List<TopoDS_Shape> args, tools;
         args.Append(shapes.front());
@@ -531,7 +557,7 @@ TopoDS_Shape fuse(const std::vector<TopoDS_Shape>& shapes, const char* what) {
 
 TopoDS_Shape cut(const TopoDS_Shape& a, const std::vector<TopoDS_Shape>& toolsIn, const char* what) {
     if (toolsIn.empty()) return a;
-    return occ(what, [&] {
+    return guard(what, [&] {
         BRepAlgoAPI_Cut op;
         NCollection_List<TopoDS_Shape> args, tools;
         args.Append(a);
@@ -546,7 +572,7 @@ TopoDS_Shape cut(const TopoDS_Shape& a, const std::vector<TopoDS_Shape>& toolsIn
 }
 
 TopoDS_Shape common(const TopoDS_Shape& a, const TopoDS_Shape& b, const char* what) {
-    return occ(what, [&] {
+    return guard(what, [&] {
         BRepAlgoAPI_Common op(a, b);
         if (!op.IsDone() || op.HasErrors()) throw FeatureError(std::string(what) + " failed (common)");
         return op.Shape();
@@ -563,7 +589,7 @@ TopoDS_Shape compound(const std::vector<TopoDS_Shape>& shapes) {
 }
 
 TopoDS_Shape moved(const TopoDS_Shape& s, const gp_Trsf& t) {
-    return occ("Move", [&] { return BRepBuilderAPI_Transform(s, t, true).Shape(); });
+    return guard("Move", [&] { return BRepBuilderAPI_Transform(s, t, true).Shape(); });
 }
 
 TopoDS_Shape unified(const TopoDS_Shape& s) {
@@ -612,7 +638,7 @@ void storePieces(features::FeatureContext& ctx, const kernel::Body& result) {
 void joinInto(features::FeatureContext& ctx, const std::string& bodyId, const kernel::Body& tool) {
     const kernel::Body* target = ctx.state().find(bodyId);
     if (!target) throw FeatureError("Body '" + bodyId + "' no longer exists");
-    kernel::Body joined = occ("Join", [&] { return kernel::boolean(kernel::BooleanOp::Join, *target, {tool}, ctx.featureId()); });
+    kernel::Body joined = guard("Join", [&] { return kernel::boolean(kernel::BooleanOp::Join, *target, {tool}, ctx.featureId()); });
     storePieces(ctx, joined);
 }
 
@@ -621,7 +647,7 @@ void cutFrom(features::FeatureContext& ctx, const std::string& bodyId, const ker
     if (!target) throw FeatureError("Body '" + bodyId + "' no longer exists");
     if (!kernel::boxesOverlap(*target, tool) || !kernel::interferes(*target, tool))
         throw FeatureError("The cut does not reach body '" + target->name + "'");
-    kernel::Body result = occ("Cut", [&] { return kernel::boolean(kernel::BooleanOp::Cut, *target, {tool}, ctx.featureId()); });
+    kernel::Body result = guard("Cut", [&] { return kernel::boolean(kernel::BooleanOp::Cut, *target, {tool}, ctx.featureId()); });
     storePieces(ctx, result);
 }
 

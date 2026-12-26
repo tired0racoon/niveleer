@@ -19,6 +19,7 @@
 #include "modeler/features/fit.h"
 #include "support.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace modeler::generators {

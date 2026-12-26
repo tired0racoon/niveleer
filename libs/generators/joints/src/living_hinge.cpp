@@ -23,6 +23,7 @@
 
 #include <BRepExtrema_DistShapeShape.hxx>
 
+#include <algorithm>
 #include <cmath>
 
 namespace modeler::generators {
