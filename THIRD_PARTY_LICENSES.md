@@ -12,6 +12,7 @@ licenses. LGPL components are linked dynamically, so users can replace them.
 | Eigen | MPL-2.0 | Linear algebra for the sketch solver |
 | nlohmann/json | MIT | Document serialization |
 | libzip | BSD-3-Clause | The `.mdl` archive format |
+| Manifold | Apache-2.0 | Booleans on meshes (`libs/mesh`) |
 
 ## Shipped as dependencies of the above
 
