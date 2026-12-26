@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "main_window.h"
+#include "packages.h"
 #include "theme.h"
 
 #include "brand.h"
@@ -54,6 +55,8 @@
 #include <QStatusBar>
 #include <QTimer>
 #include <QToolBar>
+#include <QTabWidget>
+#include <QFrame>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -249,6 +252,8 @@ MainWindow::MainWindow(QWidget* parent)
     createToolbar();
     createDocks();
 
+    registerPackageFeatures(registry_);
+    for (auto& c : packageCommands()) commands_.add(std::move(c));
     // Built-in plugins next to the program, installed ones in the user's folder;
     // the ones switched off stay off.
     {
@@ -258,6 +263,7 @@ MainWindow::MainWindow(QWidget* parent)
     }
     plugins_.loadDirectory(QCoreApplication::applicationDirPath().toStdWString() + L"/plugins", true);
     plugins_.loadDirectory(userPluginDir().toStdWString(), false);
+    plugins_.attach(&registry_, &commands_);  // plugin features and commands follow the plugins on and off
     pluginsChanged();
 
     previewTimer_ = new QTimer(this);
@@ -577,47 +583,24 @@ void MainWindow::createActions() {
 }
 
 void MainWindow::createToolbar() {
-    // A single row of labelled groups: big icons with text, a caption below each
-    // group, so every command is visible and named.
+    // Tabs of labelled groups: big icons with text, a caption below each group,
+    // so every command is visible and named. Packages add their own groups
+    // through addToolbarGroup(); tabs appear on first use.
     QToolBar* tb = addToolBar(tr("Commands"));
     tb->setObjectName("commands");
     tb->setMovable(false);
     theme::style(tb, "QToolBar { spacing: 2px; padding: 2px; }");
+    ribbon_ = new QTabWidget(tb);
+    ribbon_->setObjectName("ribbon");
+    ribbon_->setDocumentMode(true);
+    ribbon_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    tb->addWidget(ribbon_);
 
-    // compact: small icon-only buttons in two rows (names are in the tooltips).
-    auto group = [&](const QString& title, std::initializer_list<const char*> keys, bool compact = false) {
-        auto* box = new QWidget(tb);
-        auto* v = new QVBoxLayout(box);
-        v->setContentsMargins(4, 0, 4, 0);
-        v->setSpacing(0);
-        auto* grid = new QGridLayout();
-        grid->setSpacing(0);
-        int i = 0;
-        const int perRow = compact ? static_cast<int>((keys.size() + 1) / 2) : static_cast<int>(keys.size());
-        for (const char* k : keys) {
-            auto* b = new QToolButton(box);
-            b->setDefaultAction(actions_[k]);
-            b->setVisible(actions_[k]->isVisible());
-            connect(actions_[k], &QAction::changed, b, [b, a = actions_[k]] { b->setVisible(a->isVisible()); });
-            b->setAutoRaise(true);
-            if (compact) {
-                b->setToolButtonStyle(Qt::ToolButtonIconOnly);
-                b->setIconSize(QSize(22, 22));
-            } else {
-                b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-                b->setIconSize(QSize(30, 30));
-                b->setMinimumWidth(58);
-            }
-            grid->addWidget(b, i / perRow, i % perRow);
-            ++i;
-        }
-        v->addLayout(grid);
-        auto* caption = new QLabel(title, box);
-        caption->setAlignment(Qt::AlignCenter);
-        theme::style(caption, "color: {muted}; font-size: 8pt; border-top: 1px solid {border}; padding-top: 1px;");
-        v->addWidget(caption);
-        tb->addWidget(box);
-        tb->addSeparator();
+    auto group = [&](const QString& title, std::initializer_list<const char*> keys, bool compact = false,
+                     const QString& tab = "Model") {
+        QList<QAction*> list;
+        for (const char* k : keys) list << actions_[k];
+        addToolbarGroup(tab, title, list, compact);
     };
     group(tr("History"), {"undo", "redo"}, true);
     group(tr("Sketch"), {"sketch"});
@@ -631,9 +614,80 @@ void MainWindow::createToolbar() {
     group(tr("Surface"), {"surface_extrude", "surface_revolve", "surface_loft", "patch", "stitch", "thicken",
                           "offset_surface", "extend_surface", "trim_surface", "mesh_to_brep"},
           true);
-    group(tr("Select"), {"select-auto", "select-body", "select-face", "select-edge"}, true);
-    group(tr("View"), {"fit", "home", "view-top", "view-front", "view-right", "wireframe", "grid"}, true);
     group(tr("Design"), {"parameters", "export", "render"});
+    group(tr("History"), {"undo", "redo"}, true, "View");
+    group(tr("Select"), {"select-auto", "select-body", "select-face", "select-edge"}, true, "View");
+    group(tr("View"), {"fit", "home", "view-top", "view-front", "view-right", "wireframe", "grid"}, true, "View");
+}
+
+QString MainWindow::toolbarTabTitle(const QString& tab) const {
+    if (tab == "Model") return tr("Model");
+    if (tab == "Sketch") return tr("Sketch");
+    if (tab == "Print") return tr("Print");
+    if (tab == "View") return tr("View");
+    return tab;
+}
+
+QWidget* MainWindow::addToolbarGroup(const QString& tab, const QString& title, const QList<QAction*>& actions,
+                                     bool compact) {
+    // The tab page: groups from left to right, with a stretch at the end.
+    QWidget* page = nullptr;
+    for (int i = 0; i < ribbon_->count(); ++i)
+        if (ribbon_->widget(i)->property("tabId").toString() == tab) page = ribbon_->widget(i);
+    if (!page) {
+        page = new QWidget;
+        page->setProperty("tabId", tab);
+        auto* row = new QHBoxLayout(page);
+        row->setContentsMargins(2, 2, 2, 0);
+        row->setSpacing(0);
+        row->addStretch(1);
+        ribbon_->addTab(page, toolbarTabTitle(tab));
+    }
+    auto* row = static_cast<QHBoxLayout*>(page->layout());
+
+    auto* box = new QWidget(page);
+    box->setObjectName("toolbarGroup");
+    box->setProperty("groupTitle", title);
+    auto* v = new QVBoxLayout(box);
+    v->setContentsMargins(4, 0, 4, 0);
+    v->setSpacing(0);
+    auto* grid = new QGridLayout();
+    grid->setSpacing(0);
+    int i = 0;
+    const int n = static_cast<int>(actions.size());
+    const int perRow = compact ? (n + 1) / 2 : n;
+    for (QAction* a : actions) {
+        auto* b = new QToolButton(box);
+        b->setDefaultAction(a);
+        b->setVisible(a->isVisible());
+        connect(a, &QAction::changed, b, [b, a] { b->setVisible(a->isVisible()); });
+        b->setAutoRaise(true);
+        if (compact) {
+            b->setToolButtonStyle(Qt::ToolButtonIconOnly);
+            b->setIconSize(QSize(22, 22));
+        } else {
+            b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+            b->setIconSize(QSize(30, 30));
+            b->setMinimumWidth(58);
+        }
+        grid->addWidget(b, i / std::max(1, perRow), i % std::max(1, perRow));
+        ++i;
+    }
+    v->addLayout(grid);
+    auto* caption = new QLabel(title, box);
+    caption->setAlignment(Qt::AlignCenter);
+    theme::style(caption, "color: {muted}; font-size: 8pt; border-top: 1px solid {border}; padding-top: 1px;");
+    v->addWidget(caption);
+    // Before the stretch; a thin separator between groups.
+    if (row->count() > 1) {
+        auto* sep = new QFrame(page);
+        sep->setFrameShape(QFrame::VLine);
+        sep->setFrameShadow(QFrame::Plain);
+        theme::style(sep, "color: {border};");
+        row->insertWidget(row->count() - 1, sep);
+    }
+    row->insertWidget(row->count() - 1, box);
+    return box;
 }
 
 void MainWindow::createDocks() {
@@ -1786,6 +1840,9 @@ QString MainWindow::userPluginDir() {
 }
 
 void MainWindow::pluginsChanged() {
+    // Feature types may have come or gone: features of a missing plugin fall back
+    // to their saved geometry, and come back to life with the plugin.
+    model_.recomputeTypesChanged();
     QStringList off;
     for (const auto& id : plugins_.disabled()) off << qs(id);
     QSettings().setValue("plugins/disabled", off);

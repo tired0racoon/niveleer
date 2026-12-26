@@ -192,7 +192,11 @@ int main(int argc, char** argv) {
     modeler::app::TsTranslator appTr;
     if (lang != "en") {
         if (qtTr.load("qtbase_" + lang, QLibraryInfo::path(QLibraryInfo::TranslationsPath))) app.installTranslator(&qtTr);
-        if (appTr.loadTs(":/i18n/modeler_" + lang + ".ts")) app.installTranslator(&appTr);
+        // Every package keeps its strings in its own file: i18n/<name>_<lang>.ts.
+        bool any = false;
+        for (const QString& f : QDir(":/i18n").entryList({"*_" + lang + ".ts"}, QDir::Files))
+            any = appTr.loadTs(":/i18n/" + f) || any;
+        if (any) app.installTranslator(&appTr);
     }
 
     const QStringList args = QCoreApplication::arguments();

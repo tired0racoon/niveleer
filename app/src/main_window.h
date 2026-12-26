@@ -2,6 +2,7 @@
 #pragma once
 
 #include "modeler/core/document.h"
+#include "modeler/features/command_descriptor.h"
 #include "modeler/features/model.h"
 #include "modeler/pluginhost/plugin_manager.h"
 
@@ -16,6 +17,7 @@
 
 class QAction;
 class QActionGroup;
+class QTabWidget;
 class QDockWidget;
 class QLabel;
 class QListWidget;
@@ -52,6 +54,13 @@ public:
     // Teapot built with sketches, revolve, sweep, loft and shell (demo_teapot2.cpp).
     int runTeapot2Demo(const QString& outDir);
     int runTeapot3Demo(const QString& outDir);
+
+    // Toolbar tabs ("Model", "Sketch", "Print", "View") of captioned groups.
+    // Adds a group (the tab appears on first use) and returns its widget.
+    QWidget* addToolbarGroup(const QString& tab, const QString& title, const QList<QAction*>& actions,
+                             bool compact = false);
+    QString toolbarTabTitle(const QString& tab) const;
+    const features::CommandRegistry& commands() const { return commands_; }
 
 protected:
     void closeEvent(QCloseEvent* e) override;
@@ -191,6 +200,9 @@ private:
     features::FeatureRegistry registry_ = features::FeatureRegistry::withBuiltins();
     features::Model model_{doc_, registry_};
     pluginhost::PluginManager plugins_;
+    // Commands described as data: the built-in printing packages and plugins (SDK v4).
+    features::CommandRegistry commands_;
+    QTabWidget* ribbon_ = nullptr;
     RenderPanel* renderPanel_ = nullptr;
     std::set<std::string> hidden_;
     QString filePath_;

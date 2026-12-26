@@ -218,6 +218,8 @@ Right-click a feature to move the marker.</source><translation>Маркер ис
     <message><source>Show the Other Half</source><translation>Показать другую половину</translation></message>
     <message><source>Sketch</source><translation>Эскиз</translation></message>
     <message><source>More shapes</source><translation>Ещё фигуры</translation></message>
+    <message><source>Model</source><translation>Модель</translation></message>
+    <message><source>Print</source><translation>Печать</translation></message>
     <message><source>More</source><translation>Ещё</translation></message>
     <message><source>Arrange</source><translation>Расстановка</translation></message>
     <message><source>Sketches (%1)</source><translation>Эскизы (%1)</translation></message>
