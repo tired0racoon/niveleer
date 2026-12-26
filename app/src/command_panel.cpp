@@ -300,12 +300,15 @@ void CommandPanel::clearForm() {
     lengths_.clear();
     vectors_.clear();
     picks_.clear();
+    pointLists_.clear();
     activePick_ = -1;
     edgeBody_.clear();
 }
 
 void CommandPanel::start(const QString& title, const QIcon& icon, const QString& hint, const Json& params) {
     clearForm();
+    specs_ = std::move(pendingSpecs_);
+    pendingSpecs_.clear();
     original_ = params;
     title_->setText(title);
     iconLabel_->setPixmap(icon.pixmap(32, 32));
@@ -317,7 +320,12 @@ void CommandPanel::start(const QString& title, const QIcon& icon, const QString&
     for (auto it = params.begin(); it != params.end(); ++it) keys.push_back(it.key());
     std::stable_sort(keys.begin(), keys.end(), [](const auto& a, const auto& b) { return orderOf(a) < orderOf(b); });
 
-    for (const std::string& key : keys) {
+    if (genericMode()) {
+        keys.clear();
+        for (const auto& spec : specs_) keys.push_back(spec.key);
+        buildGenericForm(params);
+    }
+    for (const std::string& key : genericMode() ? std::vector<std::string>{} : keys) {
         const Json& v = params[key];
         const Pick kind = pickKindOf(key, params);
         if (key == "body" && (params.contains("edges") || params.contains("faces"))) continue;  // follows the picks
@@ -510,7 +518,8 @@ QWidget* CommandPanel::makeLengthEditor(const std::string& key, const QString& t
     editors_[key] = lf.edit;
     lengths_[key] = lf;
 
-    if (const auto v = lengthValue(key)) lengths_[key].max = niceCeil(std::max(*v * 3.0, 20.0));
+    if (const auto v = lengthValue(key); v && !lengths_[key].fixedRange)
+        lengths_[key].max = std::max(lengths_[key].max, niceCeil(std::max(*v * 3.0, 20.0)));
     syncSlider(key);
 
     connect(lf.edit, &QLineEdit::textChanged, this, [this, key] {
@@ -520,16 +529,17 @@ QWidget* CommandPanel::makeLengthEditor(const std::string& key, const QString& t
     connect(lf.slider, &QSlider::valueChanged, this, [this, key](int pos) {
         if (syncing_) return;
         LengthField& f = lengths_[key];
-        const double step = niceCeil(f.max / 500.0);
-        const double v = std::max(step, std::round(pos / 1000.0 * f.max / step) * step);
+        const double step = niceCeil((f.max - f.lo) / 500.0);
+        double v = std::round((f.lo + pos / 1000.0 * (f.max - f.lo)) / step) * step;
+        if (!f.fixedRange) v = std::max(step, v);
         syncing_ = true;
-        f.edit->setText(formatMm(v));
+        f.edit->setText(f.angle ? QString::number(v, 'g', 6) + " deg" : formatMm(v));
         syncing_ = false;
     });
     connect(lf.slider, &QSlider::sliderReleased, this, [this, key] {
         // Near the end of the range: give the next drag room to grow.
         LengthField& f = lengths_[key];
-        if (f.slider->value() > 900) {
+        if (!f.fixedRange && f.slider->value() > 900) {
             f.max = niceCeil(f.max * 2.0);
             syncSlider(key);
         }
@@ -544,32 +554,40 @@ void CommandPanel::syncSlider(const std::string& key) {
     const auto v = lengthValue(key);
     f.slider->setEnabled(v.has_value());
     if (!v) return;
-    if (*v > f.max) f.max = niceCeil(*v * 1.5);
+    if (*v > f.max && !f.fixedRange) f.max = niceCeil(*v * 1.5);
     const QSignalBlocker block(f.slider);
-    f.slider->setValue(static_cast<int>(std::lround(std::clamp(*v / f.max, 0.0, 1.0) * 1000.0)));
+    const double span = std::max(1e-9, f.max - f.lo);
+    f.slider->setValue(static_cast<int>(std::lround(std::clamp((*v - f.lo) / span, 0.0, 1.0) * 1000.0)));
 }
 
 std::optional<double> CommandPanel::lengthValue(const std::string& key) const {
     auto it = lengths_.find(key);
-    if (it == lengths_.end() || !evaluate_) return std::nullopt;
-    return evaluate_(it->second.edit->text());
+    if (it == lengths_.end()) return std::nullopt;
+    const auto& eval = it->second.angle ? evaluateAngle_ : evaluate_;
+    if (!eval || it->second.edit->text().trimmed().isEmpty()) return std::nullopt;
+    return eval(it->second.edit->text());
 }
 
 void CommandPanel::setLengthValue(const std::string& key, double mm) {
     auto it = lengths_.find(key);
     if (it == lengths_.end()) return;
-    it->second.edit->setText(formatMm(mm));  // syncs the slider and emits paramsChanged
+    // Syncs the slider and emits paramsChanged.
+    it->second.edit->setText(it->second.angle ? QString::number(mm, 'g', 6) + " deg" : formatMm(mm));
 }
 
 void CommandPanel::stepLength(const std::string& key, int direction) {
     const auto v = lengthValue(key);
     if (!v) return;
     const auto mods = QApplication::keyboardModifiers();
-    const double step = (mods & Qt::ShiftModifier) ? 10.0 : (mods & Qt::ControlModifier) ? 0.1 : 1.0;
+    const LengthField& f = lengths_[key];
+    const double big = f.angle ? 15.0 : 10.0;
+    const double step = (mods & Qt::ShiftModifier) ? big : (mods & Qt::ControlModifier) ? 0.1 : 1.0;
     // Snap to the step grid, then move one step.
     double next = std::round(*v / step) * step + direction * step;
     if (std::abs(next - *v) < step * 0.5) next += direction * step;
-    setLengthValue(key, std::max(step >= 1.0 ? 0.1 : step, next));
+    if (f.fixedRange) next = std::clamp(next, f.lo, f.max);
+    else next = std::max(step >= 1.0 ? 0.1 : step, next);
+    setLengthValue(key, next);
 }
 
 bool CommandPanel::eventFilter(QObject* watched, QEvent* event) {
@@ -589,12 +607,16 @@ bool CommandPanel::eventFilter(QObject* watched, QEvent* event) {
 }
 
 void CommandPanel::stop() {
+    const bool was = active_;
     active_ = false;
     clearForm();
+    specs_.clear();
     status_->clear();
+    if (was) emit stopped();
 }
 
 bool CommandPanel::currentParams(Json& out, QString& error) const {
+    if (genericMode()) return currentGenericParams(out, error);
     out = Json::object();
     for (const auto& [key, editor] : editors_) {
         if (auto* cb = qobject_cast<QCheckBox*>(editor)) {
@@ -686,10 +708,16 @@ void CommandPanel::refreshPickButton(PickField& f) {
             break;
         }
         case Pick::Edges:
-            text = count(f.value) ? tr("Edges selected: %1").arg(count(f.value)) : tr("Click edges (Ctrl+click to add)");
-            break;
         case Pick::Faces:
-            text = count(f.value) ? tr("Faces selected: %1").arg(count(f.value)) : tr("Click faces (Ctrl+click to add)");
+            if (f.single) {
+                const std::string v = f.value.is_string() ? f.value.get<std::string>() : std::string();
+                if (v.empty()) text = f.kind == Pick::Faces ? tr("Click a face in the view") : tr("Click an edge in the view");
+                else text = (f.kind == Pick::Faces ? tr("Face of %1") : tr("Edge of %1")).arg(name(splitRef(v).first));
+            } else if (f.kind == Pick::Edges) {
+                text = count(f.value) ? tr("Edges selected: %1").arg(count(f.value)) : tr("Click edges (Ctrl+click to add)");
+            } else {
+                text = count(f.value) ? tr("Faces selected: %1").arg(count(f.value)) : tr("Click faces (Ctrl+click to add)");
+            }
             break;
         case Pick::Profiles:
             text = count(f.value) ? tr("Profiles selected: %1").arg(count(f.value))
@@ -723,6 +751,10 @@ void CommandPanel::refreshPickButton(PickField& f) {
         }
         case Pick::None: break;
     }
+    // Generic mode: an optional field left empty uses the feature's default.
+    if (const FieldSpec* spec = fieldSpec(f.key);
+        spec && spec->optional && (f.value.empty() || (f.value.is_string() && f.value.get<std::string>().empty())))
+        text = tr("Default (click to choose)");
     // Long names are cut with "..." so the panel keeps its width.
     f.button->setToolTip(text);
     f.button->setProperty("fullText", text);
@@ -741,10 +773,13 @@ QString CommandPanel::missingPick() const {
     for (const PickField& f : picks_) {
         if (isOptionalPick(f.key)) continue;  // may stay empty
         const Json& v = f.value;
-        if (v.empty() || (v.is_string() && v.get<std::string>().empty())) return labelFor(f.key);
+        if (v.empty() || (v.is_string() && v.get<std::string>().empty())) {
+            const FieldSpec* spec = fieldSpec(f.key);
+            return spec ? spec->label : labelFor(f.key);
+        }
     }
     // Edges and faces carry their body: nothing picked yet means no body either.
-    if ((original_.contains("edges") || original_.contains("faces")) && edgeBody_.empty())
+    if (!genericMode() && (original_.contains("edges") || original_.contains("faces")) && edgeBody_.empty())
         return labelFor(original_.contains("faces") ? "faces" : "edges");
     return {};
 }
@@ -785,6 +820,19 @@ void CommandPanel::applySelection(const std::vector<PickedItem>& selection) {
         }
         case Pick::Edges:
         case Pick::Faces: {
+            if (f.single) {
+                // One face or edge, as "<bodyId>|<name>".
+                for (const auto& s : selection) {
+                    if (s.name.empty()) continue;
+                    const bool isFace = !s.shape.IsNull() && s.shape.ShapeType() == TopAbs_FACE;
+                    if (isFace != (f.kind == Pick::Faces)) continue;
+                    f.value = s.bodyId + "|" + s.name;
+                    advance = true;
+                    break;
+                }
+                if (!advance) f.value = std::string();
+                break;
+            }
             // Items of several bodies: each is "<bodyId>|<name>".
             Json refs = Json::array();
             std::string body;
@@ -837,6 +885,10 @@ std::vector<PickedItem> CommandPanel::selectionForActiveField() const {
             break;
         case Pick::Edges:
         case Pick::Faces:
+            if (f.value.is_string() && hasBodyPrefix(f.value.get<std::string>())) {
+                const std::string r = f.value.get<std::string>();
+                out.push_back({r.substr(0, r.find('|')), r.substr(r.find('|') + 1), {}});
+            }
             if (f.value.is_array())
                 for (const auto& n : f.value) {
                     const std::string r = n.get<std::string>();
@@ -905,6 +957,10 @@ namespace modeler::app {
 // (the other side of a two-sided extrude, counterbore sizes, ...).
 void CommandPanel::updateRowVisibility() {
     if (!form_) return;
+    if (genericMode()) {
+        updateGenericVisibility();
+        return;
+    }
     auto choice = [&](const std::string& key) -> std::string {
         auto it = editors_.find(key);
         if (it == editors_.end() || !it->second) return {};
@@ -934,6 +990,7 @@ namespace modeler::app {
 
 // Picks the command can do without.
 bool CommandPanel::isOptionalPick(const std::string& key) const {
+    if (const FieldSpec* spec = fieldSpec(key)) return spec->optional || !isFieldVisible(key);
     if (key == "targets" || key == "centerRef" || key == "ref2") return true;
     if (key == "tool" && original_.contains("keep")) return true;  // trim surface: by a plane
     if (key == "faces" && original_.contains("thickness")) return true;  // shell: closed hollow
@@ -946,6 +1003,7 @@ bool CommandPanel::isOptionalPick(const std::string& key) const {
 }
 
 bool CommandPanel::activePickIsMulti() const {
+    if (activePick_ >= 0 && picks_[static_cast<std::size_t>(activePick_)].single) return false;
     switch (activePick()) {
         case Pick::Bodies:
         case Pick::Edges:

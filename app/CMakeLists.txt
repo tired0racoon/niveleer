@@ -11,6 +11,7 @@ qt_add_executable(modeler_app WIN32
   src/icons.cpp src/icons.h src/brand.cpp src/brand.h
   src/parameters_dialog.cpp src/parameters_dialog.h src/settings_dialog.cpp src/settings_dialog.h src/theme.cpp src/theme.h src/packages.cpp src/packages.h src/smoke_kit.h src/main_window_ui.cpp src/main_window_print.cpp src/main_window_commands.cpp src/main_window_analysis.cpp
   src/plugin_dialog.cpp src/plugin_dialog.h
+  src/descriptor_ui.cpp src/descriptor_ui.h src/command_panel_generic.cpp
   src/render_panel.cpp src/render_panel.h src/viewport_render.cpp
   src/analysis_panel.cpp src/analysis_panel.h src/analysis_tools.h src/background_task.h src/texture_panel.cpp src/texture_panel.h src/customize_dialog.cpp src/customize_dialog.h src/mesh_overlay.cpp src/mesh_overlay.h src/viewport_overlays.cpp
   src/ts_translator.cpp src/ts_translator.h
@@ -30,6 +31,12 @@ target_link_libraries(modeler_app PRIVATE
   $<TARGET_NAME_IF_EXISTS:Modeler::gen_fasteners>
   TKService TKV3d TKOpenGl TKTopAlgo TKPrim TKMesh)
 add_dependencies(modeler_app modeler_formats modeler_render)
+# The generator plugins (commands built from descriptors), when they are built.
+foreach(_generator_plugin modeler_fasteners modeler_joints modeler_shapes modeler_textures)
+  if(TARGET ${_generator_plugin})
+    add_dependencies(modeler_app ${_generator_plugin})
+  endif()
+endforeach()
 if(WIN32)
   # Media Foundation: MP4 recording of demos (video_writer.cpp)
   target_link_libraries(modeler_app PRIVATE mfplat mfreadwrite mfuuid ole32)
