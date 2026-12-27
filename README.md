@@ -24,7 +24,8 @@ in a few clicks, with parts that print well and fit the first time ([roadmap](do
 The name comes from the surveyor's level (Russian *нивелир*), an instrument that reads true
 level. A CAD model should stay just as exact, whatever you change in it.
 
-> **Status: early development.** No published release yet: build it from source, or build the Windows installer yourself (see below).
+> **Status: early development.** Windows builds (an installer and a portable ZIP) are on the
+> [releases page](https://github.com/tired0racoon/niveleer/releases); on other systems, build it from source.
 > The file format and the plugin SDK may still change.
 
 ## Features
@@ -75,13 +76,14 @@ level. A CAD model should stay just as exact, whatever you change in it.
 - **Render (Ctrl+R):** the view becomes a photo-like picture, path traced on the
   graphics card and refined while you look. Drag materials (plastic, metals, glass,
   ceramic, rubber) onto bodies, pick a light setup, and save the picture at up to 4K.
+  Surface textures are part of the picture and take the body's material.
 - **Plugins:** the formats plugin imports and exports STEP, IGES, BREP, STL, 3MF, OBJ,
   PLY and glTF. A plugin manager switches plugins on and off while the app runs.
 - Tabbed toolbar with captioned groups, command search (Ctrl+K), light and dark themes.
 - English and Russian interface; settings for the field of view, mouse feel, language and theme.
 
 <p align="center">
-  <img src="examples/teapot3/teapot3-render.png" alt="Rendered teapot" width="420">
+  <img src="examples/teapot3/teapot3-textured-render.jpg" alt="Copper teapot with hammered and knurled textures, rendered" width="420">
   <img src="examples/teapot3/11-section.png" alt="Section view" width="420">
 </p>
 
@@ -122,6 +124,10 @@ texts) and packs that folder with [Inno Setup](https://jrsoftware.org/isinfo.php
 installer works for one user or for everyone, adds a Start menu entry, an optional
 desktop icon and the `.mdl` file association, and speaks English and Russian. The script
 is `packaging/windows/niveleer.iss.in`, and the install rules are in `packaging/CMakeLists.txt`.
+
+Releases are built the same way on GitHub: pushing a tag `v<version>` (matching the
+version in `CMakeLists.txt`) runs `.github/workflows/release.yml`, which attaches the
+installer and a portable ZIP to the release.
 
 ### First model in a minute
 

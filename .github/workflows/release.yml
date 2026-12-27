@@ -1,0 +1,98 @@
+name: Release
+
+# Push a tag such as v0.1.0 to build the Windows installer and a portable ZIP and
+# attach them to a GitHub release of that tag. The tag must match the project
+# version in CMakeLists.txt. "Run workflow" builds the same files without a release.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    # The first run builds Qt and Open CASCADE from source; later runs reuse the cache.
+    timeout-minutes: 360
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-binary-cache
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check the version
+        id: version
+        shell: bash
+        run: |
+          version=$(sed -nE 's/^project\(Niveleer VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the project version $version (expected v$version)"
+            exit 1
+          fi
+
+      - name: Set up vcpkg
+        shell: bash
+        run: |
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          git clone https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
+          git -C "$RUNNER_TEMP/vcpkg" checkout "$(jq -r '."builtin-baseline"' vcpkg.json)"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.bat" -disableMetrics
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+          echo "NIVELEER_VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+
+      - name: Restore vcpkg packages
+        id: vcpkg-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: vcpkg-binary-cache
+          key: vcpkg-windows-msvc-${{ hashFiles('vcpkg.json') }}-${{ github.sha }}
+          restore-keys: |
+            vcpkg-windows-msvc-${{ hashFiles('vcpkg.json') }}-
+            vcpkg-windows-msvc-
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      # Configure first, so the built packages are cached even if a later step fails.
+      - name: Configure
+        shell: bash
+        run: cmd //c "scripts\\dev.bat cmake --preset windows-msvc"
+
+      - name: Save vcpkg packages
+        if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: vcpkg-binary-cache
+          key: vcpkg-windows-msvc-${{ hashFiles('vcpkg.json') }}-${{ github.sha }}
+
+      - name: Build the installer
+        shell: bash
+        run: cmd //c "scripts\\package.bat"
+
+      - name: Test
+        shell: bash
+        run: cmd //c "scripts\\dev.bat ctest --preset windows-msvc"
+
+      - name: Portable ZIP
+        shell: pwsh
+        run: |
+          $v = "${{ steps.version.outputs.version }}"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item "build/windows-msvc/installer/Niveleer-$v-setup.exe" dist/
+          Compress-Archive -Path build/windows-msvc/stage/* -DestinationPath "dist/Niveleer-$v-windows-x64-portable.zip"
+          Get-ChildItem dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: niveleer-windows
+          path: dist/*
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
