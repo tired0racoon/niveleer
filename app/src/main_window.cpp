@@ -264,7 +264,13 @@ MainWindow::MainWindow(QWidget* parent)
         for (const QString& id : QSettings().value("plugins/disabled").toStringList()) off.insert(id.toStdString());
         plugins_.setDisabled(off);
     }
-    plugins_.loadDirectory(QCoreApplication::applicationDirPath().toStdWString() + L"/plugins", true);
+    {
+        // Next to the program; in a macOS build tree the program is inside Niveleer.app
+        // and the plugins sit beside the bundle.
+        QString dir = QCoreApplication::applicationDirPath() + "/plugins";
+        if (!QDir(dir).exists()) dir = QCoreApplication::applicationDirPath() + "/../../../plugins";
+        plugins_.loadDirectory(QDir::cleanPath(dir).toStdWString(), true);
+    }
     plugins_.loadDirectory(userPluginDir().toStdWString(), false);
     plugins_.attach(&registry_, &commands_);  // plugin features and commands follow the plugins on and off
     pluginsChanged();

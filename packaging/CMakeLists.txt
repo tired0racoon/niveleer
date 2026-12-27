@@ -1,16 +1,23 @@
-# Installation layout and the Windows installer.
+# Installation layout and the release packages.
 #
-#   cmake --install build/windows-msvc --prefix <folder>   -> a portable Niveleer folder
-#   scripts\package.bat                                    -> build\windows-msvc\installer\Niveleer-<version>-setup.exe
+#   cmake --install build/<preset> --prefix <folder>        -> a portable Niveleer folder
+#   scripts\package.bat              (Windows) -> build\windows-msvc\installer\Niveleer-<version>-setup.exe
+#   scripts/package-linux.sh         (Linux)   -> build/linux-release/dist: .deb, AppImage, .tar.gz
+#   scripts/package-macos.sh         (macOS)   -> build/macos-release/dist: .dmg
 #
-# Layout of the installed folder (everything the app needs, nothing from the build):
+# Windows layout (everything the app needs, nothing from the build):
 #   niveleer.exe, niveleer-cli.exe, the DLLs they and the plugins load
 #   plugins\           built-in plugins (formats, render, fasteners, joints, shapes, textures)
 #   platforms\, styles\ Qt plugins
 #   examples\          sample designs
 #   licenses\          license texts of Niveleer and of every bundled component
+# Linux layout (installed to /opt/niveleer by the .deb): the same, with the shared
+# libraries in lib/ (RPATH $ORIGIN/lib).
+# macOS layout: Niveleer.app with the executables and plugins/, platforms/ in
+# Contents/MacOS, the libraries in Contents/Frameworks, examples and licenses in
+# Contents/Resources.
 
-if(NOT WIN32 OR NOT TARGET modeler_app)
+if(NOT TARGET modeler_app)
   return()
 endif()
 
@@ -20,18 +27,84 @@ endif()
 
 set(NIVELEER_VCPKG_ROOT "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
 
-install(TARGETS modeler_app modeler_cli
-  RUNTIME_DEPENDENCY_SET niveleer_runtime
-  RUNTIME DESTINATION . COMPONENT app)
-# The build copies the plugins' DLLs next to them as well: a separate set, so the
-# two copies of a DLL do not conflict. Both sets go next to niveleer.exe, where
-# plugins find them (LOAD_LIBRARY_SEARCH_DEFAULT_DIRS).
 set(_builtin_plugins modeler_formats modeler_render)
 foreach(_p modeler_fasteners modeler_joints modeler_shapes modeler_textures)
   if(TARGET ${_p})
     list(APPEND _builtin_plugins ${_p})
   endif()
 endforeach()
+
+if(NOT WIN32)
+  if(APPLE)
+    set(_bin "Niveleer.app/Contents/MacOS")
+    set(_lib "Niveleer.app/Contents/Frameworks")
+    set(_data "Niveleer.app/Contents/Resources")
+    set_target_properties(modeler_app modeler_cli PROPERTIES INSTALL_RPATH "@executable_path/../Frameworks")
+    set_target_properties(${_builtin_plugins} PROPERTIES INSTALL_RPATH "@loader_path/../../Frameworks")
+    set(_qt_platform Qt6::QCocoaIntegrationPlugin)
+    set(_qt_style Qt6::QMacStylePlugin)
+  else()
+    set(_bin ".")
+    set(_lib "lib")
+    set(_data ".")
+    set_target_properties(modeler_app modeler_cli PROPERTIES INSTALL_RPATH "\$ORIGIN/lib")
+    set_target_properties(${_builtin_plugins} PROPERTIES INSTALL_RPATH "\$ORIGIN/../lib")
+    set(_qt_platform Qt6::QXcbIntegrationPlugin)
+    set(_qt_style "")
+  endif()
+
+  install(TARGETS modeler_app modeler_cli
+    RUNTIME_DEPENDENCY_SET niveleer_runtime
+    BUNDLE DESTINATION . COMPONENT app
+    RUNTIME DESTINATION "${_bin}" COMPONENT app)
+  install(TARGETS ${_builtin_plugins}
+    RUNTIME_DEPENDENCY_SET niveleer_runtime
+    LIBRARY DESTINATION "${_bin}/plugins" COMPONENT app)
+
+  # Qt loads its platform (and on macOS style) plugin from folders next to the executable.
+  find_package(Qt6 REQUIRED COMPONENTS Gui Widgets)
+  install(IMPORTED_RUNTIME_ARTIFACTS ${_qt_platform}
+    RUNTIME_DEPENDENCY_SET niveleer_runtime
+    LIBRARY DESTINATION "${_bin}/platforms" COMPONENT app)
+  if(_qt_style AND TARGET ${_qt_style})
+    install(IMPORTED_RUNTIME_ARTIFACTS ${_qt_style}
+      RUNTIME_DEPENDENCY_SET niveleer_runtime
+      LIBRARY DESTINATION "${_bin}/styles" COMPONENT app)
+  endif()
+
+  # The shared libraries that come from vcpkg; the system provides the rest
+  # (C and C++ runtime, OpenGL, X11/XCB, fontconfig's config, Cocoa).
+  install(RUNTIME_DEPENDENCY_SET niveleer_runtime
+    DESTINATION "${_lib}" COMPONENT app
+    POST_INCLUDE_REGEXES "^${NIVELEER_VCPKG_ROOT}/lib/"
+    POST_EXCLUDE_REGEXES ".*"
+    DIRECTORIES "${NIVELEER_VCPKG_ROOT}/lib")
+
+  install(FILES "${PROJECT_SOURCE_DIR}/examples/plate.json" DESTINATION "${_data}/examples" COMPONENT app)
+  foreach(demo teapot teapot2 teapot3)
+    install(FILES "${PROJECT_SOURCE_DIR}/examples/${demo}/${demo}.mdl" DESTINATION "${_data}/examples" COMPONENT app)
+  endforeach()
+  install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION "${_data}/licenses" RENAME Niveleer-LICENSE.txt COMPONENT app)
+  install(FILES "${PROJECT_SOURCE_DIR}/THIRD_PARTY_LICENSES.md" DESTINATION "${_data}/licenses" COMPONENT app)
+  file(GLOB _copyrights "${NIVELEER_VCPKG_ROOT}/share/*/copyright")
+  foreach(_file IN LISTS _copyrights)
+    get_filename_component(_port_dir "${_file}" DIRECTORY)
+    get_filename_component(_port "${_port_dir}" NAME)
+    if(NOT _port MATCHES "^(vcpkg-|catch2$)")
+      install(FILES "${_file}" DESTINATION "${_data}/licenses" RENAME "${_port}.txt" COMPONENT app)
+    endif()
+  endforeach()
+  return()
+endif()
+
+# ----- Windows -----
+
+install(TARGETS modeler_app modeler_cli
+  RUNTIME_DEPENDENCY_SET niveleer_runtime
+  RUNTIME DESTINATION . COMPONENT app)
+# The build copies the plugins' DLLs next to them as well: a separate set, so the
+# two copies of a DLL do not conflict. Both sets go next to niveleer.exe, where
+# plugins find them (LOAD_LIBRARY_SEARCH_DEFAULT_DIRS).
 install(TARGETS ${_builtin_plugins}
   RUNTIME_DEPENDENCY_SET niveleer_plugin_runtime
   LIBRARY DESTINATION plugins COMPONENT app

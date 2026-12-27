@@ -155,6 +155,13 @@ int main(int argc, char** argv) {
 #if defined(_WIN32)
     SetUnhandledExceptionFilter(crashHandler);
 #endif
+#if defined(__linux__)
+    // The 3D view draws through Open CASCADE on X11; under Wayland Qt runs on XWayland.
+    if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM")) qputenv("QT_QPA_PLATFORM", "xcb");
+    // The bundled fontconfig reads the system's font configuration.
+    if (!qEnvironmentVariableIsSet("FONTCONFIG_FILE") && QFile::exists("/etc/fonts/fonts.conf"))
+        qputenv("FONTCONFIG_FILE", "/etc/fonts/fonts.conf");
+#endif
     Application app(argc, argv);
     // NIVELEER_* variables; the older MODELER_* names keep working.
     for (const char* name : {"SMOKE_SHOTS", "TRACE_INPUT", "DEBUG_SHELL"}) {

@@ -1400,7 +1400,9 @@ int MainWindow::runSmokeTest() {
     });
 
     step("hiding and showing a sketch of a big model is quick", [&] {
-        const QString path = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath("../../../examples/teapot3/teapot3.mdl");
+        QString path = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath("../../../examples/teapot3/teapot3.mdl");
+        if (!QFile::exists(path))  // macOS: the program is inside Niveleer.app
+            path = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath("../../../../../../examples/teapot3/teapot3.mdl");
         if (!QFile::exists(path)) {
             out << "     (no examples/teapot3/teapot3.mdl, skipped)\n";
             return;

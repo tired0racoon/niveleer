@@ -20,6 +20,17 @@ qt_add_executable(modeler_app WIN32
   src/smoke_test.cpp src/app_errors.h src/error_text.cpp src/error_text.h
   src/window_shot.cpp src/window_shot.h src/video_writer.cpp src/video_writer.h src/demo_teapot.cpp src/demo_teapot2.cpp src/demo_teapot3.cpp src/demo_print.cpp src/demo_text.h)
 set_target_properties(modeler_app PROPERTIES OUTPUT_NAME niveleer)
+if(APPLE)
+  # Niveleer.app; scripts/package-macos.sh adds the icon and the libraries.
+  set_target_properties(modeler_app PROPERTIES
+    OUTPUT_NAME Niveleer
+    MACOSX_BUNDLE ON
+    MACOSX_BUNDLE_BUNDLE_NAME Niveleer
+    MACOSX_BUNDLE_GUI_IDENTIFIER io.github.tired0racoon.niveleer
+    MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+    MACOSX_BUNDLE_ICON_FILE niveleer.icns)
+endif()
 # Native feature plugins (SDK v4) resolve the feature library from the program on Linux and macOS.
 if(COMMAND modeler_enable_native_plugins)
   modeler_enable_native_plugins(modeler_app)

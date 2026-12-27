@@ -1,29 +1,31 @@
 name: Release
 
-# Push a tag such as v0.1.0 to build the Windows installer and a portable ZIP and
-# attach them to a GitHub release of that tag. The tag must match the project
-# version in CMakeLists.txt. "Run workflow" builds the same files without a release.
+# Push a tag such as v0.1.0 to build the packages and attach them to a GitHub
+# release of that tag. The tag must match the project version in CMakeLists.txt.
+#   Windows: installer and portable ZIP
+#   Linux:   .deb, AppImage and portable .tar.gz (x86-64, Ubuntu 24.04 or newer)
+#   macOS:   .dmg (Apple Silicon, macOS 13 or newer; signed ad hoc)
+# "Run workflow" builds the same files as artifacts, without a release.
 
 on:
   push:
     tags: ['v*']
+    # TEMPORARY while the Linux and macOS packages are brought up: also on pushes to main
+    # (caches made on main are the ones a tag run can reuse).
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  windows:
-    runs-on: windows-latest
-    # The first run builds Qt and Open CASCADE from source; later runs reuse the cache.
-    timeout-minutes: 360
-    env:
-      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-binary-cache
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
     steps:
       - uses: actions/checkout@v5
-
-      - name: Check the version
-        id: version
+      - id: v
         shell: bash
         run: |
           version=$(sed -nE 's/^project\(Niveleer VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
@@ -32,6 +34,16 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match the project version $version (expected v$version)"
             exit 1
           fi
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    # The first run builds Qt and Open CASCADE from source; later runs reuse the cache.
+    timeout-minutes: 360
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-binary-cache
+    steps:
+      - uses: actions/checkout@v5
 
       - name: Set up vcpkg
         shell: bash
@@ -59,7 +71,7 @@ jobs:
       # Configure first, so the built packages are cached even if a later step fails.
       - name: Configure
         shell: bash
-        run: cmd //c "scripts\\dev.bat cmake --preset windows-msvc"
+        run: cmd //c "scripts\\dev.bat cmake --preset windows-msvc" 2>&1 | tee configure.log; exit ${PIPESTATUS[0]}
 
       - name: Save vcpkg packages
         if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
@@ -70,16 +82,21 @@ jobs:
 
       - name: Build the installer
         shell: bash
-        run: cmd //c "scripts\\package.bat"
+        run: cmd //c "scripts\\package.bat" 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
 
       - name: Test
         shell: bash
-        run: cmd //c "scripts\\dev.bat ctest --preset windows-msvc"
+        run: cmd //c "scripts\\dev.bat ctest --preset windows-msvc" 2>&1 | tee test.log; exit ${PIPESTATUS[0]}
+
+      - name: Report the failure
+        if: failure()
+        shell: bash
+        run: for f in configure build test; do bash scripts/ci-annotate.sh $f.log "windows $f"; done
 
       - name: Portable ZIP
         shell: pwsh
         run: |
-          $v = "${{ steps.version.outputs.version }}"
+          $v = "${{ needs.version.outputs.version }}"
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item "build/windows-msvc/installer/Niveleer-$v-setup.exe" dist/
           Compress-Archive -Path build/windows-msvc/stage/* -DestinationPath "dist/Niveleer-$v-windows-x64-portable.zip"
@@ -90,9 +107,167 @@ jobs:
           name: niveleer-windows
           path: dist/*
 
-      - name: Publish the release
-        if: github.ref_type == 'tag'
-        uses: softprops/action-gh-release@v2
+  linux:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-binary-cache
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install build tools and X11 libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build autoconf autoconf-archive automake libtool pkg-config patchelf \
+            bison flex gperf python3-venv xvfb xauth \
+            libgl1-mesa-dev libglu1-mesa-dev libegl1-mesa-dev libx11-dev libx11-xcb-dev libxext-dev libxfixes-dev \
+            libxi-dev libxrender-dev libxkbcommon-dev libxkbcommon-x11-dev '^libxcb.*-dev'
+
+      - name: Set up vcpkg
+        run: |
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          git clone https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
+          git -C "$RUNNER_TEMP/vcpkg" checkout "$(jq -r '."builtin-baseline"' vcpkg.json)"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+
+      - name: Restore vcpkg packages
+        id: vcpkg-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: vcpkg-binary-cache
+          key: vcpkg-linux-release-${{ hashFiles('vcpkg.json', 'triplets/*') }}-${{ github.sha }}
+          restore-keys: |
+            vcpkg-linux-release-${{ hashFiles('vcpkg.json', 'triplets/*') }}-
+            vcpkg-linux-release-
+
+      - name: Configure
+        run: cmake --preset linux-release 2>&1 | tee configure.log; exit ${PIPESTATUS[0]}
+
+      - name: Save vcpkg packages
+        if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: vcpkg-binary-cache
+          key: vcpkg-linux-release-${{ hashFiles('vcpkg.json', 'triplets/*') }}-${{ github.sha }}
+
+      - name: Build
+        run: cmake --build --preset linux-release 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+
+      - name: Test
+        run: ctest --preset linux-release 2>&1 | tee test.log; exit ${PIPESTATUS[0]}
+
+      - name: Packages
+        run: bash scripts/package-linux.sh --skip-build 2>&1 | tee package.log; exit ${PIPESTATUS[0]}
+
+      - name: Report the failure
+        if: failure()
+        run: for f in configure build test package; do bash scripts/ci-annotate.sh $f.log "linux $f"; done
+
+      # The packaged program, started on a virtual display: the full GUI self-test.
+      - name: Self-test of the packaged program
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          export LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb
+          xvfb-run -a -s "-screen 0 1600x1000x24" build/linux-release/stage/niveleer --smoke-test 2>&1 | tee smoke.log
+      - name: Report the self-test
+        if: always()
+        run: |
+          [ -f smoke.log ] || exit 0
+          grep -E "^FAIL|SMOKE TEST" smoke.log | sed 's/^/::warning title=linux self-test::/' | head -10
+          grep -q "SMOKE TEST PASSED" smoke.log || tail -n 40 smoke.log | bash -c 'cat > tail.log; bash scripts/ci-annotate.sh tail.log "linux self-test"'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: niveleer-linux
+          path: build/linux-release/dist/*
+
+  macos:
+    needs: version
+    runs-on: macos-15
+    timeout-minutes: 360
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-binary-cache
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install build tools
+        run: brew install ninja autoconf autoconf-archive automake libtool pkg-config
+
+      - name: Set up vcpkg
+        run: |
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          git clone https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
+          git -C "$RUNNER_TEMP/vcpkg" checkout "$(jq -r '."builtin-baseline"' vcpkg.json)"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+
+      - name: Restore vcpkg packages
+        id: vcpkg-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: vcpkg-binary-cache
+          key: vcpkg-macos-release-${{ hashFiles('vcpkg.json', 'triplets/*') }}-${{ github.sha }}
+          restore-keys: |
+            vcpkg-macos-release-${{ hashFiles('vcpkg.json', 'triplets/*') }}-
+            vcpkg-macos-release-
+
+      - name: Configure
+        run: cmake --preset macos-release 2>&1 | tee configure.log; exit ${PIPESTATUS[0]}
+
+      - name: Save vcpkg packages
+        if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: vcpkg-binary-cache
+          key: vcpkg-macos-release-${{ hashFiles('vcpkg.json', 'triplets/*') }}-${{ github.sha }}
+
+      - name: Build
+        run: cmake --build --preset macos-release 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+
+      - name: Test
+        run: ctest --preset macos-release 2>&1 | tee test.log; exit ${PIPESTATUS[0]}
+
+      - name: Package
+        run: bash scripts/package-macos.sh --skip-build 2>&1 | tee package.log; exit ${PIPESTATUS[0]}
+
+      - name: Report the failure
+        if: failure()
+        run: for f in configure build test package; do bash scripts/ci-annotate.sh $f.log "macos $f"; done
+
+      # The runners have a desktop session; the GL view may or may not start there.
+      - name: Self-test of the packaged program
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          build/macos-release/stage/Niveleer.app/Contents/MacOS/Niveleer --smoke-test 2>&1 | tee smoke.log
+      - name: Report the self-test
+        if: always()
+        run: |
+          [ -f smoke.log ] || exit 0
+          grep -E "^FAIL|SMOKE TEST" smoke.log | sed 's/^/::warning title=macos self-test::/' | head -10
+          grep -q "SMOKE TEST PASSED" smoke.log || tail -n 40 smoke.log | bash -c 'cat > tail.log; bash scripts/ci-annotate.sh tail.log "macos self-test"'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: niveleer-macos
+          path: build/macos-release/dist/*
+
+  publish:
+    # Publishes what was built: Windows is required, Linux and macOS join when they succeed.
+    if: always() && github.ref_type == 'tag' && needs.windows.result == 'success'
+    needs: [windows, linux, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: ls -l dist
+      - uses: softprops/action-gh-release@v2
         with:
           files: dist/*
           generate_release_notes: true
