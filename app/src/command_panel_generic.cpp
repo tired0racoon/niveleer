@@ -388,6 +388,8 @@ void CommandPanel::buildGenericForm(const Json& params) {
                 break;
             }
         }
+        if (editor && (spec.kind == Kind::Length || spec.kind == Kind::Angle || spec.kind == Kind::Integer || spec.kind == Kind::Number))
+            editor = withDiagram(spec.key, editor);
         if (editor) form_->addRow(specLabel(spec), editor);
     }
 }

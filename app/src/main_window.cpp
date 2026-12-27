@@ -1094,6 +1094,7 @@ void MainWindow::startCommand(const std::string& type, const Json& params, const
     endCommand();
     if (sketchActive()) finishSketch();
     panel_->setChoices(choicesFor(type));
+    panel_->setCommandType(type);
     cmd_.type = type;
     cmd_.featureId = featureId;
     QString title;

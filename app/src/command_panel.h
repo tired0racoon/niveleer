@@ -7,6 +7,7 @@
 #pragma once
 
 #include "modeler/core/document.h"
+#include "param_diagram.h"
 #include "viewport.h"
 
 #include <QWidget>
@@ -40,6 +41,10 @@ public:
         QString icon;
     };
     void setChoices(std::map<std::string, std::vector<Choice>> choices) { choices_ = std::move(choices); }
+    // The feature type of the next start(): chooses the drawings beside the fields.
+    void setCommandType(std::string type) { commandType_ = std::move(type); }
+    // The keys whose fields show a drawing (tests).
+    std::vector<std::string> diagramKeys() const;
 
     // Generic mode: a field described as data (features::CommandInput of a
     // command descriptor) instead of guessed from its key. Texts are already
@@ -153,6 +158,7 @@ private:
         bool fixedRange = false;  // the range comes from the descriptor
     };
     QWidget* makeLengthEditor(const std::string& key, const QString& text);
+    QWidget* withDiagram(const std::string& key, QWidget* editor);
     // Generic mode (command_panel_generic.cpp).
     void buildGenericForm(const core::Json& params);
     QWidget* makePickButton(PickField& pf);
@@ -191,6 +197,8 @@ private:
     std::function<std::optional<double>(const QString&)> evaluate_;
     std::map<std::string, LengthField> lengths_;
     bool syncing_ = false;
+    std::string commandType_;
+    diagrams::Values diagramValues_;
     // Generic mode
     std::vector<FieldSpec> pendingSpecs_, specs_;
     std::function<std::optional<double>(const QString&)> evaluateAngle_;

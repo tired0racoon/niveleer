@@ -18,7 +18,9 @@
 #include <QVBoxLayout>
 
 #include <QApplication>
+#include <QDoubleSpinBox>
 #include <QSlider>
+#include <QSpinBox>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -198,7 +200,7 @@ QString iconNameFor(const std::string& key) {
 }
 
 // Form label, shown above its field: the dimension icon and the text.
-QWidget* labelWidget(const std::string& key, QWidget* parent) {
+QWidget* labelWidget(const std::string& key, QWidget* parent, const std::string& featureType) {
     auto* host = new QWidget(parent);
     host->setProperty("paramKey", QString::fromStdString(key));
     auto* row = new QHBoxLayout(host);
@@ -210,7 +212,10 @@ QWidget* labelWidget(const std::string& key, QWidget* parent) {
         ic->setPixmap(icons::icon(iconName).pixmap(16, 16));
         row->addWidget(ic);
     }
-    auto* text = new QLabel(CommandPanel::labelFor(key), host);
+    // "Depth" is the Y size of a box, and plain depth elsewhere (a hole, a pocket).
+    const QString label = key == "depth" && featureType != "box" ? QCoreApplication::translate("FeatureParams", "Depth")
+                                                                   : CommandPanel::labelFor(key);
+    auto* text = new QLabel(label, host);
     theme::style(text, "color: {strong}; font-weight: 600;");
     row->addWidget(text, 1);
     return host;
@@ -284,6 +289,46 @@ CommandPanel::CommandPanel(QWidget* parent) : QWidget(parent) {
     connect(cancel, &QPushButton::clicked, this, &CommandPanel::cancelCommand);
 
     setMinimumWidth(280);
+
+    // What the drawings beside the fields read: the values as they are typed.
+    diagramValues_.number = [this](const std::string& key) -> std::optional<double> {
+        if (lengths_.count(key)) return lengthValue(key);
+        auto it = editors_.find(key);
+        if (it == editors_.end() || !it->second) return std::nullopt;
+        if (auto* sb = qobject_cast<QSpinBox*>(it->second)) return sb->value();
+        if (auto* sb = qobject_cast<QDoubleSpinBox*>(it->second)) return sb->value();
+        if (auto* le = qobject_cast<QLineEdit*>(it->second)) {
+            const QString t = le->text().trimmed();
+            if (t.contains("deg") && evaluateAngle_) return evaluateAngle_(t);
+            bool ok = false;
+            const double v = t.section(' ', 0, 0).toDouble(&ok);
+            if (ok) return v;
+            if (evaluate_) return evaluate_(t);
+        }
+        return std::nullopt;
+    };
+    diagramValues_.text = [this](const std::string& key) { return fieldText(key); };
+}
+
+// The field with its drawing at the left, when the command has one for it.
+QWidget* CommandPanel::withDiagram(const std::string& key, QWidget* editor) {
+    if (!editor || !diagrams::has(commandType_, key)) return editor;
+    auto* host = new QWidget(formHost_);
+    auto* row = new QHBoxLayout(host);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(6);
+    auto* d = new ParamDiagram(commandType_, key, &diagramValues_, editor, host);
+    d->setToolTip(editor->toolTip());
+    row->addWidget(d, 0, Qt::AlignTop);
+    row->addWidget(editor, 1);
+    connect(this, &CommandPanel::paramsChanged, d, qOverload<>(&QWidget::update));
+    return host;
+}
+
+std::vector<std::string> CommandPanel::diagramKeys() const {
+    std::vector<std::string> keys;
+    for (const ParamDiagram* d : formHost_->findChildren<ParamDiagram*>()) keys.push_back(d->key());
+    return keys;
 }
 
 void CommandPanel::clearForm() {
@@ -380,7 +425,7 @@ void CommandPanel::start(const QString& title, const QIcon& icon, const QString&
                 }
                 fieldWidget = host;
             }
-            form_->addRow(labelWidget(key, formHost_), fieldWidget);
+            form_->addRow(labelWidget(key, formHost_, commandType_), fieldWidget);
             picks_.push_back(pf);
             refreshPickButton(picks_.back());
         } else if (choices_.count(key)) {
@@ -416,7 +461,7 @@ void CommandPanel::start(const QString& title, const QIcon& icon, const QString&
             }
             host->setProperty("choice", QString::fromStdString(current));
             editors_[key] = host;
-            form_->addRow(labelWidget(key, formHost_), host);
+            form_->addRow(labelWidget(key, formHost_, commandType_), host);
         } else if (v.is_boolean()) {
             auto* cb = new QCheckBox(labelFor(key), formHost_);
             cb->setProperty("paramKey", QString::fromStdString(key));
@@ -442,14 +487,14 @@ void CommandPanel::start(const QString& title, const QIcon& icon, const QString&
                 edits.push_back(e);
             }
             vectors_[key] = edits;
-            form_->addRow(labelWidget(key, formHost_), host);
+            form_->addRow(labelWidget(key, formHost_, commandType_), host);
         } else if (isLengthKey(key)) {
-            form_->addRow(labelWidget(key, formHost_), makeLengthEditor(key, displayValue(v)));
+            form_->addRow(labelWidget(key, formHost_, commandType_), withDiagram(key, makeLengthEditor(key, displayValue(v))));
         } else {
             auto* le = new QLineEdit(displayValue(v), formHost_);
             connect(le, &QLineEdit::textChanged, this, &CommandPanel::paramsChanged);
             editors_[key] = le;
-            form_->addRow(labelWidget(key, formHost_), le);
+            form_->addRow(labelWidget(key, formHost_, commandType_), withDiagram(key, le));
         }
     }
 

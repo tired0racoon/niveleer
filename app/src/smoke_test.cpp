@@ -6,6 +6,7 @@
 #include "brand.h"
 #include "command_panel.h"
 #include "main_window.h"
+#include "param_diagram.h"
 #include "theme.h"
 #include "smoke_kit.h"
 
@@ -33,6 +34,7 @@
 #include <QTreeWidgetItemIterator>
 #include <QFile>
 #include <QImage>
+#include <QPainter>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QMouseEvent>
@@ -1703,6 +1705,41 @@ int MainWindow::runSmokeTest() {
         if (viewport_->renderMode()) throw std::runtime_error("render mode did not end");
         modified_ = false;
         newDocument();
+    });
+
+    step("command fields show what they measure", [&] {
+        // Every drawing paints, in both themes' colours, without throwing.
+        const auto all = diagrams::all();
+        const diagrams::Values none;
+        const int cols = 6, cw = 184, chh = 140;
+        QImage sheet(cols * cw, static_cast<int>((all.size() + cols - 1) / cols) * chh, QImage::Format_ARGB32);
+        sheet.fill(theme::color(theme::Role::Base));
+        {
+            QPainter p(&sheet);
+            for (std::size_t i = 0; i < all.size(); ++i) {
+                const QRectF cell(static_cast<double>(i % cols) * cw, static_cast<double>(i / cols) * chh, cw, chh);
+                p.setPen(theme::color(theme::Role::Border));
+                p.drawRect(cell.adjusted(0, 0, -1, -1));
+                p.setPen(theme::color(theme::Role::Muted));
+                p.drawText(cell.adjusted(4, 2, -4, 0), Qt::AlignTop | Qt::AlignLeft,
+                           QString::fromStdString(all[i].first + " / " + all[i].second));
+                diagrams::paint(p, cell.adjusted(6, 18, -6, -6), all[i].first, all[i].second, none);
+            }
+        }
+        if (!shotDir.isEmpty()) sheet.save(shotDir + "/param-diagrams.png");
+        out << "     drawings: " << all.size() << "\n";
+
+        // The hole's fields: a drawing beside each size, following the type.
+        createFeature("hole");
+        if (!commandActive()) throw std::runtime_error("hole did not start");
+        panel_->setChoiceValue("holeType", "counterbore");
+        pump();
+        const auto keys = panel_->diagramKeys();
+        for (const char* k : {"diameter", "depth", "cbDiameter", "cbDepth", "csAngle"})
+            if (std::find(keys.begin(), keys.end(), k) == keys.end())
+                throw std::runtime_error(std::string("no drawing beside ") + k);
+        shotWidget(panel_, "hole-diagrams");
+        endCommand();
     });
 
     // Steps of the interface packages, each in its own file.
