@@ -165,19 +165,35 @@ jobs:
         if: failure()
         run: for f in configure build test package; do [ -f $f.failed ] && bash scripts/ci-annotate.sh $f.log "linux $f"; done; true
 
+      # What the packaged program and its Qt platform plugin load, and what is missing.
+      - name: Check the packaged libraries
+        if: always()
+        run: |
+          stage=build/linux-release/stage
+          { echo "== lib/"; ls "$stage/lib" | head -80
+            for f in "$stage/niveleer" "$stage"/platforms/*.so; do
+              echo "== ldd $f"; readelf -d "$f" | grep -E "RUNPATH|RPATH"; ldd "$f" | grep -E "not found|Qt6|xcb" ; done
+          } > libs.log 2>&1
+          cat libs.log
+          # TEMPORARY: always reported while the Linux package is brought up.
+          { echo "::warning title=linux libraries::$(head -c 60000 libs.log | sed -e 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')"; } || true
+
       # The packaged program, started on a virtual display: the full GUI self-test.
       - name: Self-test of the packaged program
         continue-on-error: true
         run: |
           set -o pipefail
-          export LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb
+          export LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb QT_DEBUG_PLUGINS=1
           xvfb-run -a -s "-screen 0 1600x1000x24" build/linux-release/stage/niveleer --smoke-test 2>&1 | tee smoke.log
       - name: Report the self-test
         if: always()
         run: |
           [ -f smoke.log ] || exit 0
           grep -E "^FAIL|SMOKE TEST" smoke.log | sed 's/^/::warning title=linux self-test::/' | head -10
-          grep -q "SMOKE TEST PASSED" smoke.log || tail -n 40 smoke.log | bash -c 'cat > tail.log; bash scripts/ci-annotate.sh tail.log "linux self-test"'
+          if ! grep -q "SMOKE TEST PASSED" smoke.log; then
+            { grep -iE "cannot|not found|error|fail" smoke.log | head -40; echo "== end"; tail -n 30 smoke.log; } > tail.log
+            bash scripts/ci-annotate.sh tail.log "linux self-test"
+          fi
 
       - uses: actions/upload-artifact@v5
         with:
