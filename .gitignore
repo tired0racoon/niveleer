@@ -18,4 +18,5 @@ examples/**/*.mp4
 examples/**/*.stl
 examples/**/*-log.txt
 examples/**/check-*.png
-.claude/
+.claude/*
+!.claude/skills/

@@ -15,6 +15,11 @@ Thank you for helping. Bug reports, ideas, documentation and code are all welcom
 5. Every feature needs a geometric test that checks the volume, the area or the topology counts.
 6. Follow the UI principles in [docs/ROADMAP.md](docs/ROADMAP.md): everything can be done
    with the mouse, and every command works on the current selection.
+7. Every size parameter shows what it measures: a drawing beside its field, a drag arrow
+   and a live preview.
+
+The working checklists for these rules, which coding assistants load on their own, are in
+[.claude/skills/](.claude/skills/README.md).
 
 ## Before sending a change
 
