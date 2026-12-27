@@ -43,8 +43,11 @@
 #include <QMouseEvent>
 #include <QKeyEvent>
 #include <QWheelEvent>
+#include <QNativeGestureEvent>
+#include <QPointingDevice>
 
 #include <algorithm>
+#include <cmath>
 #include <cmath>
 #include <cstdio>
 
@@ -149,6 +152,13 @@ Viewport::~Viewport() {
 void Viewport::initViewer() {
     occ::handle<Aspect_DisplayConnection> display = new Aspect_DisplayConnection();
     occ::handle<OpenGl_GraphicDriver> driver = new OpenGl_GraphicDriver(display, false);
+#if defined(__APPLE__)
+    // macOS gives a backward-compatible context only as OpenGL 2.1, which has no
+    // path tracing (render mode fell back to plain shading, without material
+    // colours). The core profile is OpenGL 4.1.
+    driver->ChangeOptions().contextCompatible = false;
+    driver->ChangeOptions().ffpEnable = false;
+#endif
     viewer_ = new V3d_Viewer(driver);
     // Soft ambient light, a key light that follows the camera (faces turned to
     // the viewer are bright) and a fixed light from above to separate sides.
@@ -203,6 +213,7 @@ void Viewport::initViewer() {
     initNavigator();
     SetLockOrbitZUp(turntable_);
     applyOrbitFeel();
+    resizeLater();
 }
 
 void Viewport::initScenery() {
@@ -230,7 +241,7 @@ void Viewport::initScenery() {
 
     emptyHint_ = new AIS_TextLabel();
     emptyHint_->SetColor(rgb(0.30, 0.36, 0.44));
-    emptyHint_->SetHeight(17);
+    emptyHint_->SetHeight(17 * devicePixelRatioF());  // sizes are in device pixels
     emptyHint_->SetFont("Segoe UI");
     emptyHint_->SetHJustification(Graphic3d_HTA_CENTER);
     emptyHint_->SetVJustification(Graphic3d_VTA_CENTER);
@@ -350,6 +361,7 @@ void Viewport::paintEvent(QPaintEvent*) {
         // input, restore a sane camera and draw again.
         logError(QStringLiteral("Viewport recovered from a rendering error: %1").arg(QString::fromUtf8(e.what())));
         ResetViewInput();
+        endTrackpadDrag();
         resetCamera();
         try {
             view_->Redraw();
@@ -359,10 +371,59 @@ void Viewport::paintEvent(QPaintEvent*) {
 }
 
 void Viewport::resetCamera() {
-    view_->Camera()->SetZRange(1.0, 100.0);
-    view_->SetProj(V3d_XposYnegZpos);
-    view_->FitAll(0.1, false);
+    // Back to the last camera that could be drawn; without one (or if it fails
+    // too) a fresh camera: SetProj and FitAll cannot repair NaN coordinates.
+    const occ::handle<Graphic3d_Camera>& cam = view_->Camera();
+    if (!goodCamera_.IsNull()) {
+        cam->Copy(goodCamera_);
+        goodCamera_.Nullify();  // used once: if it fails again, start fresh
+    } else {
+        cam->SetUp(gp_Dir(0, 0, 1));
+        cam->SetEyeAndCenter(gp_Pnt(100, -100, 100), gp_Pnt(0, 0, 0));
+        cam->SetScale(100.0);
+        cam->SetZRange(1.0, 1000.0);
+        view_->SetProj(V3d_XposYnegZpos);
+        view_->FitAll(0.1, false);
+    }
     view_->Invalidate();
+}
+
+namespace {
+bool finitePoint(const gp_Pnt& p) { return std::isfinite(p.X()) && std::isfinite(p.Y()) && std::isfinite(p.Z()); }
+}  // namespace
+
+void Viewport::guardCamera() {
+    const occ::handle<Graphic3d_Camera>& cam = view_->Camera();
+    // Models are in millimetres: a view from a micrometre to 10 km across is
+    // plenty, beyond that OCCT's depth range degenerates and drawing fails.
+    constexpr double kMin = 1e-3, kMax = 1e7;
+    const double scale = cam->Scale(), dist = cam->Distance();
+    const bool ok = finitePoint(cam->Eye()) && finitePoint(cam->Center()) && std::isfinite(scale) &&
+                    std::isfinite(dist) && scale >= kMin && scale <= kMax && dist >= kMin && dist <= 1e9 &&
+                    cam->Eye().XYZ().Modulus() < 1e9;
+    if (ok) {
+        if (goodCamera_.IsNull()) goodCamera_ = new Graphic3d_Camera();
+        goodCamera_->Copy(cam);
+    } else if (!goodCamera_.IsNull()) {
+        cam->Copy(goodCamera_);  // undo the step that went too far
+        AbortViewAnimation();
+    }
+}
+
+bool Viewport::pickAt(const NCollection_Vec2<int>& p) {
+    try {
+        context_->MoveTo(p.x(), p.y(), view_, false);
+        return context_->HasDetected();
+    } catch (const Standard_Failure& e) {
+        logError(QStringLiteral("Viewport picking failed: %1").arg(QString::fromUtf8(e.what())));
+        try {
+            context_->ClearDetected(false);
+        } catch (const Standard_Failure&) {
+        }
+        resetCamera();
+        requestUpdate();
+        return false;
+    }
 }
 
 void Viewport::resizeEvent(QResizeEvent*) {
@@ -376,6 +437,19 @@ void Viewport::resizeEvent(QResizeEvent*) {
     view_->Invalidate();
     update();
     renderKick();
+    resizeLater();
+}
+
+// On macOS OCCT takes the drawable size from the native view, whose frame Qt
+// may set only after the resize event (and after the first paint): the
+// picture stayed at the old size, stretched, until the next resize.
+void Viewport::resizeLater() {
+    QTimer::singleShot(0, this, [this] {
+        if (!view_) return;
+        view_->MustBeResized();
+        view_->Invalidate();
+        update();
+    });
 }
 
 void Viewport::requestUpdate() { update(); }
@@ -391,6 +465,7 @@ void Viewport::flushInputNow() {
 
 
 void Viewport::handleViewRedraw(const occ::handle<AIS_InteractiveContext>& ctx, const occ::handle<V3d_View>& view) {
+    guardCamera();            // input may have taken the camera too far
     updateNavigatorLabels();  // the camera may have moved while handling input
     updateHandleLabels();
     AIS_ViewController::handleViewRedraw(ctx, view);
@@ -434,7 +509,7 @@ void Viewport::mousePressEvent(QMouseEvent* e) {
         if (filter_ != SelectionFilter::None) {
             const int g = gripAt(e->position());
             const auto p = devicePos(this, e->position());
-            context_->MoveTo(p.x(), p.y(), view_, false);
+            pickAt(p);
             if (g >= 0 || !context_->HasDetected()) {
                 pendingPress_.active = true;
                 pendingPress_.grip = g;
@@ -631,10 +706,88 @@ void Viewport::keyPressEvent(QKeyEvent* e) {
 
 void Viewport::wheelEvent(QWheelEvent* e) {
     if (!view_) return;
+    if (trackpadScroll(e)) return;
     const double wheel = e->angleDelta().y() / 8.0 / 15.0;
     const double delta = (invertZoom_ ? -1.0 : 1.0) * zoomSpeed_ * wheel;  // in wheel "clicks"
     UpdateMouseScroll(Aspect_ScrollDelta(devicePos(this, e->position()), delta));
     requestUpdate();
+}
+
+// A Mac trackpad sends two-finger swipes as wheel events with scroll phases
+// and pinches as native gestures. Swipes orbit like a right-button drag (Shift
+// pans, Cmd zooms) through a virtual cursor; a mouse wheel still zooms.
+bool Viewport::trackpadScroll(QWheelEvent* e) {
+#if defined(Q_OS_MACOS)
+    const bool touchpad = e->phase() != Qt::NoScrollPhase ||
+                          (e->pointingDevice() && e->pointingDevice()->type() == QInputDevice::DeviceType::TouchPad);
+    if (!touchpad || e->pixelDelta().isNull() && e->phase() != Qt::ScrollEnd) return false;
+    e->accept();
+    if (e->phase() == Qt::ScrollMomentum) return true;  // no drifting after the fingers lift
+    if (e->phase() == Qt::ScrollEnd) {
+        endTrackpadDrag();
+        return true;
+    }
+    if (e->buttons() != Qt::NoButton || handleDrag_.active || pendingPress_.active) return true;
+    // The direction the fingers moved, whatever the "natural scrolling" setting.
+    const QPointF finger = e->inverted() ? QPointF(e->pixelDelta()) : -QPointF(e->pixelDelta());
+    if (e->modifiers() & Qt::ControlModifier) {  // Cmd on a Mac
+        endTrackpadDrag();
+        const double delta = (invertZoom_ ? -1.0 : 1.0) * zoomSpeed_ * finger.y() * 0.5;
+        UpdateZoom(Aspect_ScrollDelta(devicePos(this, e->position()), delta));
+        requestUpdate();
+        return true;
+    }
+    const Aspect_VKeyFlags flags = (e->modifiers() & Qt::ShiftModifier) ? Aspect_VKeyFlags_SHIFT : Aspect_VKeyFlags_NONE;
+    if (trackpad_.active && trackpad_.flags != flags) endTrackpadDrag();  // Shift pressed or released mid-swipe
+    if (!trackpad_.active) {
+        flushInputNow();
+        trackpad_.active = true;
+        trackpad_.flags = flags;
+        trackpad_.pos = e->position();
+        UpdateMouseButtons(devicePos(this, trackpad_.pos), Aspect_VKeyMouse_RightButton, flags, false);
+    }
+    trackpad_.pos += finger;
+    UpdateMousePosition(devicePos(this, trackpad_.pos), Aspect_VKeyMouse_RightButton, flags, false);
+    if (!trackpadEnd_) {
+        trackpadEnd_ = new QTimer(this);
+        trackpadEnd_->setSingleShot(true);
+        connect(trackpadEnd_, &QTimer::timeout, this, [this] { endTrackpadDrag(); });
+    }
+    trackpadEnd_->start(250);  // in case the end of the swipe never arrives
+    requestUpdate();
+    return true;
+#else
+    (void)e;
+    return false;
+#endif
+}
+
+void Viewport::endTrackpadDrag() {
+    if (trackpadEnd_) trackpadEnd_->stop();
+    if (!trackpad_.active) return;
+    trackpad_.active = false;
+    UpdateMouseButtons(devicePos(this, trackpad_.pos), Aspect_VKeyMouse_NONE, trackpad_.flags, false);
+    requestUpdate();
+}
+
+bool Viewport::event(QEvent* e) {
+    if (e->type() == QEvent::NativeGesture && view_) {
+        auto* g = static_cast<QNativeGestureEvent*>(e);
+        switch (g->gestureType()) {
+        case Qt::ZoomNativeGesture:  // pinch: value() is the change of magnification
+            endTrackpadDrag();
+            UpdateZoom(Aspect_ScrollDelta(devicePos(this, g->position()), g->value() * 100.0));
+            requestUpdate();
+            return true;
+        case Qt::SmartZoomNativeGesture:  // two-finger double tap
+            endTrackpadDrag();
+            fitAll();
+            return true;
+        default:
+            break;
+        }
+    }
+    return QWidget::event(e);
 }
 
 void Viewport::OnSelectionChanged(const occ::handle<AIS_InteractiveContext>&, const occ::handle<V3d_View>&) {
@@ -965,14 +1118,20 @@ void Viewport::initNavigator() {
         navBalls_.push_back({ball, b.axis, b.orientation});
 
         if (!b.label) continue;
+        // A thin flat-coloured rod rather than a wide line: an OpenGL core
+        // profile (macOS) draws lines one pixel wide only.
         const TopoDS_Shape armShape =
-            BRepBuilderAPI_MakeEdge(gp_Pnt(0, 0, 0), gp_Pnt(0, 0, 0).Translated(gp_Vec(b.axis) * (armLength - ballRadius)))
-                .Shape();
+            BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), b.axis), 1.5 * r, armLength - ballRadius).Shape();
+        BRepMesh_IncrementalMesh(armShape, r * 0.05, false, 0.3);
         occ::handle<AIS_Shape> arm = new AIS_Shape(armShape);
+        arm->Attributes()->SetFaceBoundaryDraw(false);
+        arm->Attributes()->SetAutoTriangulation(false);
         arm->SetColor(b.color);
-        arm->SetWidth(3.0 * r);
+        arm->Attributes()->SetupOwnShadingAspect();
+        arm->Attributes()->ShadingAspect()->SetColor(b.color);
+        arm->Attributes()->ShadingAspect()->Aspect()->SetShadingModel(Graphic3d_TypeOfShadingModel_Unlit);
         onCorner(arm, Graphic3d_ZLayerId_Topmost);
-        context_->Display(arm, AIS_WireFrame, -1, false);
+        context_->Display(arm, AIS_Shaded, -1, false);
         navDecor_.push_back(arm);
 
         // Labels are screen-space text: OCCT does not draw text with the
@@ -990,7 +1149,11 @@ void Viewport::initNavigator() {
         navLabels_.push_back({text, b.axis});
     }
     updateNavigatorLabels(true);
-    for (auto& l : navLabels_) context_->Display(l.ais, 0, -1, false);
+    for (auto& l : navLabels_) {
+        context_->Display(l.ais, 0, -1, false);
+        // Above the balls: in render mode they share the screen overlay layer.
+        context_->SetDisplayPriority(l.ais, Graphic3d_DisplayPriority_Topmost);
+    }
 }
 
 void Viewport::updateNavigatorLabels(bool force) {
@@ -1012,7 +1175,7 @@ void Viewport::updateNavigatorLabels(bool force) {
 
 int Viewport::navigatorBallAt(const QPointF& pos) {
     const auto p = devicePos(this, pos);
-    context_->MoveTo(p.x(), p.y(), view_, false);
+    pickAt(p);
     if (!context_->HasDetected()) return -1;
     const occ::handle<AIS_InteractiveObject> obj = context_->DetectedInteractive();
     for (int i = 0; i < static_cast<int>(navBalls_.size()); ++i)
@@ -1181,7 +1344,7 @@ void Viewport::updateHandleLabels(bool force) {
 int Viewport::handleAt(const QPointF& pos) {
     if (handles_.empty()) return -1;
     const auto p = devicePos(this, pos);
-    context_->MoveTo(p.x(), p.y(), view_, false);
+    pickAt(p);
     if (!context_->HasDetected()) return -1;
     const occ::handle<AIS_InteractiveObject> obj = context_->DetectedInteractive();
     for (int i = 0; i < static_cast<int>(handles_.size()); ++i)
@@ -1250,7 +1413,7 @@ bool Viewport::detectedItem(PickedItem& out) const {
 
 bool Viewport::itemAt(const QPointF& pos, PickedItem& out) {
     const auto p = devicePos(this, pos);
-    context_->MoveTo(p.x(), p.y(), view_, false);
+    pickAt(p);
     return detectedItem(out);
 }
 
@@ -1259,7 +1422,7 @@ int Viewport::gripAt(const QPointF& pos) {
     for (const auto& hv : handles_) any = any || !hv.handle.grips.empty();
     if (!any) return -1;
     const auto p = devicePos(this, pos);
-    context_->MoveTo(p.x(), p.y(), view_, false);
+    pickAt(p);
     PickedItem item;
     if (!detectedItem(item)) return -1;
     for (int i = 0; i < static_cast<int>(handles_.size()); ++i)

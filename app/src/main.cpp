@@ -18,6 +18,7 @@
 #include <QTextStream>
 #include <QTranslator>
 
+#include <clocale>
 #include <cstdio>
 #include <exception>
 #include <memory>
@@ -165,6 +166,10 @@ int main(int argc, char** argv) {
         qputenv("FONTCONFIG_FILE", "/etc/fonts/fonts.conf");
 #endif
     Application app(argc, argv);
+    // On Unix Qt sets the C locale from the system: with ru_RU, printf/strtod
+    // would write and read "0,25", breaking expressions and text file formats.
+    // The interface formats numbers through QLocale, which this does not touch.
+    std::setlocale(LC_NUMERIC, "C");
     // NIVELEER_* variables; the older MODELER_* names keep working.
     for (const char* name : {"SMOKE_SHOTS", "TRACE_INPUT", "DEBUG_SHELL"}) {
         const QByteArray now = QByteArray("NIVELEER_") + name, old = QByteArray("MODELER_") + name;

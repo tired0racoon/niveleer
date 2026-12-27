@@ -81,8 +81,13 @@ int versionOfFile(const fs::path& p) {
     return n;
 }
 
+// ASCII only, whatever the C locale: on macOS a UTF-8 locale classifies the
+// bytes of multibyte characters as letters, and tolower would change them.
+bool asciiAlnum(unsigned char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+char asciiLower(unsigned char c) { return static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c); }
+
 std::string lower(std::string s) {
-    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (char& c : s) c = asciiLower(static_cast<unsigned char>(c));
     return s;
 }
 
@@ -249,7 +254,7 @@ std::string Project::addDesign(const std::string& name) {
     // Folder names stay ASCII so the project copies cleanly between systems.
     std::string slug;
     for (unsigned char c : trimmed(name)) {
-        if (std::isalnum(c)) slug += static_cast<char>(std::tolower(c));
+        if (asciiAlnum(c)) slug += asciiLower(c);
         else if (!slug.empty() && slug.back() != '-') slug += '-';
         if (slug.size() >= 32) break;
     }
