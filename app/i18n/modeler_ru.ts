@@ -429,6 +429,14 @@ The action was cancelled. Details: %2</source><translation>Произошла в
 Действие отменено. Подробности: %2</translation></message>
     <message><source>Parametric 3D CAD</source><translation>Параметрическая 3D САПР</translation></message>
     <message><source>Loading plugins…</source><translation>Загрузка плагинов…</translation></message>
+    <message><source>Niveleer could not start:
+%1
+
+Details: %2</source><translation>Niveleer не удалось запустить:
+%1
+
+Подробности: %2</translation></message>
+    <message><source>The 3D view could not start: OpenGL is not available (%1).</source><translation>Не удалось запустить 3D-вид: OpenGL недоступен (%1).</translation></message>
 </context>
 <context>
     <name>FeatureParams</name>

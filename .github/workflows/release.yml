@@ -175,8 +175,7 @@ jobs:
               echo "== ldd $f"; readelf -d "$f" | grep -E "RUNPATH|RPATH"; ldd "$f" | grep -E "not found|Qt6|xcb" ; done
           } > libs.log 2>&1
           cat libs.log
-          # TEMPORARY: always reported while the Linux package is brought up.
-          { echo "::warning title=linux libraries::$(head -c 60000 libs.log | sed -e 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')"; } || true
+          if grep -q "not found" libs.log; then bash scripts/ci-annotate.sh libs.log "linux libraries"; fi; true
 
       # The packaged program, started on a virtual display: the full GUI self-test.
       - name: Self-test of the packaged program
@@ -188,7 +187,7 @@ jobs:
           xvfb-run -a -s "-screen 0 1600x1000x24" build/linux-release/stage/niveleer --smoke-test 2>&1 | tee smoke.log
           s=${PIPESTATUS[0]}; echo "exit code $s" >> smoke.log
           if [ "$s" != 0 ]; then
-            # TEMPORARY: where it stops, under the debugger.
+            # Where it stopped, under the debugger.
             xvfb-run -a -s "-screen 0 1600x1000x24" gdb -q -batch -iex "set debuginfod enabled off" -ex run -ex "thread apply all bt 25" \
               --args build/linux-release/stage/niveleer --smoke-test > gdb.log 2>&1 || true
           fi
@@ -267,7 +266,8 @@ jobs:
         if: failure()
         run: for f in configure build test package; do [ -f $f.failed ] && bash scripts/ci-annotate.sh $f.log "macos $f"; done; true
 
-      # The runners have a desktop session; the GL view may or may not start there.
+      # GitHub's Apple silicon runners have no GPU, so the 3D view may not start there:
+      # the program then stops with "Start-up failed" (a real Mac is the check).
       - name: Self-test of the packaged program
         continue-on-error: true
         timeout-minutes: 20
@@ -284,16 +284,12 @@ jobs:
           if ! grep -q "SMOKE TEST PASSED" smoke.log || ! grep -q "^exit code 0" smoke.log; then
             { grep -iE "cannot|not found|error|fail|image not|Library not" smoke.log | head -40; echo "== end"; tail -n 30 smoke.log; } > tail.log
             bash scripts/ci-annotate.sh tail.log "macos self-test"
-            # TEMPORARY: where it stops, under the debugger, and what the system log heard.
-            app=build/macos-release/stage/Niveleer.app/Contents/MacOS/Niveleer
-            QT_FORCE_STDERR_LOGGING=1 lldb --batch -o run -k "thread backtrace all -c 30" -k "quit 1" -- "$app" --smoke-test > lldb.log 2>&1 || true
-            grep -vE "^\s*$" lldb.log | tail -n 150 > lldbtail.log
-            bash scripts/ci-annotate.sh lldbtail.log "macos backtrace"
-            log show --last 15m --style compact --predicate 'process == "Niveleer"' 2>/dev/null \
-              | grep -vE "^Timestamp|^Filtering" | grep -iE "error|fault|exception|abort|terminat|assert|fatal" | tail -n 60 > syslog.log || true
-            [ -s syslog.log ] && bash scripts/ci-annotate.sh syslog.log "macos system log"
-            sleep 20
-            report=$(ls -t ~/Library/Logs/DiagnosticReports/*.ips /Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -1)
+            # A crash: the reason and the crashing thread's frames from the system's crash report.
+            report=""
+            if grep -qE "^exit code (1[3-9][0-9]|2[0-9][0-9])$" smoke.log; then
+              sleep 20  # the crash reporter writes the report a little later
+              report=$(ls -t ~/Library/Logs/DiagnosticReports/*.ips /Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -1)
+            fi
             if [ -n "$report" ]; then
               node -e '
                 const r = require("fs").readFileSync(process.argv[1], "utf8");
