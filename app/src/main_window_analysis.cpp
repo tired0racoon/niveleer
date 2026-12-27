@@ -1718,6 +1718,27 @@ void MainWindow::smokeAnalysis(SmokeKit& kit) {
             throw std::runtime_error("the depth field did not change the texture");
         wait("the preview with the new depth");
         shotBoth("texture-knurl");
+        // In the render the textured surface wears the body's material, like the rest of the body.
+        enterRender();
+        kit.pump();
+        if (viewport_->decorationsWithMaterial("texture") == 0)
+            throw std::runtime_error("the textured surface did not take the render material");
+        {
+            Viewport::SurfaceLook gold;
+            gold.color[0] = 1.0f, gold.color[1] = 0.71f, gold.color[2] = 0.29f;
+            gold.metallic = 1.0f, gold.roughness = 0.3f;
+            viewport_->setSurfaceLooks({{face.bodyId, gold}});
+            QElapsedTimer settle;
+            settle.start();
+            while (settle.elapsed() < 2500) kit.pump();
+            kit.shot("texture-render");
+            viewport_->setSurfaceLooks({});
+        }
+        leaveRender();
+        kit.pump();
+        if (viewport_->decorationsWithMaterial("texture") != 0)
+            throw std::runtime_error("the textured surface kept the render material");
+        out << "     the textured surface takes the render material\n";
         tools.texturePanel()->setShowTextures(false);
         if (viewport_->bodyDecorationCount("texture") != 0) throw std::runtime_error("the preview stayed when hidden");
         tools.texturePanel()->setShowTextures(true);

@@ -24,7 +24,8 @@ void MeshOverlay::Compute(const occ::handle<PrsMgr_PresentationManager>&, const 
     (void)mode;
     if (mesh_.empty()) return;
     const int vertices = static_cast<int>(mesh_.positions.size() / 3);
-    const bool colored = mesh_.colors.size() == mesh_.positions.size();
+    // With a body material the vertex colours give way to it.
+    const bool colored = !surface_ && mesh_.colors.size() == mesh_.positions.size();
     const bool normals = mesh_.normals.size() == mesh_.positions.size();
     int flags = Graphic3d_ArrayFlags_None;
     if (normals) flags |= Graphic3d_ArrayFlags_VertexNormal;
@@ -50,18 +51,21 @@ void MeshOverlay::Compute(const occ::handle<PrsMgr_PresentationManager>&, const 
     Graphic3d_MaterialAspect material(Graphic3d_NameOfMaterial_Plastified);
     material.SetColor(color_);
     material.SetTransparency(static_cast<float>(transparency_));
+    if (surface_) material = *surface_;
+    const Quantity_Color interior = surface_ ? material.Color() : color_;
+    const bool blend = surface_ ? material.Transparency() > 0 : transparency_ > 0;
     occ::handle<Graphic3d_AspectFillArea3d> aspect = new Graphic3d_AspectFillArea3d();
     aspect->SetInteriorStyle(Aspect_IS_SOLID);
-    aspect->SetInteriorColor(color_);
+    aspect->SetInteriorColor(interior);
     aspect->SetFrontMaterial(material);
     aspect->SetBackMaterial(material);
     aspect->SetDistinguishOff();
     aspect->SetFaceCulling(Graphic3d_TypeOfBackfacingModel_DoubleSided);
-    if (transparency_ > 0) aspect->SetAlphaMode(Graphic3d_AlphaMode_Blend);
+    if (blend) aspect->SetAlphaMode(Graphic3d_AlphaMode_Blend);
     // The bodies use the default offset (factor 1, units 1): a negative one
     // keeps the overlay in front of the surface it was made from.
     if (onTop_) aspect->SetPolygonOffsets(Aspect_POM_Fill, -1.0f, -4.0f);
-    if (!normals || !lit_) aspect->SetShadingModel(Graphic3d_TypeOfShadingModel_Unlit);
+    if (!normals || (!lit_ && !surface_)) aspect->SetShadingModel(Graphic3d_TypeOfShadingModel_Unlit);
 
     occ::handle<Graphic3d_Group> group = prs->NewGroup();
     group->SetGroupPrimitivesAspect(aspect);

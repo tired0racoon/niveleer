@@ -3,6 +3,7 @@
 // lights. Passes accumulate while the view is still; any change restarts them.
 // SPDX-License-Identifier: MIT
 #include "viewport.h"
+#include "mesh_overlay.h"
 #include "theme.h"
 
 #include "app_errors.h"
@@ -14,6 +15,7 @@
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Wire.hxx>
+#include <optional>
 #include <gp_Circ.hxx>
 #include <Bnd_Box.hxx>
 #include <BRepBndLib.hxx>
@@ -302,6 +304,38 @@ void Viewport::applySurfaces() {
         s.ais->SetTransparency(look.transmission > 0.5f ? 0.85 : 0.0);
         context_->Redisplay(s.ais, false);
     }
+    applyDecorationSurfaces();
+}
+
+void Viewport::applyDecorationSurfaces() {
+    if (!context_) return;
+    auto layer = decorations_.find("texture");
+    if (layer == decorations_.end()) return;
+    const SurfaceLook plastic;
+    for (auto& [bodyId, list] : layer->second) {
+        std::optional<Graphic3d_MaterialAspect> material;
+        if (render_.on) {
+            auto it = render_.surfaces.find(bodyId);
+            material = toMaterial(it != render_.surfaces.end() ? it->second : plastic);
+        }
+        for (auto& o : list) {
+            auto mesh = occ::handle<MeshOverlay>::DownCast(o);
+            if (mesh.IsNull() || (!material && !mesh->hasSurfaceMaterial())) continue;
+            mesh->setSurfaceMaterial(material);
+            if (context_->IsDisplayed(mesh)) context_->Redisplay(mesh, false);
+        }
+    }
+}
+
+std::size_t Viewport::decorationsWithMaterial(const std::string& layer) const {
+    std::size_t n = 0;
+    auto it = decorationsShown_.find(layer);
+    if (it == decorationsShown_.end()) return 0;
+    for (const auto& o : it->second) {
+        auto mesh = occ::handle<MeshOverlay>::DownCast(o);
+        if (!mesh.IsNull() && mesh->hasSurfaceMaterial()) ++n;
+    }
+    return n;
 }
 
 void Viewport::restoreSurfaces() {
@@ -313,6 +347,8 @@ void Viewport::restoreSurfaces() {
         applySelectionMode(s.ais);
     }
     for (auto& [id, s] : erasedBodies_) s.ais = makeBodyPresentation(s.body.shape, false);
+    applyBodyLooks();  // fresh presentations: hide the textured faces again
+    applyDecorationSurfaces();
 }
 
 void Viewport::updateRenderFloor() {

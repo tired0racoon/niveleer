@@ -223,6 +223,8 @@ public:
     std::size_t bodyDecorationCount(const std::string& layer) const;  // objects on screen now
     // True when every shown decoration of `layer` sits where its body is drawn.
     bool decorationsPlaced(const std::string& layer) const;
+    // How many shown decorations of `layer` wear their body's render material.
+    std::size_t decorationsWithMaterial(const std::string& layer) const;
     // The body face under a point of the view, whatever the selection filter.
     bool faceAt(const QPointF& pos, PickedItem& out);
     // Moves the camera so that `p` is in the middle of the view.
@@ -433,6 +435,8 @@ private:
     void applyRenderLook();
     void applySurfaces();
     void restoreSurfaces();
+    // Decorations that stand in for faces (the "texture" layer) take their body's render material.
+    void applyDecorationSurfaces();
     void updateRenderFloor();
     void renderTick();
     // Restarts the progressive passes when the camera or the view size changed

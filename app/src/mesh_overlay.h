@@ -4,11 +4,13 @@
 #pragma once
 
 #include <AIS_InteractiveObject.hxx>
+#include <Graphic3d_MaterialAspect.hxx>
 #include <Quantity_Color.hxx>
 
 #include <QColor>
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace modeler::app {
@@ -31,6 +33,15 @@ public:
 
     std::size_t triangleCount() const { return mesh_.triangleCount(); }
 
+    // A surface that stands in for part of a body (a textured face) takes the
+    // body's render material; nullopt goes back to the overlay's own colour.
+    // Call Redisplay afterwards.
+    void setSurfaceMaterial(const std::optional<Graphic3d_MaterialAspect>& material) {
+        surface_ = material;
+        SetToUpdate();
+    }
+    bool hasSurfaceMaterial() const { return surface_.has_value(); }
+
     bool AcceptDisplayMode(const int mode) const override { return mode == 0 || mode == 1; }  // wire and shaded look alike
     void Compute(const occ::handle<PrsMgr_PresentationManager>& manager, const occ::handle<Prs3d_Presentation>& prs,
                  const int mode) override;
@@ -42,6 +53,7 @@ private:
     double transparency_ = 0;
     bool onTop_ = false;
     bool lit_ = true;
+    std::optional<Graphic3d_MaterialAspect> surface_;
 };
 
 // Cool to hot: 0 = teal-blue, 0.5 = yellow, 1 = red. Readable on light and

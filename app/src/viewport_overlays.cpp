@@ -112,6 +112,7 @@ void Viewport::applyBodyLooks() {
                 decorationsShown_[layer].push_back(o);
             }
         }
+    if (render_.on) applyDecorationSurfaces();  // a texture rebuilt while rendering
 }
 
 gp_Trsf Viewport::decorationTransform(const std::string& bodyId) const {
