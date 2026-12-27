@@ -71,7 +71,7 @@ jobs:
       # Configure first, so the built packages are cached even if a later step fails.
       - name: Configure
         shell: bash
-        run: cmd //c "scripts\\dev.bat cmake --preset windows-msvc" 2>&1 | tee configure.log; exit ${PIPESTATUS[0]}
+        run: set +e; cmd //c "scripts\\dev.bat cmake --preset windows-msvc" 2>&1 | tee configure.log; s=${PIPESTATUS[0]}; [ "$s" = 0 ] || touch configure.failed; exit $s
 
       - name: Save vcpkg packages
         if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
@@ -82,16 +82,16 @@ jobs:
 
       - name: Build the installer
         shell: bash
-        run: cmd //c "scripts\\package.bat" 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+        run: set +e; cmd //c "scripts\\package.bat" 2>&1 | tee build.log; s=${PIPESTATUS[0]}; [ "$s" = 0 ] || touch build.failed; exit $s
 
       - name: Test
         shell: bash
-        run: cmd //c "scripts\\dev.bat ctest --preset windows-msvc" 2>&1 | tee test.log; exit ${PIPESTATUS[0]}
+        run: set +e; cmd //c "scripts\\dev.bat ctest --preset windows-msvc" 2>&1 | tee test.log; s=${PIPESTATUS[0]}; [ "$s" = 0 ] || touch test.failed; exit $s
 
       - name: Report the failure
         if: failure()
         shell: bash
-        run: for f in configure build test; do bash scripts/ci-annotate.sh $f.log "windows $f"; done
+        run: for f in configure build test; do [ -f $f.failed ] && bash scripts/ci-annotate.sh $f.log "windows $f"; done; true
 
       - name: Portable ZIP
         shell: pwsh
@@ -143,7 +143,7 @@ jobs:
             vcpkg-linux-release-
 
       - name: Configure
-        run: cmake --preset linux-release 2>&1 | tee configure.log; exit ${PIPESTATUS[0]}
+        run: set +e; cmake --preset linux-release 2>&1 | tee configure.log; s=${PIPESTATUS[0]}; [ "$s" = 0 ] || touch configure.failed; exit $s
 
       - name: Save vcpkg packages
         if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
@@ -153,17 +153,17 @@ jobs:
           key: vcpkg-linux-release-${{ hashFiles('vcpkg.json', 'triplets/*') }}-${{ github.sha }}
 
       - name: Build
-        run: cmake --build --preset linux-release 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+        run: set +e; cmake --build --preset linux-release 2>&1 | tee build.log; s=${PIPESTATUS[0]}; [ "$s" = 0 ] || touch build.failed; exit $s
 
       - name: Test
-        run: ctest --preset linux-release 2>&1 | tee test.log; exit ${PIPESTATUS[0]}
+        run: set +e; ctest --preset linux-release 2>&1 | tee test.log; s=${PIPESTATUS[0]}; [ "$s" = 0 ] || touch test.failed; exit $s
 
       - name: Packages
-        run: bash scripts/package-linux.sh --skip-build 2>&1 | tee package.log; exit ${PIPESTATUS[0]}
+        run: set +e; bash scripts/package-linux.sh --skip-build 2>&1 | tee package.log; s=${PIPESTATUS[0]}; [ "$s" = 0 ] || touch package.failed; exit $s
 
       - name: Report the failure
         if: failure()
-        run: for f in configure build test package; do bash scripts/ci-annotate.sh $f.log "linux $f"; done
+        run: for f in configure build test package; do [ -f $f.failed ] && bash scripts/ci-annotate.sh $f.log "linux $f"; done; true
 
       # The packaged program, started on a virtual display: the full GUI self-test.
       - name: Self-test of the packaged program
@@ -215,7 +215,7 @@ jobs:
             vcpkg-macos-release-
 
       - name: Configure
-        run: cmake --preset macos-release 2>&1 | tee configure.log; exit ${PIPESTATUS[0]}
+        run: set +e; cmake --preset macos-release 2>&1 | tee configure.log; s=${PIPESTATUS[0]}; [ "$s" = 0 ] || touch configure.failed; exit $s
 
       - name: Save vcpkg packages
         if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
@@ -226,17 +226,17 @@ jobs:
 
       - name: Build
         # -k 0: report every compile error of a run, not only the first.
-        run: cmake --build --preset macos-release -- -k 0 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+        run: set +e; cmake --build --preset macos-release -- -k 0 2>&1 | tee build.log; s=${PIPESTATUS[0]}; [ "$s" = 0 ] || touch build.failed; exit $s
 
       - name: Test
-        run: ctest --preset macos-release 2>&1 | tee test.log; exit ${PIPESTATUS[0]}
+        run: set +e; ctest --preset macos-release 2>&1 | tee test.log; s=${PIPESTATUS[0]}; [ "$s" = 0 ] || touch test.failed; exit $s
 
       - name: Package
-        run: bash scripts/package-macos.sh --skip-build 2>&1 | tee package.log; exit ${PIPESTATUS[0]}
+        run: set +e; bash scripts/package-macos.sh --skip-build 2>&1 | tee package.log; s=${PIPESTATUS[0]}; [ "$s" = 0 ] || touch package.failed; exit $s
 
       - name: Report the failure
         if: failure()
-        run: for f in configure build test package; do bash scripts/ci-annotate.sh $f.log "macos $f"; done
+        run: for f in configure build test package; do [ -f $f.failed ] && bash scripts/ci-annotate.sh $f.log "macos $f"; done; true
 
       # The runners have a desktop session; the GL view may or may not start there.
       - name: Self-test of the packaged program

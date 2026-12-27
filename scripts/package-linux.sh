@@ -73,10 +73,12 @@ cat > "$build/niveleer.appdata.xml" <<EOF
     surface features in an editable history, and a path from the design to the slicer
     with print layout, print checks and 3MF export.</p>
   </description>
-  <launchable type="desktop-id">niveleer.desktop</launchable>
+  <launchable type="desktop-id">io.github.tired0racoon.niveleer.desktop</launchable>
   <url type="homepage">https://github.com/tired0racoon/niveleer</url>
   <provides><binary>niveleer</binary></provides>
-  <releases><release version="$version"/></releases>
+  <releases><release version="$version" date="$(date -u +%F)"/></releases>
+  <developer id="io.github.tired0racoon"><name>Niveleer contributors</name></developer>
+  <content_rating type="oars-1.1"/>
 </component>
 EOF
 
@@ -87,7 +89,7 @@ mkdir -p "$deb/opt" "$deb/usr/bin" "$deb/usr/share/applications" "$deb/usr/share
 cp -a "$stage" "$deb/opt/niveleer"
 ln -s /opt/niveleer/niveleer "$deb/usr/bin/niveleer"
 ln -s /opt/niveleer/niveleer-cli "$deb/usr/bin/niveleer-cli"
-cp "$build/niveleer.desktop" "$deb/usr/share/applications/niveleer.desktop"
+cp "$build/niveleer.desktop" "$deb/usr/share/applications/io.github.tired0racoon.niveleer.desktop"
 cp "$build/niveleer-mime.xml" "$deb/usr/share/mime/packages/niveleer.xml"
 cp "$build/niveleer.appdata.xml" "$deb/usr/share/metainfo/io.github.tired0racoon.niveleer.appdata.xml"
 for s in 16 32 48 128 256 512; do
@@ -128,10 +130,12 @@ tar -C "$build" --transform "s,^stage,Niveleer-$version," -czf "$dist/Niveleer-$
 appdir="$build/Niveleer.AppDir"
 rm -rf "$appdir"
 cp -a "$stage" "$appdir"
-cp "$build/niveleer.desktop" "$appdir/niveleer.desktop"
+cp "$build/niveleer.desktop" "$appdir/io.github.tired0racoon.niveleer.desktop"
 cp app/resources/niveleer-256.png "$appdir/niveleer.png"
 mkdir -p "$appdir/usr/share/metainfo"
-cp "$build/niveleer.appdata.xml" "$appdir/usr/share/metainfo/niveleer.appdata.xml"
+cp "$build/niveleer.appdata.xml" "$appdir/usr/share/metainfo/io.github.tired0racoon.niveleer.appdata.xml"
+mkdir -p "$appdir/usr/share/applications"
+cp "$build/niveleer.desktop" "$appdir/usr/share/applications/io.github.tired0racoon.niveleer.desktop"
 cat > "$appdir/AppRun" <<'EOF'
 #!/bin/sh
 here="$(dirname "$(readlink -f "$0")")"

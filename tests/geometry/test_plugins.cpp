@@ -196,6 +196,7 @@ TEST_CASE("Broken plugins are rejected without crashing", "[plugins]") {
     {
         std::ofstream(dir / "not_a_library.dll") << "this is not a shared library";
         std::ofstream(dir / "not_a_library.so") << "this is not a shared library";
+        std::ofstream(dir / "not_a_library.dylib") << "this is not a shared library";
     }
     pm.loadDirectory(dir);
     CHECK(pm.plugins().empty());
