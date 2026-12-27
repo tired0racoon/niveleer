@@ -420,6 +420,8 @@ private:
     // Two-finger swipe on a trackpad: orbits (Shift pans, Cmd zooms).
     bool trackpadScroll(QWheelEvent* e);
     void endTrackpadDrag();
+    // Hides objects whose extent is not a finite box of a sane size (after a failed frame).
+    void dropBrokenObjects();
     void updateEmptyHint();
     void requestUpdate();
     occ::handle<AIS_Shape> makeBodyPresentation(const TopoDS_Shape& shape, bool previewStyle) const;

@@ -1742,6 +1742,30 @@ int MainWindow::runSmokeTest() {
         endCommand();
     });
 
+    step("an arrow dragged towards the horizon stays near the model", [&] {
+        // Seen from the side, the X axis runs to a vanishing point: dragging its
+        // arrow past it used to send the value to thousands of metres, which
+        // broke the camera's depth range and then the picking.
+        createFeature("hole");
+        if (!commandActive()) throw std::runtime_error("hole did not start");
+        viewport_->setStandardView(V3d_XnegYneg);
+        viewport_->fitAll();
+        updatePreview();
+        pump();
+        QPointF grab, dir;
+        if (!viewport_->handleScreenAxis("center.x", grab, dir)) throw std::runtime_error("no centre arrow");
+        drag(Qt::LeftButton, grab, grab + dir * 3000.0);
+        core::Json p;
+        QString error;
+        if (!panel_->currentParams(p, error)) throw std::runtime_error("unreadable parameters");
+        const double x = evalLength(p["center"][0].is_string() ? p["center"][0].get<std::string>() : p["center"][0].dump())
+                             .value_or(0.0);
+        out << "     centre x after the drag: " << x << " mm\n";
+        if (!std::isfinite(x) || std::abs(x) > 20000) throw std::runtime_error("the drag ran off towards the horizon");
+        endCommand();
+        viewport_->setStandardView(V3d_XposYnegZpos);
+    });
+
     // Steps of the interface packages, each in its own file.
     {
         SmokeKit kit;

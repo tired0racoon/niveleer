@@ -47,6 +47,8 @@
 #include <QPointingDevice>
 
 #include <algorithm>
+#include <AIS_ListOfInteractive.hxx>
+#include <Bnd_Box.hxx>
 #include <cmath>
 #include <cmath>
 #include <cstdio>
@@ -362,11 +364,39 @@ void Viewport::paintEvent(QPaintEvent*) {
         logError(QStringLiteral("Viewport recovered from a rendering error: %1").arg(QString::fromUtf8(e.what())));
         ResetViewInput();
         endTrackpadDrag();
+        dropBrokenObjects();
         resetCamera();
         try {
             view_->Redraw();
         } catch (const Standard_Failure&) {
         }
+    }
+}
+
+// Objects whose extent is not a finite box of a sane size (NaN, infinite, or
+// far beyond any print) break the camera's depth range on every frame: they
+// leave the view, and the log says which.
+void Viewport::dropBrokenObjects() {
+    AIS_ListOfInteractive shown;
+    context_->DisplayedObjects(shown);
+    for (const occ::handle<AIS_InteractiveObject>& obj : shown) {
+        Bnd_Box box;
+        try {
+            obj->BoundingBox(box);
+        } catch (const Standard_Failure&) {
+            continue;
+        }
+        if (box.IsVoid() || box.IsOpen()) continue;
+        double x0, y0, z0, x1, y1, z1;
+        box.Get(x0, y0, z0, x1, y1, z1);
+        constexpr double kFar = 1e7;  // mm: ten kilometres
+        bool sane = true;
+        for (double v : {x0, y0, z0, x1, y1, z1}) sane = sane && std::isfinite(v) && std::abs(v) < kFar;
+        if (sane) continue;
+        logError(QStringLiteral("Viewport hid an object with a broken extent: %1 (%2 %3 %4 .. %5 %6 %7)")
+                     .arg(QString::fromUtf8(obj->DynamicType()->Name()))
+                     .arg(x0).arg(y0).arg(z0).arg(x1).arg(y1).arg(z1));
+        context_->Erase(obj, false);
     }
 }
 
@@ -623,6 +653,11 @@ void Viewport::mouseMoveEvent(QMouseEvent* e) {
                 v = handleDrag_.value0 + handleDrag_.acc;
                 v = fine ? std::round(v * 10.0) / 10.0 : std::round(v);
             } else {
+                // A drag reaches a few view widths at most: towards the horizon
+                // the point on the axis runs off to thousands of metres, and a
+                // model that far breaks the camera's depth range.
+                const double reach = 3.0 * view_->Convert(std::max(width(), height())) * devicePixelRatioF();
+                t = std::clamp(t, handleDrag_.t0 - reach, handleDrag_.t0 + reach);
                 // Snap to a step that is a few pixels long at the current zoom;
                 // Ctrl drags without snapping.
                 v = handleDrag_.value0 + (t - handleDrag_.t0) / handleDrag_.scale;
@@ -1461,9 +1496,12 @@ bool Viewport::rayParameter(const QPointF& pos, const gp_Pnt& origin, const gp_D
     const gp_Vec w0(gp_Pnt(x, y, z), origin);
     const double b = d.Dot(rayDir), dd = d.Dot(w0), e = rayDir.Dot(w0);
     const double denom = 1.0 - b * b;
-    if (denom < 1e-6) return false;  // the axis points at the viewer
+    // The ray runs almost along the axis (the axis points at the viewer, or the
+    // cursor is near the horizon of a perspective view): the nearest point on
+    // the axis is far away and jumps with every pixel, so it means nothing.
+    if (denom < 1e-3) return false;
     t = (b * e - dd) / denom;
-    return true;
+    return std::isfinite(t);
 }
 
 bool Viewport::handleScreenAxis(const std::string& key, QPointF& grab, QPointF& direction) const {
