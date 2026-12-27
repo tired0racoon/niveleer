@@ -189,7 +189,7 @@ jobs:
         if: always()
         run: |
           [ -f smoke.log ] || exit 0
-          grep -E "^FAIL|SMOKE TEST" smoke.log | sed 's/^/::warning title=linux self-test::/' | head -10
+          { grep -E "^FAIL|SMOKE TEST" smoke.log | sed 's/^/::warning title=linux self-test::/' | head -10; } || true
           if ! grep -q "SMOKE TEST PASSED" smoke.log; then
             { grep -iE "cannot|not found|error|fail" smoke.log | head -40; echo "== end"; tail -n 30 smoke.log; } > tail.log
             bash scripts/ci-annotate.sh tail.log "linux self-test"
@@ -260,13 +260,21 @@ jobs:
         timeout-minutes: 20
         run: |
           set -o pipefail
-          build/macos-release/stage/Niveleer.app/Contents/MacOS/Niveleer --smoke-test 2>&1 | tee smoke.log
+          QT_DEBUG_PLUGINS=1 build/macos-release/stage/Niveleer.app/Contents/MacOS/Niveleer --smoke-test 2>&1 | tee smoke.log
       - name: Report the self-test
         if: always()
         run: |
           [ -f smoke.log ] || exit 0
-          grep -E "^FAIL|SMOKE TEST" smoke.log | sed 's/^/::warning title=macos self-test::/' | head -10
-          grep -q "SMOKE TEST PASSED" smoke.log || tail -n 40 smoke.log | bash -c 'cat > tail.log; bash scripts/ci-annotate.sh tail.log "macos self-test"'
+          { grep -E "^FAIL|SMOKE TEST" smoke.log | sed 's/^/::warning title=macos self-test::/' | head -10; } || true
+          if ! grep -q "SMOKE TEST PASSED" smoke.log; then
+            { grep -iE "cannot|not found|error|fail|image not|Library not" smoke.log | head -40; echo "== end"; tail -n 30 smoke.log; } > tail.log
+            bash scripts/ci-annotate.sh tail.log "macos self-test"
+            # TEMPORARY: what the bundle holds and what the Qt platform plugin loads.
+            app=build/macos-release/stage/Niveleer.app/Contents
+            { ls "$app/Frameworks" | head -60; for f in "$app"/MacOS/platforms/*.dylib; do echo "== $f"; otool -L "$f"; otool -l "$f" | grep -A2 LC_RPATH; done; } > bundle.log 2>&1
+            bash scripts/ci-annotate.sh bundle.log "macos bundle"
+          fi
+          true
 
       - uses: actions/upload-artifact@v5
         with:
