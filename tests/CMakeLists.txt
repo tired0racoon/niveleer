@@ -3,7 +3,8 @@ include(Catch)
 
 add_executable(modeler_core_tests
   core/test_expression.cpp
-  core/test_document.cpp)
+  core/test_document.cpp
+  core/test_number_text.cpp)
 target_link_libraries(modeler_core_tests PRIVATE Modeler::core Catch2::Catch2WithMain)
 catch_discover_tests(modeler_core_tests)
 

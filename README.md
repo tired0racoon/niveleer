@@ -24,8 +24,9 @@ in a few clicks, with parts that print well and fit the first time ([roadmap](do
 The name comes from the surveyor's level (Russian *нивелир*), an instrument that reads true
 level. A CAD model should stay just as exact, whatever you change in it.
 
-> **Status: early development.** Windows builds (an installer and a portable ZIP) are on the
-> [releases page](https://github.com/tired0racoon/niveleer/releases); on other systems, build it from source.
+> **Status: early development.** Builds for Windows (installer, portable ZIP), Linux (.deb, AppImage)
+> and macOS (Apple Silicon, .dmg) are on the
+> [releases page](https://github.com/tired0racoon/niveleer/releases).
 > The file format and the plugin SDK may still change.
 
 ## Features
@@ -127,7 +128,24 @@ is `packaging/windows/niveleer.iss.in`, and the install rules are in `packaging/
 
 Releases are built the same way on GitHub: pushing a tag `v<version>` (matching the
 version in `CMakeLists.txt`) runs `.github/workflows/release.yml`, which attaches the
-installer and a portable ZIP to the release.
+Windows, Linux and macOS packages to the release.
+
+### Build on Linux and macOS
+
+Linux (Ubuntu 24.04 or newer) needs GCC 13, CMake, Ninja, vcpkg and the X11 development
+packages that Qt uses (see the `linux` job in `.github/workflows/release.yml` for the list).
+macOS needs Xcode's command-line tools, CMake, Ninja and vcpkg; builds are for Apple Silicon.
+
+```bash
+cmake --preset linux-release      # or macos-release; the first run builds Qt and Open CASCADE
+cmake --build --preset linux-release
+ctest --preset linux-release
+scripts/package-linux.sh --skip-build   # build/linux-release/dist: .deb, AppImage, .tar.gz
+scripts/package-macos.sh --skip-build   # build/macos-release/dist: .dmg
+```
+
+The macOS app is signed ad hoc, without an Apple Developer ID: on first start, right-click
+it and choose *Open* (or allow it in *System Settings > Privacy & Security*).
 
 ### First model in a minute
 

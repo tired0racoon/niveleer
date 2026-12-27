@@ -102,7 +102,7 @@ jobs:
           Compress-Archive -Path build/windows-msvc/stage/* -DestinationPath "dist/Niveleer-$v-windows-x64-portable.zip"
           Get-ChildItem dist
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: niveleer-windows
           path: dist/*
@@ -122,7 +122,7 @@ jobs:
           sudo apt-get install -y ninja-build autoconf autoconf-archive automake libtool pkg-config patchelf \
             bison flex gperf python3-venv xvfb xauth \
             libgl1-mesa-dev libglu1-mesa-dev libegl1-mesa-dev libx11-dev libx11-xcb-dev libxext-dev libxfixes-dev \
-            libxi-dev libxrender-dev libxkbcommon-dev libxkbcommon-x11-dev '^libxcb.*-dev'
+            libxi-dev libxrender-dev libxkbcommon-dev libxkbcommon-x11-dev '^libxcb.*-dev' libxcb-cursor0 libxcb-cursor-dev
 
       - name: Set up vcpkg
         run: |
@@ -179,7 +179,7 @@ jobs:
           grep -E "^FAIL|SMOKE TEST" smoke.log | sed 's/^/::warning title=linux self-test::/' | head -10
           grep -q "SMOKE TEST PASSED" smoke.log || tail -n 40 smoke.log | bash -c 'cat > tail.log; bash scripts/ci-annotate.sh tail.log "linux self-test"'
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: niveleer-linux
           path: build/linux-release/dist/*
@@ -225,7 +225,8 @@ jobs:
           key: vcpkg-macos-release-${{ hashFiles('vcpkg.json', 'triplets/*') }}-${{ github.sha }}
 
       - name: Build
-        run: cmake --build --preset macos-release 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+        # -k 0: report every compile error of a run, not only the first.
+        run: cmake --build --preset macos-release -- -k 0 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
 
       - name: Test
         run: ctest --preset macos-release 2>&1 | tee test.log; exit ${PIPESTATUS[0]}
@@ -251,7 +252,7 @@ jobs:
           grep -E "^FAIL|SMOKE TEST" smoke.log | sed 's/^/::warning title=macos self-test::/' | head -10
           grep -q "SMOKE TEST PASSED" smoke.log || tail -n 40 smoke.log | bash -c 'cat > tail.log; bash scripts/ci-annotate.sh tail.log "macos self-test"'
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: niveleer-macos
           path: build/macos-release/dist/*
@@ -262,7 +263,7 @@ jobs:
     needs: [windows, linux, macos]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
           path: dist
           merge-multiple: true

@@ -26,8 +26,9 @@ Qt 6, возможности расширяются плагинами. Глав
 Название — от нивелира, геодезического прибора, который показывает истинный уровень.
 Модель в CAD должна оставаться такой же точной, что бы в ней ни меняли.
 
-> **Статус: ранняя разработка.** Сборки для Windows (инсталлятор и портативный ZIP) лежат на
-> [странице релизов](https://github.com/tired0racoon/niveleer/releases); на других системах программу собирают из исходников.
+> **Статус: ранняя разработка.** Сборки для Windows (инсталлятор, портативный ZIP), Linux (.deb,
+> AppImage) и macOS (Apple Silicon, .dmg) лежат на
+> [странице релизов](https://github.com/tired0racoon/niveleer/releases).
 > Формат файлов и SDK плагинов ещё могут меняться.
 
 ## Возможности
@@ -135,7 +136,26 @@ scripts\package.bat                    # -> build\windows-msvc\installer\Nivelee
 
 Релизы на GitHub собираются так же: тег `v<версия>` (совпадающий с версией в
 `CMakeLists.txt`) запускает `.github/workflows/release.yml`, который прикладывает к релизу
-инсталлятор и портативный ZIP.
+пакеты для Windows, Linux и macOS.
+
+### Сборка под Linux и macOS
+
+Для Linux (Ubuntu 24.04 или новее) нужны GCC 13, CMake, Ninja, vcpkg и пакеты разработки
+X11, которые использует Qt (список — в задаче `linux` файла `.github/workflows/release.yml`).
+Для macOS нужны инструменты командной строки Xcode, CMake, Ninja и vcpkg; сборка — для
+процессоров Apple Silicon.
+
+```bash
+cmake --preset linux-release      # или macos-release; первый запуск собирает Qt и Open CASCADE
+cmake --build --preset linux-release
+ctest --preset linux-release
+scripts/package-linux.sh --skip-build   # build/linux-release/dist: .deb, AppImage, .tar.gz
+scripts/package-macos.sh --skip-build   # build/macos-release/dist: .dmg
+```
+
+Приложение для macOS подписано без сертификата Apple Developer: при первом запуске
+щёлкните по нему правой кнопкой и выберите «Открыть» (или разрешите запуск в «Системных
+настройках → Конфиденциальность и безопасность»).
 
 ### Первая модель за минуту
 

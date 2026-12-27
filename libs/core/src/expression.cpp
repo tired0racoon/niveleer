@@ -13,6 +13,7 @@
 //
 // SPDX-License-Identifier: MIT
 #include "modeler/core/expression.h"
+#include "modeler/core/number_text.h"
 
 #include <algorithm>
 #include <cctype>
@@ -167,11 +168,11 @@ private:
     }
 
     NodePtr parseNumber() {
-        // from_chars is locale-independent ('.' is always the decimal separator).
+        // parseDouble is locale-independent ('.' is always the decimal separator).
         const char* begin = s_.data() + pos_;
         double v = 0.0;
-        auto [end, ec] = std::from_chars(begin, s_.data() + s_.size(), v);
-        if (ec != std::errc() || end == begin) fail("invalid number");
+        const char* end = parseDouble(begin, s_.data() + s_.size(), v);
+        if (!end) fail("invalid number");
         pos_ += static_cast<std::size_t>(end - begin);
         auto n = std::make_shared<Expression::Node>();
         n->kind = Expression::Node::Kind::Number;

@@ -2,6 +2,7 @@
 #include "modeler/print/threemf.h"
 
 #include "util.h"
+#include "modeler/core/number_text.h"
 #include "xml.h"
 
 #include <algorithm>
@@ -23,9 +24,7 @@ constexpr const char* kOrcaConfig = "Metadata/model_settings.config";
 // once a GUI toolkit has set the user's locale).
 void appendNumber(std::string& out, double v, int precision) {
     if (std::abs(v) < 1e-12 || !std::isfinite(v)) v = 0;
-    char buf[64];
-    const auto r = std::to_chars(buf, buf + sizeof buf, v, std::chars_format::general, precision);
-    out.append(buf, r.ptr);
+    out += core::formatDouble(v, precision);
 }
 
 std::string transformText(const Matrix4& m) {
@@ -46,9 +45,9 @@ Matrix4 transformFromText(const std::string& s) {
     const char* end = s.data() + s.size();
     for (int i = 0; i < 12; ++i) {
         while (p < end && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')) ++p;
-        const auto r = std::from_chars(p, end, v[i]);
-        if (r.ec != std::errc()) throw std::runtime_error("3MF: bad transform '" + s + "'");
-        p = r.ptr;
+        const char* next = core::parseDouble(p, end, v[i]);
+        if (!next) throw std::runtime_error("3MF: bad transform '" + s + "'");
+        p = next;
     }
     Matrix4 m = identityMatrix();
     const int order[12] = {0, 4, 8, 1, 5, 9, 2, 6, 10, 3, 7, 11};
@@ -251,7 +250,7 @@ ThreeMfReadResult readThreeMf(const std::filesystem::path& path) {
     auto toFloat = [](const std::map<std::string, std::string>& a, const char* key) {
         auto it = a.find(key);
         double v = 0;
-        if (it == a.end() || std::from_chars(it->second.data(), it->second.data() + it->second.size(), v).ec != std::errc())
+        if (it == a.end() || !core::parseDouble(it->second.data(), it->second.data() + it->second.size(), v))
             throw std::runtime_error(std::string("3MF: vertex without a valid '") + key + "'");
         return static_cast<float>(v);
     };

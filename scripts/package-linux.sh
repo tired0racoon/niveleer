@@ -59,15 +59,37 @@ cat > "$build/niveleer-mime.xml" <<'EOF'
 </mime-info>
 EOF
 
+cat > "$build/niveleer.appdata.xml" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.tired0racoon.niveleer</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Niveleer</name>
+  <summary>Parametric 3D CAD for 3D printing</summary>
+  <summary xml:lang="ru">Параметрическая 3D САПР для 3D-печати</summary>
+  <description>
+    <p>Niveleer is an open-source parametric CAD: sketches with constraints, solid and
+    surface features in an editable history, and a path from the design to the slicer
+    with print layout, print checks and 3MF export.</p>
+  </description>
+  <launchable type="desktop-id">niveleer.desktop</launchable>
+  <url type="homepage">https://github.com/tired0racoon/niveleer</url>
+  <provides><binary>niveleer</binary></provides>
+  <releases><release version="$version"/></releases>
+</component>
+EOF
+
 # ----- .deb -----
 deb="$build/deb"
 rm -rf "$deb"
-mkdir -p "$deb/opt" "$deb/usr/bin" "$deb/usr/share/applications" "$deb/usr/share/mime/packages" "$deb/DEBIAN"
+mkdir -p "$deb/opt" "$deb/usr/bin" "$deb/usr/share/applications" "$deb/usr/share/mime/packages" "$deb/usr/share/metainfo" "$deb/DEBIAN"
 cp -a "$stage" "$deb/opt/niveleer"
 ln -s /opt/niveleer/niveleer "$deb/usr/bin/niveleer"
 ln -s /opt/niveleer/niveleer-cli "$deb/usr/bin/niveleer-cli"
 cp "$build/niveleer.desktop" "$deb/usr/share/applications/niveleer.desktop"
 cp "$build/niveleer-mime.xml" "$deb/usr/share/mime/packages/niveleer.xml"
+cp "$build/niveleer.appdata.xml" "$deb/usr/share/metainfo/io.github.tired0racoon.niveleer.appdata.xml"
 for s in 16 32 48 128 256 512; do
   mkdir -p "$deb/usr/share/icons/hicolor/${s}x${s}/apps"
   cp "app/resources/niveleer-$s.png" "$deb/usr/share/icons/hicolor/${s}x${s}/apps/niveleer.png"
@@ -108,6 +130,8 @@ rm -rf "$appdir"
 cp -a "$stage" "$appdir"
 cp "$build/niveleer.desktop" "$appdir/niveleer.desktop"
 cp app/resources/niveleer-256.png "$appdir/niveleer.png"
+mkdir -p "$appdir/usr/share/metainfo"
+cp "$build/niveleer.appdata.xml" "$appdir/usr/share/metainfo/niveleer.appdata.xml"
 cat > "$appdir/AppRun" <<'EOF'
 #!/bin/sh
 here="$(dirname "$(readlink -f "$0")")"
