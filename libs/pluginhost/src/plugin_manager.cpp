@@ -265,7 +265,12 @@ PluginManager::PluginManager(LogSink log) : impl_(std::make_unique<Impl>()) { im
 
 PluginManager::~PluginManager() {
     for (auto it = impl_->loadOrder.rbegin(); it != impl_->loadOrder.rend(); ++it) {
-        if (PluginRecord* r = find(*it); r && r->loaded) stop(*r);
+        if (PluginRecord* r = find(*it); r && r->loaded) {
+            try {
+                stop(*r);
+            } catch (...) {  // a destructor must not throw
+            }
+        }
 #if defined(_WIN32)
         // Windows keeps a loaded DLL's file locked: free it, so the file can be removed.
         if (auto lib = impl_->libs.find(*it); lib != impl_->libs.end()) closeLib(lib->second.handle);

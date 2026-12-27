@@ -238,9 +238,10 @@ private:
     core::UndoStack undo_{doc_};
     features::FeatureRegistry registry_ = features::FeatureRegistry::withBuiltins();
     features::Model model_{doc_, registry_};
-    pluginhost::PluginManager plugins_;
     // Commands described as data: the built-in printing packages and plugins (SDK v4).
+    // Declared before plugins_, which takes its commands back when it is destroyed.
     features::CommandRegistry commands_;
+    pluginhost::PluginManager plugins_;
     QTabWidget* ribbon_ = nullptr;
     RenderPanel* renderPanel_ = nullptr;
     std::set<std::string> hidden_;

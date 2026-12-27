@@ -320,7 +320,10 @@ MainWindow::MainWindow(QWidget* parent)
     refresh();
 }
 
-MainWindow::~MainWindow() = default;
+MainWindow::~MainWindow() {
+    // Plugin features and commands leave the registries while both still exist.
+    plugins_.detach();
+}
 
 // ----- UI construction -----
 
