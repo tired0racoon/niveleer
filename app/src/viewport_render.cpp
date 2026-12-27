@@ -461,8 +461,11 @@ QImage Viewport::renderImage(int width, int height, int frames, const std::funct
     cview->FBORelease(fbo);
     view_->Camera()->SetAspect(aspect);
     for (auto& b : navBalls_) context_->Display(b.ais, AIS_Shaded, 0, false);
-    for (auto& a : navDecor_) context_->Display(a, AIS_WireFrame, -1, false);
-    for (auto& l : navLabels_) context_->Display(l.ais, 0, -1, false);
+    for (auto& a : navDecor_) context_->Display(a, AIS_Shaded, -1, false);
+    for (auto& l : navLabels_) {
+        context_->Display(l.ais, 0, -1, false);
+        context_->SetDisplayPriority(l.ais, Graphic3d_DisplayPriority_Topmost);
+    }
     render_.frames = 0;
     if (!wasOn) setRenderMode(false);
     else if (render_.timer) render_.timer->start();
@@ -478,7 +481,7 @@ QImage Viewport::renderImage(int width, int height, int frames, const std::funct
 std::string Viewport::bodyAt(const QPoint& pos) {
     if (!view_) return {};
     const double r = devicePixelRatioF();
-    context_->MoveTo(int(pos.x() * r), int(pos.y() * r), view_, false);
+    pickAt(NCollection_Vec2<int>(int(pos.x() * r), int(pos.y() * r)));
     std::string id;
     if (context_->HasDetected()) {
         const occ::handle<AIS_InteractiveObject> obj = context_->DetectedInteractive();

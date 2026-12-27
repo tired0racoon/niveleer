@@ -381,6 +381,7 @@ signals:
     void surfaceDropped(const QString& payload, const std::string& bodyId);
 
 protected:
+    bool event(QEvent*) override;  // trackpad pinch and smart zoom (native gestures)
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;
     void showEvent(QShowEvent*) override;
@@ -409,6 +410,16 @@ private:
     void selectSubItem(const PickedItem& item);
     void forgetDetection();
     void resetCamera();
+    void resizeLater();  // resize the GL drawable again once the native view has its size
+    // Picks what is under a device-pixel point; false (nothing detected) when
+    // OCCT fails, e.g. on a degenerate camera, instead of throwing.
+    bool pickAt(const NCollection_Vec2<int>& p);
+    // A camera that cannot be drawn (non-finite or extreme zoom) is replaced
+    // by the last good one before a frame is drawn.
+    void guardCamera();
+    // Two-finger swipe on a trackpad: orbits (Shift pans, Cmd zooms).
+    bool trackpadScroll(QWheelEvent* e);
+    void endTrackpadDrag();
     void updateEmptyHint();
     void requestUpdate();
     occ::handle<AIS_Shape> makeBodyPresentation(const TopoDS_Shape& shape, bool previewStyle) const;
@@ -526,6 +537,13 @@ private:
     gp_Dir navLabelDir_, navLabelUp_;
     void updateNavigatorLabels(bool force = false);
     int navPressed_ = -1;
+    occ::handle<Graphic3d_Camera> goodCamera_;  // the last camera that could be drawn
+    struct TrackpadDrag {
+        bool active = false;
+        QPointF pos;  // virtual cursor of the orbit or pan, in widget pixels
+        Aspect_VKeyFlags flags = 0;
+    } trackpad_;
+    QTimer* trackpadEnd_ = nullptr;  // ends the drag when the swipe events stop
     bool navDragging_ = false;
     QPointF navPressPos_;
 
