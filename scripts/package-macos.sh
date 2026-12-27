@@ -37,6 +37,25 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/niveleer.icns"
 
+# Libraries that only the Qt plugins load are not in the install set: copy every
+# @rpath library that is still missing from vcpkg, until nothing is.
+vcpkg_lib="$build/vcpkg_installed/arm64-osx-dynamic-release/lib"
+for round in 1 2 3 4 5; do
+  missing=$(for f in "$macos"/Niveleer "$macos"/niveleer-cli "$macos"/platforms/*.dylib "$macos"/styles/*.dylib \
+                     "$frameworks"/*.dylib; do
+              [ -f "$f" ] && otool -L "$f" | awk 'NR>1 && $1 ~ /^@rpath\// {sub("@rpath/","",$1); print $1}'
+            done | sort -u | while read -r name; do [ -e "$frameworks/$name" ] || echo "$name"; done || true)
+  [ -z "$missing" ] && break
+  for name in $missing; do
+    if [ -e "$vcpkg_lib/$name" ]; then
+      echo "bundling $name"
+      cp -a "$vcpkg_lib/$name" "$frameworks/"
+      real=$(cd "$vcpkg_lib" && realpath "$name")
+      [ -e "$frameworks/$(basename "$real")" ] || cp -a "$real" "$frameworks/"
+    fi
+  done
+done
+
 # Qt's plugins come with RPATHs into the vcpkg tree; let them find Frameworks/.
 for f in "$macos"/platforms/*.dylib "$macos"/styles/*.dylib; do
   [ -f "$f" ] || continue

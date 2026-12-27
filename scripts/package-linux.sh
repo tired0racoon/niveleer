@@ -23,6 +23,25 @@ rm -rf "$stage" "$dist"
 mkdir -p "$dist"
 cmake --install "$build" --prefix "$stage" --component app
 
+# Libraries that only the Qt plugins load (libQt6XcbQpa, ...) are not in the
+# install set: copy whatever is still missing from vcpkg, until nothing is.
+vcpkg_lib="$build/vcpkg_installed/x64-linux-dynamic-release/lib"
+for round in 1 2 3 4 5; do
+  missing=$(for f in "$stage"/niveleer "$stage"/niveleer-cli "$stage"/platforms/*.so "$stage"/styles/*.so \
+                     "$stage"/plugins/*.so "$stage"/lib/*.so*; do
+              [ -f "$f" ] && LD_LIBRARY_PATH="$stage/lib" ldd "$f" 2>/dev/null | awk '/not found/ {print $1}'
+            done | sort -u || true)
+  [ -z "$missing" ] && break
+  for name in $missing; do
+    if [ -e "$vcpkg_lib/$name" ]; then
+      echo "bundling $name"
+      cp -a "$vcpkg_lib/$name" "$stage/lib/"
+      real=$(readlink -f "$vcpkg_lib/$name")
+      [ "$real" != "$vcpkg_lib/$name" ] && cp -a "$real" "$stage/lib/"
+    fi
+  done
+done
+
 # Qt's plugins come with RPATHs into the vcpkg tree; point them at lib/.
 for f in "$stage"/platforms/*.so "$stage"/styles/*.so; do
   [ -f "$f" ] && patchelf --set-rpath '$ORIGIN/../lib' "$f"
