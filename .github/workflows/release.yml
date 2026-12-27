@@ -10,9 +10,10 @@ name: Release
 on:
   push:
     tags: ['v*']
-    # TEMPORARY while the Linux and macOS packages are brought up: also on pushes to main
-    # (caches made on main are the ones a tag run can reuse).
+    # Also on main when the dependencies or this file change: caches made on main are
+    # the ones a tag run can reuse. (Path filters do not apply to tags.)
     branches: [main]
+    paths: [vcpkg.json, vcpkg-configuration.json, 'triplets/**', CMakePresets.json, .github/workflows/release.yml]
   workflow_dispatch:
 
 permissions:
