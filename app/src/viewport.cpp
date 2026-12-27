@@ -23,6 +23,7 @@
 #include <Prs3d_Drawer.hxx>
 #include <Prs3d_LineAspect.hxx>
 #include <Prs3d_ShadingAspect.hxx>
+#include <QCoreApplication>
 #include <QTimer>
 #include <Quantity_Color.hxx>
 #include <SelectMgr_EntityOwner.hxx>
@@ -33,6 +34,7 @@
 #include <Graphic3d_Camera.hxx>
 #include <Image_PixMap.hxx>
 #include <cstring>
+#include <stdexcept>
 #include <V3d_AmbientLight.hxx>
 #include <V3d_ImageDumpOptions.hxx>
 #include <V3d_DirectionalLight.hxx>
@@ -196,7 +198,12 @@ void Viewport::initViewer() {
     wnd->SetNativeHandle((Aspect_Drawable)winId());  // WId is an integer or pointer per platform
     const double r = devicePixelRatioF();
     wnd->SetSize(std::max(1, static_cast<int>(width() * r)), std::max(1, static_cast<int>(height() * r)));
-    view_->SetWindow(wnd);
+    try {
+        view_->SetWindow(wnd);
+    } catch (const std::exception& e) {
+        throw std::runtime_error(
+            QCoreApplication::translate("Application", "The 3D view could not start: OpenGL is not available (%1).").arg(QString::fromUtf8(e.what())).toStdString());
+    }
     applyBackground();
     view_->SetProj(V3d_XposYnegZpos);
     applyProjection();

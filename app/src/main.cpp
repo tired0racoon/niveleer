@@ -19,8 +19,10 @@
 #include <QTranslator>
 
 #include <clocale>
+#include <cstdio>
 #include <exception>
 #include <memory>
+#include <string>
 
 #if defined(_WIN32)
 #  include <windows.h>
@@ -191,7 +193,20 @@ int main(int argc, char** argv) {
     }
 
     std::set_terminate([] {
-        appendLog("std::terminate called");
+        // Say what escaped: the message is all a report from the field may carry.
+        std::string what = "std::terminate called";
+        if (const std::exception_ptr e = std::current_exception()) {
+            try {
+                std::rethrow_exception(e);
+            } catch (const std::exception& x) {
+                what += std::string(": ") + x.what();
+            } catch (...) {
+                what += ": unknown exception";
+            }
+        }
+        std::fprintf(stderr, "%s\n", what.c_str());
+        std::fflush(stderr);
+        appendLog(QString::fromStdString(what));
         std::abort();
     });
 
@@ -236,7 +251,22 @@ int main(int argc, char** argv) {
                             Qt::AlignRight | Qt::AlignBottom, QColor(255, 255, 255, 150));
         app.processEvents();
     }
-    modeler::app::MainWindow w;
+    std::unique_ptr<modeler::app::MainWindow> window;
+    try {
+        window = std::make_unique<modeler::app::MainWindow>();
+    } catch (const std::exception& e) {
+        // Most often the 3D view: no OpenGL on this computer or in this session.
+        const QString what = QString::fromUtf8(e.what());
+        appendLog("Start-up failed: " + what);
+        std::fprintf(stderr, "Start-up failed: %s\n", e.what());
+        if (splash) splash->close();
+        if (!scripted)
+            QMessageBox::critical(nullptr, QStringLiteral("Niveleer"),
+                                  QCoreApplication::translate("Application", "Niveleer could not start:\n%1\n\nDetails: %2")
+                                      .arg(what, QDir::toNativeSeparators(logPath())));
+        return 1;
+    }
+    modeler::app::MainWindow& w = *window;
     // `--customize design.mdl`: only the Customize window (U3b).
     if (const int i = args.indexOf("--customize"); i >= 0 && i + 1 < args.size()) {
         if (splash) splash->close();
