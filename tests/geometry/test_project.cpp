@@ -6,6 +6,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <clocale>
 #include <filesystem>
 #include <fstream>
 
@@ -96,6 +97,30 @@ TEST_CASE("designs can be copied, imported and removed", "[project]") {
     CHECK(!p.design(c));
     CHECK(fs::exists(dir / ".trash" / c / "v0001.mdl"));
     CHECK(p.designs().size() == 2);
+}
+
+TEST_CASE("design folders stay ASCII under a UTF-8 C locale", "[project]") {
+    // The GUI runs with the system's C locale (Qt sets it); on macOS a UTF-8
+    // locale made isalnum/tolower take Cyrillic bytes and write invalid names.
+    const std::string saved = std::setlocale(LC_CTYPE, nullptr);
+    bool utf8 = false;
+    for (const char* name : {"ru_RU.UTF-8", "en_US.UTF-8", "C.UTF-8"}) utf8 = utf8 || std::setlocale(LC_CTYPE, name);
+    const fs::path dir = scratch("locale");
+    io::Project p = io::Project::create(dir, "P");
+    std::string a, b;
+    try {
+        a = p.addDesign("Новый дизайн");
+        b = p.addDesign("Bracket Деталь v2");
+    } catch (...) {
+        std::setlocale(LC_CTYPE, saved.c_str());
+        throw;
+    }
+    std::setlocale(LC_CTYPE, saved.c_str());
+    INFO("UTF-8 locale available: " << utf8);
+    CHECK(a == "design");
+    CHECK(b == "bracket-v2");
+    CHECK(fs::is_directory(p.design(a)->dir));
+    CHECK(p.design(a)->name == "Новый дизайн");
 }
 
 TEST_CASE("version files added by hand are found, a damaged list is survived", "[project]") {
