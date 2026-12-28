@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 #include "printer_dialog.h"
 
+#include "panel_figures.h"
 #include "print_text.h"
 #include "theme.h"
 
-#include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -12,18 +12,20 @@
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QFileInfo>
-#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace modeler::app {
@@ -69,6 +71,17 @@ void swatch(QPushButton* b, const QString& color) {
     b->setText(color.toUpper());
 }
 
+QIcon smallPicture(const std::function<void(QPainter&, const QRectF&)>& paint) {
+    QPixmap pm(60, 44);
+    pm.setDevicePixelRatio(2);
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    paint(p, QRectF(0, 0, 30, 22));
+    p.end();
+    return ui::pictureIcon(pm);
+}
+
 }  // namespace
 
 ProfilesDialog::ProfilesDialog(const QString& userDir, const std::string& printerId, const std::string& materialId,
@@ -93,23 +106,27 @@ ProfilesDialog::ProfilesDialog(const QString& userDir, const std::string& printe
     auto* where = new QLabel(pt("Your profiles are saved in %1").arg(QDir::toNativeSeparators(userDir_)), this);
     where->setWordWrap(true);
     where->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    theme::style(where, "color: {muted}; font-size: 8pt;");
+    theme::style(where, "color: {subtle};");
     v->addWidget(where);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     buttons->button(QDialogButtonBox::Close)->setText(pt("Close"));
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::accept);
     v->addWidget(buttons);
     for (Kind k : {Printers, Materials, Processes}) fillList(k, chosen_[k]);
-    resize(720, 520);
+    resize(820, 680);
 }
 
 QWidget* ProfilesDialog::createPage(Kind kind) {
     Page& pg = pages_[kind];
     auto* page = new QWidget;
     auto* h = new QHBoxLayout(page);
+    h->setSpacing(ui::kSectionGap);
     auto* left = new QVBoxLayout;
     pg.list = new QListWidget(page);
-    pg.list->setMinimumWidth(220);
+    pg.list->setFixedWidth(240);
+    pg.list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    ui::makePictureList(pg.list);
+    pg.list->setIconSize({30, 22});
     left->addWidget(pg.list, 1);
     auto* row = new QHBoxLayout;
     pg.duplicate = new QPushButton(pt("Duplicate"), page);
@@ -120,67 +137,108 @@ QWidget* ProfilesDialog::createPage(Kind kind) {
     left->addLayout(row);
     h->addLayout(left);
 
+    // The profile as a whole: its picture, name and state.
     auto* right = new QVBoxLayout;
-    pg.note = new QLabel(page);
-    pg.note->setWordWrap(true);
-    theme::style(pg.note, "color: {muted};");
-    right->addWidget(pg.note);
+    auto* head = new QHBoxLayout;
+    head->setSpacing(ui::kSectionGap);
+    std::function<std::optional<double>(const std::string&)> read = [this, kind](const std::string& key) -> std::optional<double> {
+        const Page& p = pages_[kind];
+        if (key == "round") return bedShape_ && bedShape_->current() == "round" ? 1.0 : 0.0;
+        if (auto it = p.numbers.find(key); it != p.numbers.end()) return it->second->value();
+        if (auto it = p.integers.find(key); it != p.integers.end()) return it->second->value();
+        return std::nullopt;
+    };
+    ui::Figure whole = kind == Printers    ? ui::figures::value("printer", "", read)
+                       : kind == Processes ? ui::figures::value("process", "", read)
+                                           : ui::Figure([this](QPainter& p, const QRectF& r, bool) { ui::figures::spool(p, r, QColor(color_)); });
+    pg.picture = new ui::FigureView(std::move(whole), nullptr, page, QSize(170, 122));
+    head->addWidget(pg.picture, 0, Qt::AlignTop);
+    auto* about = new QVBoxLayout;
+    pg.name = new QLineEdit(page);
+    pg.name->setToolTip(pt("Name"));
+    QFont nf = pg.name->font();
+    nf.setBold(true);
+    pg.name->setFont(nf);
+    about->addWidget(pg.name);
+    pg.note = ui::note({}, page);
+    about->addWidget(pg.note);
+    about->addStretch(1);
+    pg.use = new QPushButton(pt("Use for This Design"), page);
+    pg.use->setToolTip(pt("The design is printed with this profile"));
+    ui::makePrimary(pg.use);
+    about->addWidget(pg.use, 0, Qt::AlignLeft);
+    head->addLayout(about, 1);
+    right->addLayout(head);
+
+    // Its values, two beside each other.
     pg.form = new QWidget(page);
-    auto* f = new QFormLayout(pg.form);
-    pg.name = new QLineEdit(pg.form);
-    f->addRow(pt("Name"), pg.name);
+    auto* f = new QVBoxLayout(pg.form);
+    f->setContentsMargins(0, 0, 0, 0);
+    f->setSpacing(ui::kGap);
+    QLayout* group = nullptr;
+    auto section = [&](const QString& title) {
+        f->addWidget(ui::sectionTitle(title, pg.form));
+        auto* host = new QWidget(pg.form);
+        group = ui::wrapping(host, 240);
+        f->addWidget(host);
+    };
+    const char* drawings = kind == Printers ? "printer" : kind == Materials ? "material" : "process";
+    auto field = [&](const std::string& key, const QString& label, QWidget* editor) {
+        auto* w = new ui::FigureField(label, ui::figures::value(drawings, key, read), editor, pg.form);
+        w->setMinimumWidth(228);
+        pg.fields[key] = w;
+        group->addWidget(w);
+    };
     auto add = [&](const std::string& key, const QString& label, QDoubleSpinBox* box) {
-        pg.numbers[key] = box;
-        f->addRow(label, box);
+        pg.numbers[key] = ui::number(box);
+        field(key, label, box);
         connect(box, &QDoubleSpinBox::valueChanged, this, [this, kind] { markDirty(kind); });
     };
     auto addInt = [&](const std::string& key, const QString& label, QSpinBox* box) {
-        pg.integers[key] = box;
-        f->addRow(label, box);
+        pg.integers[key] = ui::number(box);
+        field(key, label, box);
         connect(box, &QSpinBox::valueChanged, this, [this, kind] { markDirty(kind); });
     };
+    auto cards = [&](std::initializer_list<std::array<QString, 3>> options) {
+        auto* c = new ui::ChoiceCards(pg.form);
+        for (const auto& o : options) c->add(o[0], o[1], ui::figures::picture(o[2].toStdString()));
+        c->setCompact(true);
+        f->addWidget(c);
+        return c;
+    };
     if (kind == Printers) {
-        bedShape_ = new QComboBox(pg.form);
-        bedShape_->addItem(pt("Rectangular"), "rectangular");
-        bedShape_->addItem(pt("Round"), "circular");
-        f->addRow(pt("Bed shape"), bedShape_);
-        connect(bedShape_, &QComboBox::currentIndexChanged, this, [this] {
-            const bool round = bedShape_->currentIndex() == 1;
-            if (auto* l = qobject_cast<QFormLayout*>(pages_[Printers].form->layout())) {
-                l->setRowVisible(pages_[Printers].numbers["bedY"], !round);
-                if (auto* label = qobject_cast<QLabel*>(l->labelForField(pages_[Printers].numbers["bedX"])))
-                    label->setText(round ? pt("Bed diameter") : pt("Bed width (X)"));
-            }
+        f->addWidget(ui::sectionTitle(pt("Bed shape"), pg.form));
+        bedShape_ = cards({{"rectangular", pt("Rectangular"), "bed-rectangular"}, {"round", pt("Round"), "bed-round"}});
+        connect(bedShape_, &ui::ChoiceCards::chosen, this, [this] {
+            showBedShape();
             markDirty(Printers);
         });
+        section(pt("Size"));
         add("bedX", pt("Bed width (X)"), number(20, 2000, 1, "mm"));
         add("bedY", pt("Bed depth (Y)"), number(20, 2000, 1, "mm"));
         add("bedZ", pt("Build height (Z)"), number(10, 2000, 1, "mm"));
+        section(pt("Nozzle and layers"));
         add("nozzle", pt("Nozzle diameter"), number(0.1, 2.0, 2, "mm", 0.05));
         add("minLayer", pt("Thinnest layer"), number(0.01, 1.0, 2, "mm", 0.02));
         add("maxLayer", pt("Thickest layer"), number(0.01, 2.0, 2, "mm", 0.02));
+        section(pt("Several plates"));
         addInt("maxPlates", pt("Plates at most"), integer(1, 64));
-        originCenter_ = new QCheckBox(pt("Slicer origin at the bed centre"), pg.form);
-        f->addRow(QString(), originCenter_);
-        connect(originCenter_, &QCheckBox::toggled, this, [this] { markDirty(Printers); });
+        f->addWidget(ui::sectionTitle(pt("Origin in the slicer"), pg.form));
+        origin_ = cards({{"corner", pt("Corner"), "origin-corner"}, {"centre", pt("Centre"), "origin-centre"}});
+        connect(origin_, &ui::ChoiceCards::chosen, this, [this] { markDirty(Printers); });
     } else if (kind == Materials) {
+        auto* look = new QHBoxLayout;
         family_ = new QComboBox(pg.form);
         for (const char* fam : {"PLA", "PETG", "ABS", "ASA", "TPU", "PA", "Other"}) family_->addItem(fam, fam);
-        f->addRow(pt("Material type"), family_);
-        connect(family_, &QComboBox::currentIndexChanged, this, [this] { markDirty(Materials); });
-        add("density", pt("Density"), number(0.3, 10, 3, "g/cm³", 0.01));
-        add("filament", pt("Filament diameter"), number(1.0, 3.5, 2, "mm", 0.05));
-        add("cost", pt("Price per kg"), number(0, 100000, 2, ""));
-        currency_ = new QLineEdit(pg.form);
-        currency_->setPlaceholderText(pt("e.g. EUR"));
-        currency_->setMaxLength(8);
-        f->addRow(pt("Currency"), currency_);
-        connect(currency_, &QLineEdit::editingFinished, this, [this] { markDirty(Materials); });
-        add("shrinkXY", pt("Shrinkage across layers"), number(0, 10, 2, "%", 0.05));
-        add("shrinkZ", pt("Shrinkage in height"), number(0, 10, 2, "%", 0.05));
-        add("clearance", pt("Fit clearance"), number(0, 2, 2, "mm", 0.05));
+        family_->setToolTip(pt("Material type"));
         colorButton_ = new QPushButton(pg.form);
-        f->addRow(pt("Colour"), colorButton_);
+        colorButton_->setToolTip(pt("Colour"));
+        look->addWidget(ui::number(family_));
+        look->addWidget(colorButton_);
+        look->addStretch(1);
+        f->addWidget(ui::sectionTitle(pt("Material type"), pg.form));
+        f->addLayout(look);
+        connect(family_, &QComboBox::currentIndexChanged, this, [this] { markDirty(Materials); });
         connect(colorButton_, &QPushButton::clicked, this, [this] {
             const QColor c = QColorDialog::getColor(QColor(color_), this, pt("Material colour"));
             if (!c.isValid()) return;
@@ -188,20 +246,44 @@ QWidget* ProfilesDialog::createPage(Kind kind) {
             swatch(colorButton_, color_);
             markDirty(Materials);
         });
+        section(pt("Filament"));
+        add("density", pt("Density"), number(0.3, 10, 3, "g/cm³", 0.01));
+        add("filament", pt("Filament diameter"), number(1.0, 3.5, 2, "mm", 0.05));
+        auto* price = number(0, 100000, 2, "");
+        price->setFixedWidth(76);
+        pg.numbers["cost"] = price;
+        connect(price, &QDoubleSpinBox::valueChanged, this, [this] { markDirty(Materials); });
+        currency_ = new QLineEdit(pg.form);
+        currency_->setPlaceholderText("EUR");
+        currency_->setToolTip(pt("Currency"));
+        currency_->setMaxLength(8);
+        currency_->setFixedWidth(ui::kNumberWidth - 76 - 4);
+        connect(currency_, &QLineEdit::editingFinished, this, [this] { markDirty(Materials); });
+        auto* both = new QWidget(pg.form);
+        auto* bl = new QHBoxLayout(both);
+        bl->setContentsMargins(0, 0, 0, 0);
+        bl->setSpacing(4);
+        bl->addWidget(price);
+        bl->addWidget(currency_);
+        field("cost", pt("Price per kg"), ui::number(both));
+        section(pt("Fits and shrinkage"));
+        add("clearance", pt("Fit clearance"), number(0, 2, 2, "mm", 0.05));
+        add("shrinkXY", pt("Shrinkage across layers"), number(0, 10, 2, "%", 0.05));
+        add("shrinkZ", pt("Shrinkage in height"), number(0, 10, 2, "%", 0.05));
     } else {
+        section(pt("Layers"));
         add("layer", pt("Layer height"), number(0.01, 2.0, 2, "mm", 0.02));
-        add("lineWidth", pt("Line width (0 = automatic)"), number(0, 3.0, 2, "mm", 0.05));
+        add("lineWidth", pt("Line width"), number(0, 3.0, 2, "mm", 0.05));
+        pg.numbers["lineWidth"]->setSpecialValueText(pt("Automatic"));
+        section(pt("Shell and infill"));
         addInt("walls", pt("Walls"), integer(0, 50));
         addInt("top", pt("Top layers"), integer(0, 100));
         addInt("bottom", pt("Bottom layers"), integer(0, 100));
         add("infill", pt("Infill"), number(0, 100, 0, "%", 5));
     }
     connect(pg.name, &QLineEdit::editingFinished, this, [this, kind] { markDirty(kind); });
-    right->addWidget(pg.form);
-    right->addStretch(1);
-    pg.use = new QPushButton(pt("Use for This Design"), page);
-    pg.use->setToolTip(pt("The design is printed with this profile"));
-    right->addWidget(pg.use, 0, Qt::AlignRight);
+    f->addStretch(1);
+    right->addWidget(ui::scrolling(pg.form, page), 1);
     h->addLayout(right, 1);
 
     connect(pg.list, &QListWidget::currentRowChanged, this, [this, kind] { showProfile(kind); });
@@ -211,14 +293,27 @@ QWidget* ProfilesDialog::createPage(Kind kind) {
     return page;
 }
 
+// A round bed has one size.
+void ProfilesDialog::showBedShape() {
+    const bool round = bedShape_->current() == "round";
+    pages_[Printers].fields["bedY"]->setVisible(!round);
+    pages_[Printers].fields["bedX"]->setCaption(round ? pt("Bed diameter") : pt("Bed width (X)"));
+}
+
+void ProfilesDialog::updatePictures(Kind kind) {
+    for (const auto& [key, field] : pages_[kind].fields) field->figure()->update();
+    pages_[kind].picture->update();
+}
+
 void ProfilesDialog::reload() { lib_ = print::ProfileLibrary::load({}, userDir_.toStdWString()); }
 
 void ProfilesDialog::fillList(Kind kind, const std::string& select) {
     Page& pg = pages_[kind];
     loading_ = true;
     pg.list->clear();
-    auto addItem = [&](const std::string& id, const std::string& name, bool builtin) {
-        auto* it = new QListWidgetItem(qs(name.empty() ? id : name) + (builtin ? "  ·  " + pt("built-in") : QString()));
+    auto addItem = [&](const std::string& id, const std::string& name, bool builtin, const QIcon& icon) {
+        auto* it = new QListWidgetItem(icon, qs(name.empty() ? id : name));
+        if (builtin) it->setToolTip(pt("built-in"));
         it->setData(kIdRole, qs(id));
         if (id == chosen_[kind]) {
             QFont f = it->font();
@@ -230,11 +325,18 @@ void ProfilesDialog::fillList(Kind kind, const std::string& select) {
         if (id == select) pg.list->setCurrentItem(it);
     };
     if (kind == Printers)
-        for (const auto& p : lib_.printers) addItem(p.id, p.name, p.builtin);
+        for (const auto& p : lib_.printers)
+            addItem(p.id, p.name, p.builtin, smallPicture([&](QPainter& g, const QRectF& r) {
+                        ui::figures::picture(p.bedShape == print::BedShape::Circular ? "bed-round" : "bed-rectangular")(g, r, false);
+                    }));
     if (kind == Materials)
-        for (const auto& p : lib_.materials) addItem(p.id, p.name, p.builtin);
+        for (const auto& p : lib_.materials)
+            addItem(p.id, p.name, p.builtin, smallPicture([&](QPainter& g, const QRectF& r) { ui::figures::spool(g, r, QColor(qs(p.color))); }));
     if (kind == Processes)
-        for (const auto& p : lib_.processes) addItem(p.id, p.name, p.builtin);
+        for (const auto& p : lib_.processes)
+            addItem(p.id, p.name, p.builtin, smallPicture([&](QPainter& g, const QRectF& r) {
+                        ui::figures::value("process", "layer", [&](const std::string&) { return std::optional<double>(p.layerHeight); })(g, r, false);
+                    }));
     if (!pg.list->currentItem() && pg.list->count()) pg.list->setCurrentRow(0);
     loading_ = false;
     showProfile(kind);
@@ -264,6 +366,7 @@ void ProfilesDialog::showProfile(Kind kind) {
     loading_ = true;
     const bool user = currentIsUser(kind);
     pg.form->setEnabled(user && !id.empty());
+    pg.name->setReadOnly(!user);
     pg.remove->setEnabled(user);
     pg.duplicate->setEnabled(!id.empty());
     pg.use->setEnabled(!id.empty() && id != chosen_[kind]);
@@ -279,7 +382,7 @@ void ProfilesDialog::showProfile(Kind kind) {
     if (kind == Printers) {
         if (auto* p = findIn(lib_.printers, id)) {
             pg.name->setText(qs(p->name));
-            bedShape_->setCurrentIndex(p->bedShape == print::BedShape::Circular ? 1 : 0);
+            bedShape_->setCurrent(p->bedShape == print::BedShape::Circular ? "round" : "rectangular");
             setN("bedX", p->bedX);
             setN("bedY", p->bedY);
             setN("bedZ", p->bedZ);
@@ -287,13 +390,8 @@ void ProfilesDialog::showProfile(Kind kind) {
             setN("minLayer", p->minLayerHeight);
             setN("maxLayer", p->maxLayerHeight);
             setI("maxPlates", p->maxPlates);
-            originCenter_->setChecked(p->originAtCenter);
-            if (auto* l = qobject_cast<QFormLayout*>(pg.form->layout())) {
-                const bool round = p->bedShape == print::BedShape::Circular;
-                l->setRowVisible(pg.numbers["bedY"], !round);
-                if (auto* label = qobject_cast<QLabel*>(l->labelForField(pg.numbers["bedX"])))
-                    label->setText(round ? pt("Bed diameter") : pt("Bed width (X)"));
-            }
+            origin_->setCurrent(p->originAtCenter ? "centre" : "corner");
+            showBedShape();
         }
     } else if (kind == Materials) {
         if (auto* m = findIn(lib_.materials, id)) {
@@ -321,6 +419,7 @@ void ProfilesDialog::showProfile(Kind kind) {
         }
     }
     loading_ = false;
+    updatePictures(kind);
 }
 
 void ProfilesDialog::readForm(Kind kind) {
@@ -332,7 +431,7 @@ void ProfilesDialog::readForm(Kind kind) {
     if (kind == Printers) {
         if (auto* p = findIn(lib_.printers, id)) {
             if (!name.empty()) p->name = name;
-            p->bedShape = bedShape_->currentIndex() == 1 ? print::BedShape::Circular : print::BedShape::Rectangular;
+            p->bedShape = bedShape_->current() == "round" ? print::BedShape::Circular : print::BedShape::Rectangular;
             p->bedX = n("bedX");
             p->bedY = p->bedShape == print::BedShape::Circular ? p->bedX : n("bedY");
             p->bedZ = n("bedZ");
@@ -340,7 +439,7 @@ void ProfilesDialog::readForm(Kind kind) {
             p->minLayerHeight = std::min(n("minLayer"), n("maxLayer"));
             p->maxLayerHeight = std::max(n("minLayer"), n("maxLayer"));
             p->maxPlates = i("maxPlates");
-            p->originAtCenter = originCenter_->isChecked();
+            p->originAtCenter = origin_->current() == "centre";
         }
     } else if (kind == Materials) {
         if (auto* m = findIn(lib_.materials, id)) {
@@ -369,8 +468,9 @@ void ProfilesDialog::readForm(Kind kind) {
 }
 
 void ProfilesDialog::markDirty(Kind kind) {
-    if (loading_ || !currentIsUser(kind)) return;
-    save(kind);
+    if (loading_) return;
+    updatePictures(kind);
+    if (currentIsUser(kind)) save(kind);
 }
 
 QString ProfilesDialog::fileFor(Kind kind, const std::string& id) const {

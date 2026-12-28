@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 #include "customize_dialog.h"
 
-#include "theme.h"
+#include "icons.h"
+#include "panel_figures.h"
 #include "viewport.h"
 
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -75,7 +75,7 @@ void CustomizeDialog::build() {
         view_->setMinimumSize(480, 360);
         outer->addWidget(view_, 1);
     } else {
-        resize(460, 120 + 56 * static_cast<int>(items_.size()));
+        resize(460, 170 + 66 * std::min(6, static_cast<int>(items_.size())));
     }
     auto* side = new QWidget(this);
     side->setMinimumWidth(simple_ ? 380 : 400);
@@ -84,39 +84,23 @@ void CustomizeDialog::build() {
     lay->setContentsMargins(simple_ ? 8 : 0, 0, 0, 0);
     outer->addWidget(side, simple_ ? 0 : 1);
 
-    auto* title = new QLabel(simple_ ? windowTitle() : tr("Customize the design"), side);
-    QFont tf = title->font();
-    tf.setPointSizeF(tf.pointSizeF() + 2);
-    tf.setBold(true);
-    title->setFont(tf);
-    lay->addWidget(title);
-    auto* hint = new QLabel(items_.empty()
-                                ? tr("Nothing to customize yet. Mark parameters as customizable in the Parameters "
-                                     "window (the Customize column).")
-                                : tr("Drag the sliders: the model follows."),
-                            side);
-    hint->setWordWrap(true);
-    theme::style(hint, "color: {muted};");
-    lay->addWidget(hint);
+    lay->addLayout(ui::panelHeader(icons::icon("parameters"), simple_ ? windowTitle() : tr("Customize the design"), side));
+    lay->addWidget(ui::note(items_.empty() ? tr("Nothing to customize yet. Mark parameters as customizable in the Parameters "
+                                                "window (the Customize column).")
+                                           : tr("Drag the sliders: the model follows."),
+                            side));
 
-    auto* area = new QScrollArea(side);
-    area->setWidgetResizable(true);
-    area->setFrameShape(QFrame::NoFrame);
-    auto* inner = new QWidget(area);
-    grid_ = new QGridLayout(inner);
-    grid_->setColumnStretch(1, 1);
-    int r = 0;
+    auto* inner = new QWidget(side);
+    auto* rows = new QVBoxLayout(inner);
+    rows->setContentsMargins(0, 0, 0, 0);
+    rows->setSpacing(ui::kGap + 2);
     for (const auto& item : items_) {
         Row row;
-        row.label = new QLabel(item.label.isEmpty() ? QString::fromStdString(item.name) : item.label, inner);
-        row.label->setToolTip(item.formula ? tr("%1 is a formula; moving the slider replaces it by a value")
-                                                 .arg(QString::fromStdString(item.name))
-                                           : QString::fromStdString(item.name));
         row.slider = new QSlider(Qt::Horizontal, inner);
         row.slider->setObjectName(QString::fromStdString("slider-" + item.name));
         row.slider->setRange(0, toTicks(item, item.max));
         row.slider->setValue(toTicks(item, item.value));
-        row.slider->setMinimumWidth(160);
+        row.slider->setMinimumWidth(110);
         row.spin = new QDoubleSpinBox(inner);
         row.spin->setDecimals(decimalsFor(item.step));
         row.spin->setRange(std::min(item.min, item.value), std::max(item.max, item.value));
@@ -124,6 +108,7 @@ void CustomizeDialog::build() {
         row.spin->setValue(item.value);
         row.spin->setSuffix(unit(item.kind));
         row.spin->setKeyboardTracking(false);
+        row.spin->setFixedWidth(100);
         const std::string name = item.name;
         connect(row.slider, &QSlider::valueChanged, this, [this, name](int ticks) {
             if (syncing_) return;
@@ -133,9 +118,19 @@ void CustomizeDialog::build() {
         connect(row.spin, &QDoubleSpinBox::valueChanged, this, [this, name](double v) {
             if (!syncing_) changed(name, v, false);
         });
-        grid_->addWidget(row.label, r, 0);
-        grid_->addWidget(row.slider, r, 1);
-        grid_->addWidget(row.spin, r, 2);
+        // What kind of value it is, its name, and the slider with the number.
+        auto* editor = new QWidget(inner);
+        auto* line = new QHBoxLayout(editor);
+        line->setContentsMargins(0, 0, 0, 0);
+        line->addWidget(row.slider, 1);
+        line->addWidget(row.spin);
+        const char* kind = item.kind == Kind::Angle ? "angle" : item.kind == Kind::Length ? "length" : "count";
+        row.field = new ui::FigureField(item.label.isEmpty() ? QString::fromStdString(item.name) : item.label,
+                                        ui::figures::value("kind", kind), editor, inner);
+        row.field->setToolTip(item.formula ? tr("%1 is a formula; moving the slider replaces it by a value")
+                                                 .arg(QString::fromStdString(item.name))
+                                           : QString::fromStdString(item.name));
+        rows->addWidget(row.field);
         // Range and label, for the designer.
         if (!simple_) {
             auto* edit = new QWidget(inner);
@@ -164,7 +159,7 @@ void CustomizeDialog::build() {
             h->addWidget(row.step);
             edit->setVisible(false);
             edit->setObjectName("rangeEditor");
-            grid_->addWidget(edit, r + 1, 0, 1, 3);
+            rows->addWidget(edit);
             auto apply = [this, name] {
                 auto it = std::find_if(items_.begin(), items_.end(), [&](const Item& i) { return i.name == name; });
                 if (it == items_.end()) return;
@@ -174,7 +169,7 @@ void CustomizeDialog::build() {
                 it->max = std::max(rw.min->value(), rw.max->value());
                 it->step = rw.step->value() > 0 ? rw.step->value() : it->step;
                 syncing_ = true;
-                rw.label->setText(it->label.isEmpty() ? QString::fromStdString(it->name) : it->label);
+                rw.field->setCaption(it->label.isEmpty() ? QString::fromStdString(it->name) : it->label);
                 rw.slider->setRange(0, toTicks(*it, it->max));
                 rw.slider->setValue(toTicks(*it, values_[name]));
                 rw.spin->setRange(it->min, it->max);
@@ -187,15 +182,11 @@ void CustomizeDialog::build() {
             connect(row.min, &QDoubleSpinBox::valueChanged, this, apply);
             connect(row.max, &QDoubleSpinBox::valueChanged, this, apply);
             connect(row.step, &QDoubleSpinBox::valueChanged, this, apply);
-            r += 2;
-        } else {
-            r += 1;
         }
         rows_[item.name] = row;
     }
-    grid_->setRowStretch(r, 1);
-    area->setWidget(inner);
-    lay->addWidget(area, 1);
+    rows->addStretch(1);
+    lay->addWidget(ui::scrolling(inner, side), 1);
 
     if (simple_) {
         auto* save = new QPushButton(tr("Save"), side);
@@ -205,6 +196,7 @@ void CustomizeDialog::build() {
         });
         auto* exportButton = new QPushButton(tr("Export for Printing…"), side);
         exportButton->setDefault(true);
+        ui::makePrimary(exportButton);
         exportButton->setToolTip(tr("A 3MF file for your slicer, with the parts laid on the bed"));
         connect(exportButton, &QPushButton::clicked, this, [this] {
             if (host_.exportForPrinting) host_.exportForPrinting();

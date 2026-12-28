@@ -5,13 +5,16 @@
 class QAction;
 class QLabel;
 class QSlider;
-class QCheckBox;
 class QComboBox;
-class QRadioButton;
 
 namespace modeler::app {
 
 class Viewport;
+namespace ui {
+class ChoiceCard;
+class ChoiceCards;
+class FigureField;
+}  // namespace ui
 
 // Application-wide settings (stored in QSettings, not in the document): view
 // projection and field of view, mouse feel, interface language. Every control
@@ -37,28 +40,30 @@ private:
     void applyMouse();
     void updateFovLabel();
     void restoreDefaults();
+    QWidget* createViewPage();
+    QWidget* createMousePage();
+    QWidget* createInterfacePage();
 
     Viewport* viewport_;
     QAction* perspective_;
     QAction* freeOrbit_;
     QAction* grid_;
-    QRadioButton* persp_ = nullptr;
-    QRadioButton* parallel_ = nullptr;
+    ui::ChoiceCards* projection_ = nullptr;
+    ui::FigureField* fovField_ = nullptr;
     QSlider* fov_ = nullptr;
     QLabel* fovLabel_ = nullptr;
-    QRadioButton* turntable_ = nullptr;
-    QRadioButton* free_ = nullptr;
-    QCheckBox* gridBox_ = nullptr;
+    ui::ChoiceCards* orbit_ = nullptr;
+    ui::ChoiceCard* gridBox_ = nullptr;
     QSlider* zoomSpeed_ = nullptr;
     QLabel* zoomLabel_ = nullptr;
-    QCheckBox* invertZoom_ = nullptr;
-    QCheckBox* zoomAtCursor_ = nullptr;
+    ui::ChoiceCards* wheel_ = nullptr;       // roll forward: in or out
+    ui::ChoiceCards* zoomTarget_ = nullptr;  // towards the cursor or the centre
     QSlider* orbitSpeed_ = nullptr;
     QLabel* orbitLabel_ = nullptr;
     QComboBox* language_ = nullptr;
     QLabel* languageNote_ = nullptr;
-    QCheckBox* splash_ = nullptr;
-    QComboBox* theme_ = nullptr;
+    ui::ChoiceCard* splash_ = nullptr;
+    ui::ChoiceCards* theme_ = nullptr;
     bool loading_ = false;
 };
 

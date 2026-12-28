@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-class QCheckBox;
+class QAbstractButton;
 class QDoubleSpinBox;
 class QLabel;
 class QListWidget;
@@ -35,6 +35,7 @@ public:
     struct Entry {
         std::string bodyId, face;  // the face
         QString text;              // what the list shows
+        std::string pattern = "knurl";
     };
 
     explicit TexturePanel(QWidget* parent = nullptr);
@@ -66,6 +67,7 @@ signals:
     void showTexturesToggled(bool on);
     void faceActivated(const std::string& bodyId, const std::string& face);
     void closeRequested();
+    void valuesChanged();  // the drawings follow
 
 private:
     void emitEdited();
@@ -76,8 +78,9 @@ private:
     QDoubleSpinBox* depth_ = nullptr;
     QDoubleSpinBox* rotation_ = nullptr;
     QSpinBox* seed_ = nullptr;
-    QCheckBox* invert_ = nullptr;
-    QCheckBox* show_ = nullptr;
+    QAbstractButton* invert_ = nullptr;
+    QAbstractButton* show_ = nullptr;
+    QLabel* listTitle_ = nullptr;
     QLabel* pick_ = nullptr;
     QLabel* preview_ = nullptr;
     QProgressBar* busy_ = nullptr;

@@ -3,6 +3,8 @@
 #include "theme.h"
 
 #include "icons.h"
+#include "panel_figures.h"
+#include "panel_kit.h"
 
 #include <QDateTime>
 #include <QDesktopServices>
@@ -121,12 +123,13 @@ ProjectPanel::ProjectPanel(QWidget* parent) : QWidget(parent) {
     // --- No project: what a project is, and how to get one.
     auto* empty = new QWidget(this);
     {
-        auto* intro = new QLabel(tr("A project keeps several designs together, each with all its saved versions. "
-                                    "Saving adds a version; any version opens with a double click."),
-                                 empty);
-        intro->setWordWrap(true);
-        theme::style(intro, "color: {muted};");
+        // One design above the other: what a project keeps.
+        auto* picture = new ui::FigureView(ui::figures::picture("project"), nullptr, empty, QSize(168, 104));
+        auto* intro = ui::note(tr("A project keeps several designs together, each with all its saved versions. "
+                                  "Saving adds a version; any version opens with a double click."),
+                               empty);
         auto* create = new QPushButton(icons::icon("new"), tr("New Project..."), empty);
+        ui::makePrimary(create);
         auto* open = new QPushButton(icons::icon("open"), tr("Open Project..."), empty);
         connect(create, &QPushButton::clicked, this, &ProjectPanel::newProjectDialog);
         connect(open, &QPushButton::clicked, this, &ProjectPanel::openProjectDialog);
@@ -141,14 +144,16 @@ ProjectPanel::ProjectPanel(QWidget* parent) : QWidget(parent) {
             });
         });
         auto* lay = new QVBoxLayout(empty);
+        lay->setContentsMargins(ui::kGap, ui::kGap, ui::kGap, 0);
+        lay->setSpacing(ui::kGap);
+        lay->addWidget(picture, 0, Qt::AlignHCenter);
         lay->addWidget(intro);
-        auto* row = new QHBoxLayout;
-        row->addWidget(create);
-        row->addWidget(open);
-        lay->addLayout(row);
-        auto* recentTitle = new QLabel(tr("Recent projects"), empty);
-        theme::style(recentTitle, "color: {muted}; font-size: 8pt; margin-top: 8px;");
-        lay->addWidget(recentTitle);
+        auto* buttons = new QWidget(empty);
+        auto* flow = ui::wrapping(buttons);
+        flow->addWidget(create);
+        flow->addWidget(open);
+        lay->addWidget(buttons);
+        lay->addWidget(ui::sectionTitle(tr("Recent projects"), empty));
         lay->addWidget(recent_, 1);
     }
 
@@ -169,9 +174,9 @@ ProjectPanel::ProjectPanel(QWidget* parent) : QWidget(parent) {
         designList_->setMovement(QListView::Static);
         designList_->setWordWrap(true);
         designList_->setUniformItemSizes(true);
+        ui::makePictureList(designList_);
         designList_->setEditTriggers(QAbstractItemView::EditKeyPressed | QAbstractItemView::SelectedClicked);
         designList_->setContextMenuPolicy(Qt::CustomContextMenu);
-        theme::style(designList_, "QListWidget { background: {panel}; }");
         connect(designList_, &QListWidget::currentItemChanged, this, [this] {
             if (!filling_) fillVersions();
         });
@@ -194,8 +199,7 @@ ProjectPanel::ProjectPanel(QWidget* parent) : QWidget(parent) {
         });
         connect(designList_, &QListWidget::customContextMenuRequested, this, &ProjectPanel::designMenu);
 
-        versionsTitle_ = new QLabel(full);
-        theme::style(versionsTitle_, "color: {muted}; font-size: 8pt; padding-top: 2px;");
+        versionsTitle_ = ui::sectionTitle(QString(), full);
         versionList_ = new QTreeWidget(full);
         versionList_->setColumnCount(3);
         versionList_->setHeaderLabels({tr("Version"), tr("Saved"), tr("Comment")});
@@ -240,11 +244,12 @@ ProjectPanel::ProjectPanel(QWidget* parent) : QWidget(parent) {
 
         auto* lay = new QVBoxLayout(full);
         lay->setContentsMargins(0, 0, 0, 0);
-        auto* row = new QHBoxLayout;
-        row->addWidget(newDesignButton_);
-        row->addWidget(saveButton_);
-        row->addStretch(1);
-        lay->addLayout(row);
+        lay->setSpacing(ui::kGap);
+        auto* buttons = new QWidget(full);
+        auto* flow = ui::wrapping(buttons);
+        flow->addWidget(newDesignButton_);
+        flow->addWidget(saveButton_);
+        lay->addWidget(buttons);
         lay->addWidget(split, 1);
     }
 
@@ -252,8 +257,8 @@ ProjectPanel::ProjectPanel(QWidget* parent) : QWidget(parent) {
     stack_->addWidget(empty);
     stack_->addWidget(full);
     auto* lay = new QVBoxLayout(this);
-    lay->setContentsMargins(4, 4, 4, 4);
-    lay->setSpacing(4);
+    lay->setContentsMargins(ui::kGap, ui::kGap, ui::kGap, ui::kGap);
+    lay->setSpacing(ui::kGap);
     lay->addWidget(header_);
     lay->addWidget(stack_, 1);
 

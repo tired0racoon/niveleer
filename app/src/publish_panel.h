@@ -15,6 +15,8 @@
 
 #include "modeler/publish/publish.h"
 
+#include "panel_kit.h"
+
 #include <QDialog>
 #include <QListWidget>
 #include <QPointer>
@@ -43,6 +45,9 @@ class QVBoxLayout;
 namespace modeler::app {
 
 class BackgroundTask;
+
+// Fills a host made with ui::wrapping() with what a licence allows, picture and words.
+void showRights(QWidget* host, const QList<std::pair<ui::Figure, QString>>& rights);
 
 // A site text from its target file in the language of the interface: the
 // target's "i18n" entry for that language ("ru"), else the English text.
@@ -89,7 +94,8 @@ private:
     QLineEdit* author_ = nullptr;
     QComboBox* license_ = nullptr;
     QLabel* terms_ = nullptr;
-    std::vector<QPushButton*> usage_;
+    ui::ChoiceCards* usage_ = nullptr;
+    QWidget* rights_ = nullptr;
     QCheckBox* dontAsk_ = nullptr;
 };
 
@@ -248,13 +254,14 @@ private:
     QComboBox* category_ = nullptr;
     QLineEdit* siteCategory_ = nullptr;
     QComboBox* license_ = nullptr;
+    QWidget* licenseRights_ = nullptr;
     QLabel* licenseText_ = nullptr;
     QLineEdit* author_ = nullptr;
     QComboBox* material_ = nullptr;
     QDoubleSpinBox* layer_ = nullptr;
     QSpinBox* perimeters_ = nullptr;
     QSpinBox* infill_ = nullptr;
-    QCheckBox* supports_ = nullptr;
+    QAbstractButton* supports_ = nullptr;
     QLineEdit* supportsWhere_ = nullptr;
     QDoubleSpinBox* nozzle_ = nullptr;
     QLineEdit* printer_ = nullptr;
@@ -272,8 +279,8 @@ private:
     // Pictures
     QButtonGroup* scenes_ = nullptr;
     QComboBox* sizeBox_ = nullptr;
-    QComboBox* qualityBox_ = nullptr;
-    QCheckBox* turntable_ = nullptr;
+    ui::ChoiceCards* quality_ = nullptr;
+    QAbstractButton* turntable_ = nullptr;
     QPushButton* renderButton_ = nullptr;
     QPushButton* stopButton_ = nullptr;
     QProgressBar* renderProgress_ = nullptr;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "calibration_dialog.h"
 
+#include "panel_kit.h"
 #include "print_text.h"
 #include "theme.h"
 
@@ -72,11 +73,10 @@ FitCalibrationDialog::FitCalibrationDialog(const std::vector<double>& clearances
     setWindowTitle(pt("Which Peg Fit?"));
     setObjectName("fitCalibrationDialog");
     auto* v = new QVBoxLayout(this);
-    auto* intro = new QLabel(pt("Push each peg out of the printed test plate. Pick the station with the smallest "
+    auto* intro = new ui::HelpText(this);
+    intro->setText(pt("Push each peg out of the printed test plate. Pick the station with the smallest "
                                 "clearance whose peg comes out and turns freely. Stations are counted by the marks "
-                                "under the holes: a notch is five, a dot is one; station 1 has the bevelled corner."),
-                             this);
-    intro->setWordWrap(true);
+                                "under the holes: a notch is five, a dot is one; station 1 has the bevelled corner."));
     v->addWidget(intro);
     list_ = new QListWidget(this);
     list_->setViewMode(QListView::IconMode);
@@ -88,12 +88,13 @@ FitCalibrationDialog::FitCalibrationDialog(const std::vector<double>& clearances
     list_->setGridSize(QSize(118, 112));
     list_->setSpacing(4);
     list_->setUniformItemSizes(true);
+    ui::makePictureList(list_);
     const double maxC = clearances.empty() ? 0.5 : *std::max_element(clearances.begin(), clearances.end());
     const qreal dpr = devicePixelRatioF();
     int closest = 0;
     for (std::size_t i = 0; i < clearances.size(); ++i) {
         const int station = static_cast<int>(i) + 1;
-        auto* item = new QListWidgetItem(QIcon(stationPicture(station, clearances[i], maxC, dpr)),
+        auto* item = new QListWidgetItem(ui::pictureIcon(stationPicture(station, clearances[i], maxC, dpr)),
                                          pt("Station %1\n%2 mm").arg(station).arg(clearances[i], 0, 'f', 2));
         item->setTextAlignment(Qt::AlignHCenter | Qt::AlignTop);
         item->setData(Qt::UserRole, clearances[i]);

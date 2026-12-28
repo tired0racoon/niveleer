@@ -18,7 +18,11 @@
 class QHBoxLayout;
 class QLabel;
 class QLayout;
+class QListView;
 class QPushButton;
+class QScrollArea;
+class QSlider;
+class QToolButton;
 class QVBoxLayout;
 
 namespace modeler::app::ui {
@@ -72,9 +76,11 @@ class FigureField : public QWidget {
 public:
     FigureField(const QString& caption, Figure figure, QWidget* editor, QWidget* parent = nullptr);
     FigureView* figure() const { return figure_; }
+    void setCaption(const QString& caption);
 
 private:
     FigureView* figure_;
+    QLabel* caption_;
 };
 
 // One of a few choices, shown as a card with a picture and a short caption.
@@ -83,6 +89,8 @@ class ChoiceCard : public QAbstractButton {
 public:
     ChoiceCard(const QString& caption, Figure figure, QWidget* parent = nullptr);
     QSize sizeHint() const override;
+    int heightForWidth(int w) const override;
+    void setCompact(bool on);  // see ChoiceCards::setCompact
 
 protected:
     void paintEvent(QPaintEvent* e) override;
@@ -90,7 +98,10 @@ protected:
     void leaveEvent(QEvent* e) override;
 
 private:
+    int figureHeight() const;
+    int captionHeight(int w) const;
     Figure figure_;
+    bool compact_ = false;
 };
 
 // A row of cards that wraps in a narrow panel; exactly one is chosen.
@@ -102,6 +113,13 @@ public:
     ChoiceCard* add(const QString& id, const QString& caption, Figure figure, const QString& tip = {});
     QString current() const;
     void setCurrent(const QString& id);  // does not emit chosen()
+    // For a form in a panel: smaller cards of one width that share the row, so
+    // three or four fit beside each other in a panel 300 px wide.
+    void setCompact(bool on);
+    // Cards that switch on and off one by one (options, not a choice); call it
+    // before add() and use each card's toggled().
+    void setExclusive(bool on);
+    QList<ChoiceCard*> cards() const;
 
 signals:
     void chosen(const QString& id);  // by the user
@@ -118,16 +136,72 @@ class StatusCard : public QFrame {
 public:
     enum class State { Off, Busy, Ready, Problem };
     StatusCard(const QIcon& icon, const QString& title, QWidget* parent = nullptr);
+    void setTitle(const QString& title);
     void setState(State state, const QString& text);
     QPushButton* button() const { return button_; }  // hidden until it has a text
     void setButton(const QString& text, bool primary = false);
     QHBoxLayout* extra() const { return extra_; }    // more small buttons, before the main one
 
 private:
-    QLabel *dot_, *state_;
+    QLabel *name_, *dot_, *state_;
     QPushButton* button_;
     QHBoxLayout* extra_;
 };
+
+// The first sentence of an explanation, with a "?" that opens the rest.
+class HelpText : public QWidget {
+    Q_OBJECT
+public:
+    explicit HelpText(QWidget* parent = nullptr);
+    void setText(const QString& text);
+    QString text() const { return full_; }
+
+private:
+    void show(bool all);
+    QLabel* label_;
+    QToolButton* more_;
+    QString first_, full_;
+};
+
+// A part of a form that folds away behind its title ("More"). The state is
+// remembered under `settingsKey` when it has one.
+class FoldSection : public QWidget {
+    Q_OBJECT
+public:
+    explicit FoldSection(const QString& title, const QString& settingsKey = {}, QWidget* parent = nullptr);
+    QVBoxLayout* body() const { return body_; }
+    bool isOpen() const;
+    void setOpen(bool open);  // does not change what is remembered
+
+private:
+    QToolButton* head_;
+    QWidget* host_;
+    QVBoxLayout* body_;
+};
+
+// The heading of a panel: its icon and name, and what belongs beside them.
+QHBoxLayout* panelHeader(const QIcon& icon, const QString& title, QWidget* parent = nullptr);
+// A slider with its value written at the right.
+QWidget* sliderRow(QSlider* slider, QLabel* value, QWidget* parent = nullptr);
+// Lays any widgets out in rows that wrap; with `equal` all get one width, at most that.
+QLayout* wrapping(QWidget* host, int equal = 0);
+// A page that scrolls up and down, on the background of what is around it.
+QScrollArea* scrolling(QWidget* page, QWidget* parent = nullptr);
+// A list of pictures: the picked one gets the frame of a chosen card.
+void makePictureList(QListView* list);
+QIcon pictureIcon(const QPixmap& picture);  // not tinted when picked
+// The look of a picture button with its name below (materials, patterns, scenes).
+void makeTile(QToolButton* button, QSize icon);
+// Its name, in two lines when it is long, never cut off.
+void setTileText(QToolButton* button, const QString& text);
+// A small icon button without a frame.
+QToolButton* iconButton(const QIcon& icon, const QString& tip, QWidget* parent = nullptr);
+// Gives a field that holds one number its standard width.
+template <class Field>
+Field* number(Field* field) {
+    field->setFixedWidth(kNumberWidth);
+    return field;
+}
 
 // A section title: small, bold, with space above.
 QLabel* sectionTitle(const QString& text, QWidget* parent = nullptr);

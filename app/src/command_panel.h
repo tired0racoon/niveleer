@@ -19,14 +19,20 @@
 #include <string>
 #include <vector>
 
-class QFormLayout;
+class QAbstractSpinBox;
 class QScrollArea;
+class QVBoxLayout;
 class QLabel;
 class QLineEdit;
 class QSlider;
 class QToolButton;
 
 namespace modeler::app {
+
+namespace ui {
+class FoldSection;
+class HelpText;
+}  // namespace ui
 
 class CommandPanel : public QWidget {
     Q_OBJECT
@@ -45,6 +51,11 @@ public:
     void setCommandType(std::string type) { commandType_ = std::move(type); }
     // The keys whose fields show a drawing (tests).
     std::vector<std::string> diagramKeys() const;
+    // Numbers, points and short choices of the form without a picture of their
+    // own (tests): every built-in field has one.
+    std::vector<std::string> keysWithoutDrawing() const;
+    int formMinimumWidth() const;  // of the rows; a panel is at least 300 px wide
+    static constexpr int kMaxCards = 6;  // a choice of more options is a list
 
     // Generic mode: a field described as data (features::CommandInput of a
     // command descriptor) instead of guessed from its key. Texts are already
@@ -156,13 +167,35 @@ private:
         double lo = 0.0;     // slider start
         bool angle = false;  // degrees instead of millimetres
         bool fixedRange = false;  // the range comes from the descriptor
+        bool plain = false;       // a number without a unit
+        bool whole = false;       // a count
+        bool bothWays = false;    // below zero too (an offset)
+        std::optional<double> ceiling;  // the slider never goes further
     };
-    QWidget* makeLengthEditor(const std::string& key, const QString& text);
-    QWidget* withDiagram(const std::string& key, QWidget* editor);
+    static const LengthField* numberKind(const std::string& key, const core::Json& value);
+    static QString formatValue(const LengthField& f, double v);
+
+    // The form (command_panel_form.cpp): one row per field.
+    enum class RowKind { Plain, Length, Angle, Count, Point };  // the ones with a drawing after Plain
+    struct Row {
+        std::string key;
+        QWidget* widget = nullptr;
+        bool more = false;      // under "More"
+        bool measured = false;  // a number or a point: shows a drawing
+    };
+    void addRow(const std::string& key, const QString& caption, const QString& tooltip, QWidget* editor,
+                RowKind kind = RowKind::Plain);
+    void showRows(const std::function<bool(const std::string&)>& visible);
+    QWidget* makeChoiceEditor(const std::string& key, const std::vector<Choice>& options, const std::string& current,
+                              const QString& tooltip);
+    QWidget* makeVectorEditor(const std::string& key, const std::array<QString, 3>& values, const QString& tooltip, bool optional);
+    QWidget* makeLengthEditor(const std::string& key, const QString& text, const LengthField& kind);
+    QWidget* makeSpinEditor(QAbstractSpinBox* box);
+    static QToolButton* stepButton(QWidget* host, bool up);
+    void setHint(const QString& hint);
     // Generic mode (command_panel_generic.cpp).
     void buildGenericForm(const core::Json& params);
     QWidget* makePickButton(PickField& pf);
-    QWidget* specLabel(const FieldSpec& spec);
     bool currentGenericParams(core::Json& out, QString& error) const;
     void updateGenericVisibility();
     std::string fieldText(const std::string& key) const;  // the value as visibleWhen compares it
@@ -179,10 +212,12 @@ private:
 
     QLabel* title_ = nullptr;
     QLabel* iconLabel_ = nullptr;
-    QLabel* hint_ = nullptr;
+    ui::HelpText* hint_ = nullptr;
     QScrollArea* scroll_ = nullptr;
     QWidget* formHost_ = nullptr;
-    QFormLayout* form_ = nullptr;
+    QVBoxLayout* form_ = nullptr;
+    ui::FoldSection* more_ = nullptr;
+    std::vector<Row> rows_;
     QLabel* status_ = nullptr;
 
     bool active_ = false;

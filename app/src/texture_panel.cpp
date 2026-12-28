@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: MIT
 #include "texture_panel.h"
 
+#include "icons.h"
+#include "panel_figures.h"
+#include "param_diagram.h"
 #include "theme.h"
 
 #include "modeler/mesh/heightmap.h"
 #include "modeler/mesh/texture.h"
 
 #include <QApplication>
-#include <QCheckBox>
 #include <QColorDialog>
 #include <QDoubleSpinBox>
 #include <QDrag>
 #include <QFileDialog>
-#include <QFormLayout>
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QImage>
 #include <QLabel>
@@ -40,13 +40,6 @@ namespace {
 
 constexpr int kBodyRole = Qt::UserRole + 1;
 constexpr int kFaceRole = Qt::UserRole + 2;
-
-QLabel* caption(const QString& text, QWidget* parent) {
-    auto* l = new QLabel(text, parent);
-    l->setWordWrap(true);
-    theme::style(l, "color: {muted}; font-size: 8pt; border-top: 1px solid {border}; padding-top: 4px; margin-top: 4px;");
-    return l;
-}
 
 // A swatch that is also a drag source: drop it onto a face in the view.
 class DragSwatch final : public QToolButton {
@@ -159,72 +152,59 @@ QPixmap TexturePanel::patternPixmap(const std::string& pattern, int size, const 
 
 TexturePanel::TexturePanel(QWidget* parent) : QWidget(parent) {
     setObjectName("texturePanel");
-    auto* lay = new QVBoxLayout(this);
-    lay->setContentsMargins(8, 8, 8, 8);
-    lay->setSpacing(6);
-
-    auto* title = new QLabel(tr("Textures and Colours"), this);
-    QFont tf = title->font();
-    tf.setPointSizeF(tf.pointSizeF() + 2);
-    tf.setBold(true);
-    title->setFont(tf);
-    lay->addWidget(title);
+    auto* lay = ui::column(this);
+    lay->addLayout(ui::panelHeader(QIcon(patternPixmap("knurl", 56)), tr("Textures and Colours"), this));
     pick_ = new QLabel(this);
     pick_->setWordWrap(true);
     theme::style(pick_, "color: {muted};");
     lay->addWidget(pick_);
 
     // Patterns.
-    lay->addWidget(caption(tr("Patterns: drag one onto a face, or pick faces and click it"), this));
-    auto* grid = new QGridLayout;
-    grid->setSpacing(2);
-    int i = 0;
+    lay->addWidget(ui::sectionTitle(tr("Patterns"), this));
+    lay->addWidget(ui::note(tr("Drag one onto a face, or pick faces and click it."), this));
+    auto* patterns = new QWidget(this);
+    auto* grid = ui::wrapping(patterns, 76);
+    lay->addWidget(patterns);
     for (mesh::Pattern p : mesh::allPatterns()) {
         if (p == mesh::Pattern::Image) continue;
         const std::string id = mesh::toString(p);
         auto* b = new DragSwatch(
             kTextureMime, [this, id] { return QByteArray::fromStdString(params(id).dump()); }, this);
         b->setObjectName(QString::fromStdString("swatch-" + id));
-        b->setIcon(QIcon(patternPixmap(id, 40)));
-        b->setIconSize(QSize(40, 40));
+        b->setIcon(QIcon(patternPixmap(id, 46)));
         b->setText(patternName(id));
-        b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-        b->setAutoRaise(true);
-        b->setCheckable(true);
-        b->setMinimumWidth(64);
-        theme::style(b, "QToolButton { font-size: 7.5pt; } QToolButton:checked { background: {accentSoft}; border-radius: 4px; }");
+        ui::makeTile(b, {46, 46});
         b->setToolTip(tr("%1: drag onto a face, or click to put it on the picked faces").arg(b->text()));
+        ui::setTileText(b, b->text());
         connect(b, &QToolButton::clicked, this, [this, id] {
             pattern_ = id;
             for (auto& [k, s] : swatches_) s->setChecked(k == id);
             emit applyRequested(params().dump());
         });
         swatches_[id] = b;
-        grid->addWidget(b, i / 4, i % 4);
-        ++i;
+        grid->addWidget(b);
     }
     {
         auto* b = new DragSwatch(
             kTextureMime, [this] { return QByteArray::fromStdString(params("image").dump()); }, this);
         b->setObjectName("swatch-image");
-        b->setIcon(QIcon(patternPixmap("image", 40)));
-        b->setIconSize(QSize(40, 40));
+        b->setIcon(QIcon(patternPixmap("image", 46)));
         b->setText(tr("Image…"));
-        b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-        b->setAutoRaise(true);
-        b->setCheckable(true);
-        b->setMinimumWidth(64);
-        theme::style(b, "QToolButton { font-size: 7.5pt; } QToolButton:checked { background: {accentSoft}; border-radius: 4px; }");
+        ui::makeTile(b, {46, 46});
         b->setToolTip(tr("A grey picture as height map: light parts stay, dark parts go in"));
+        ui::setTileText(b, b->text());
         connect(b, &QToolButton::clicked, this, &TexturePanel::chooseImage);
         swatches_["image"] = b;
-        grid->addWidget(b, i / 4, i % 4);
+        grid->addWidget(b);
     }
-    lay->addLayout(grid);
 
     // Size, depth, turn.
-    auto* form = new QFormLayout;
-    form->setContentsMargins(0, 0, 0, 0);
+    diagrams::Values read;
+    read.number = [this](const std::string& key) -> std::optional<double> {
+        if (key == "seed") return seed_ ? std::optional<double>(seed_->value()) : std::nullopt;
+        const QDoubleSpinBox* s = key == "scale" ? scale_ : key == "depth" ? depth_ : key == "rotation" ? rotation_ : nullptr;
+        return s ? std::optional<double>(s->value()) : std::nullopt;
+    };
     auto spin = [this](double lo, double hi, double step, double value, const QString& suffix, const char* name) {
         auto* s = new QDoubleSpinBox(this);
         s->setObjectName(name);
@@ -249,31 +229,46 @@ TexturePanel::TexturePanel(QWidget* parent) : QWidget(parent) {
     seed_->setValue(1);
     seed_->setToolTip(tr("Another random variation of the pattern"));
     connect(seed_, &QSpinBox::valueChanged, this, &TexturePanel::emitEdited);
-    invert_ = new QCheckBox(tr("Swap raised and sunk parts"), this);
-    connect(invert_, &QCheckBox::toggled, this, &TexturePanel::emitEdited);
-    form->addRow(tr("Size"), scale_);
-    form->addRow(tr("Depth"), depth_);
-    form->addRow(tr("Turn"), rotation_);
-    form->addRow(tr("Variation"), seed_);
-    form->addRow(QString(), invert_);
-    lay->addLayout(form);
-
-    auto* row = new QHBoxLayout;
-    clear_ = new QPushButton(tr("Remove Texture"), this);
-    clear_->setToolTip(tr("Make the picked faces smooth again"));
-    connect(clear_, &QPushButton::clicked, this, &TexturePanel::clearRequested);
-    show_ = new QCheckBox(tr("Show textures"), this);
-    show_->setObjectName("textureShow");
+    // Each value beside the drawing of what it changes, two in a row where they fit.
+    lay->addWidget(ui::sectionTitle(tr("Size and depth"), this));
+    auto* values = new QWidget(this);
+    auto* fields = ui::wrapping(values, 226);
+    lay->addWidget(values);
+    auto field = [&](const QString& caption, const char* key, QAbstractSpinBox* box) {
+        auto* f = new ui::FigureField(caption, [read, key](QPainter& p, const QRectF& r, bool) { diagrams::paint(p, r, "texture", key, read); },
+                                      ui::number(box), values);
+        f->setMinimumWidth(222);
+        connect(this, &TexturePanel::valuesChanged, f->figure(), qOverload<>(&QWidget::update));
+        fields->addWidget(f);
+    };
+    field(tr("Size"), "scale", scale_);
+    field(tr("Depth"), "depth", depth_);
+    field(tr("Turn"), "rotation", rotation_);
+    field(tr("Variation"), "seed", seed_);
+    auto* options = new ui::ChoiceCards(this);
+    options->setExclusive(false);
+    invert_ = options->add("invert", tr("Swap raised and sunk"), ui::figures::picture("invert"));
+    connect(invert_, &QAbstractButton::toggled, this, &TexturePanel::emitEdited);
+    show_ = options->add("textureShow", tr("Show textures"), [](QPainter& p, const QRectF& r, bool) {
+        const double s = std::min(r.width(), r.height());
+        p.drawPixmap(QRectF(r.center().x() - s / 2, r.center().y() - s / 2, s, s), patternPixmap("knurl", 80), QRectF(0, 0, 80, 80));
+    });
     show_->setChecked(true);
     show_->setToolTip(tr("Show the textured surface in the view (the model itself stays smooth and exact)"));
-    connect(show_, &QCheckBox::toggled, this, &TexturePanel::showTexturesToggled);
+    connect(show_, &QAbstractButton::toggled, this, &TexturePanel::showTexturesToggled);
+    options->setCompact(true);
+    lay->addWidget(options);
+
+    auto* row = new QHBoxLayout;
+    clear_ = new QPushButton(icons::icon("delete"), tr("Remove Texture"), this);
+    clear_->setToolTip(tr("Make the picked faces smooth again"));
+    connect(clear_, &QPushButton::clicked, this, &TexturePanel::clearRequested);
     row->addWidget(clear_);
     row->addStretch(1);
-    row->addWidget(show_);
     lay->addLayout(row);
     preview_ = new QLabel(this);
     preview_->setWordWrap(true);
-    theme::style(preview_, "color: {muted}; font-size: 8pt;");
+    theme::style(preview_, "color: {muted};");
     busy_ = new QProgressBar(this);
     busy_->setRange(0, 0);
     busy_->setTextVisible(false);
@@ -282,20 +277,24 @@ TexturePanel::TexturePanel(QWidget* parent) : QWidget(parent) {
     lay->addWidget(preview_);
     lay->addWidget(busy_);
 
-    lay->addWidget(caption(tr("Textured faces: click one to pick it"), this));
+    lay->addWidget(listTitle_ = ui::sectionTitle(tr("Textured faces"), this));
     list_ = new QListWidget(this);
     list_->setObjectName("texturedFaces");
     list_->setMaximumHeight(110);
+    list_->setIconSize({28, 28});
+    list_->setToolTip(tr("Click one to pick it"));
+    ui::makePictureList(list_);
     connect(list_, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) {
         emit faceActivated(item->data(kBodyRole).toString().toStdString(), item->data(kFaceRole).toString().toStdString());
     });
     lay->addWidget(list_);
 
     // Colours.
-    lay->addWidget(caption(tr("Colours: drag one onto a face, or click it for the picked faces or bodies"), this));
-    auto* colors = new QGridLayout;
-    colors->setSpacing(2);
-    int c = 0;
+    lay->addWidget(ui::sectionTitle(tr("Colours"), this));
+    lay->addWidget(ui::note(tr("Drag one onto a face, or click it for the picked faces or bodies."), this));
+    auto* palette = new QWidget(this);
+    auto* colors = ui::wrapping(palette);
+    lay->addWidget(palette);
     for (const QColor& color : paletteColors()) {
         const QString hex = color.name();
         auto* b = new DragSwatch(kColorMime, [hex] { return hex.toUtf8(); }, this);
@@ -305,10 +304,8 @@ TexturePanel::TexturePanel(QWidget* parent) : QWidget(parent) {
         b->setAutoRaise(true);
         b->setToolTip(tr("%1: drag onto a face, or click to colour the picked faces or bodies").arg(hex));
         connect(b, &QToolButton::clicked, this, [this, color] { emit colorRequested(color); });
-        colors->addWidget(b, c / 6, c % 6);
-        ++c;
+        colors->addWidget(b);
     }
-    lay->addLayout(colors);
     auto* colorRow = new QHBoxLayout;
     auto* more = new QPushButton(tr("Colour…"), this);
     more->setToolTip(tr("Any colour for the picked faces or bodies"));
@@ -323,10 +320,7 @@ TexturePanel::TexturePanel(QWidget* parent) : QWidget(parent) {
     colorRow->addWidget(noColor);
     colorRow->addStretch(1);
     lay->addLayout(colorRow);
-    auto* note = new QLabel(tr("Textures and colours go into the printed mesh (3MF, STL); the model stays exact."), this);
-    note->setWordWrap(true);
-    theme::style(note, "color: {subtle}; font-size: 8pt;");
-    lay->addWidget(note);
+    lay->addWidget(ui::note(tr("Textures and colours go into the printed mesh (3MF, STL); the model stays exact."), this));
     lay->addStretch(1);
 
     auto* close = new QPushButton(tr("Close"), this);
@@ -382,13 +376,12 @@ void TexturePanel::setTexturedFaces(const std::vector<Entry>& entries) {
     list_->clear();
     for (const auto& e : entries) {
         auto* item = new QListWidgetItem(e.text, list_);
+        item->setIcon(ui::pictureIcon(patternPixmap(e.pattern, 28)));
         item->setData(kBodyRole, QString::fromStdString(e.bodyId));
         item->setData(kFaceRole, QString::fromStdString(e.face));
     }
-    if (entries.empty()) {
-        auto* item = new QListWidgetItem(tr("None yet"), list_);
-        item->setFlags(Qt::NoItemFlags);
-    }
+    listTitle_->setVisible(!entries.empty());
+    list_->setVisible(!entries.empty());
 }
 
 void TexturePanel::setPickInfo(const QString& text, bool havePicked) {
@@ -405,6 +398,7 @@ void TexturePanel::setDepth(double mm) {
     syncing_ = true;
     depth_->setValue(mm);
     syncing_ = false;
+    emit valuesChanged();
 }
 
 double TexturePanel::depth() const { return depth_->value(); }
@@ -412,6 +406,7 @@ bool TexturePanel::showTextures() const { return show_->isChecked(); }
 void TexturePanel::setShowTextures(bool on) { show_->setChecked(on); }
 
 void TexturePanel::emitEdited() {
+    emit valuesChanged();
     if (syncing_) return;
     emit paramsEdited(params().dump());
 }

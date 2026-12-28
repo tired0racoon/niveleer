@@ -22,7 +22,7 @@
 #include <vector>
 
 class QButtonGroup;
-class QCheckBox;
+class QAbstractButton;
 class QComboBox;
 class QLabel;
 class QListWidget;
@@ -75,6 +75,8 @@ public:
 
     static Viewport::SurfaceLook surface(const QString& preset, const QColor& color);
     static QStringList presets();
+    static QString materialName(const QString& preset);
+    static QPixmap materialPicture(const QString& preset, const QColor& color, int size);
 
 signals:
     void closeRequested();
@@ -101,14 +103,14 @@ private:
     QLabel* target_ = nullptr;
     QButtonGroup* environments_ = nullptr;
     QSlider* turn_ = nullptr;
-    QCheckBox* edges_ = nullptr;
+    QAbstractButton* edges_ = nullptr;
     QSlider* exposure_ = nullptr;
-    QCheckBox* floor_ = nullptr;
+    QAbstractButton* floor_ = nullptr;
     QButtonGroup* quality_ = nullptr;
     QComboBox* size_ = nullptr;
     std::map<QString, QToolButton*> swatches_;
     QButtonGroup* scenes_ = nullptr;
-    QCheckBox* references_ = nullptr;
+    QAbstractButton* references_ = nullptr;
     QPushButton* pick_ = nullptr;
     QLabel* sceneHint_ = nullptr;
     QSlider* placeTurn_ = nullptr;

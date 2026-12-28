@@ -267,7 +267,7 @@ void PrintWorkspace::smoke(SmokeKit& kit) {
     kit.step("print: the filament estimate follows the changes", [&] {
         const double before = plan().total.mass;
         require(before > 0, "no estimate");
-        require(estimate_->text().contains(formatEstimate(plan().total, true).toHtmlEscaped().left(4)),
+        require(totals_[0]->text().contains(formatEstimate(plan().total, true).toHtmlEscaped().left(4)),
                 "the panel does not show the estimate");
         std::string other;
         for (const auto& m : profiles_.materials)

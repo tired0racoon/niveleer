@@ -764,24 +764,23 @@ void MainWindow::smokeInterface(SmokeKit& kit) {
         sketchEditor_->setSelection({});
         kit.pump();
         const std::size_t labels = viewport_->overlaySize("sk-labels"), points = viewport_->overlaySize("sk-points");
-        QCheckBox* cons = sketchPanel_->optionBox("constraints");
-        QCheckBox* dims = sketchPanel_->optionBox("dimensions");
-        QCheckBox* pts = sketchPanel_->optionBox("points");
-        cons->click();
+        QAction* cons = sketchPanel_->optionAction("constraints");
+        QAction* dims = sketchPanel_->optionAction("dimensions");
+        QAction* pts = sketchPanel_->optionAction("points");
+        cons->trigger();
         kit.pump();
         const std::size_t noCons = viewport_->overlaySize("sk-labels");
-        dims->click();
+        dims->trigger();
         kit.pump();
         const std::size_t noLabels = viewport_->overlaySize("sk-labels");
-        pts->click();
+        pts->trigger();
         kit.pump();
         const std::size_t noPoints = viewport_->overlaySize("sk-points");
         out << "     labels " << labels << " -> " << noCons << " (no constraints) -> " << noLabels << " (no dimensions); points "
             << points << " -> " << noPoints << "\n";
         if (!(noCons < labels) || noLabels != 0 || !(noPoints < points)) throw std::runtime_error("the options did not change the drawing");
-        if (sketchPanel_->optionAction("constraints")->isChecked()) throw std::runtime_error("the action did not follow its box");
         kit.shot("ui-sketch-options-off");
-        for (QCheckBox* b : {cons, dims, pts}) b->click();
+        for (QAction* a : {cons, dims, pts}) a->trigger();
         kit.pump();
         if (viewport_->overlaySize("sk-labels") != labels || viewport_->overlaySize("sk-points") != points)
             throw std::runtime_error("the drawing did not come back");
@@ -832,12 +831,12 @@ void MainWindow::smokeInterface(SmokeKit& kit) {
         const double d = viewport_->viewDirection().Dot(n);
         out << "     after: view . normal = " << d << "\n";
         if (std::abs(std::abs(d) - 1) > 1e-3) throw std::runtime_error("the camera does not look at the plane");
-        sketchPanel_->optionBox("section")->click();
+        sketchPanel_->optionAction("section")->trigger();
         if (!viewport_->sectionPlaneOn()) throw std::runtime_error("no section at the sketch plane");
         kit.shot("ui-sketch-section");
         darkShot("ui-sketch-section-dark");
-        // The big Finish of the panel stores the sketch and ends the cut.
-        sketchPanel_->finishButton()->click();
+        // Finish on the toolbar stores the sketch and ends the cut.
+        ui_->modeFinish->click();
         kit.pump();
         if (sketchActive()) throw std::runtime_error("Finish did not end the sketch");
         if (viewport_->sectionPlaneOn() || sketchPanel_->optionAction("section")->isChecked())

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "parameters_dialog.h"
+#include "icons.h"
+#include "panel_figures.h"
 #include "theme.h"
 
 #include <QComboBox>
@@ -7,6 +9,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QPainter>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -17,6 +20,17 @@ namespace modeler::app {
 
 namespace {
 enum Column { Name, Expression, Kind, Value, Customize, Comment, ColumnCount };
+
+QIcon kindIcon(const char* kind) {
+    QPixmap pm(72, 46);
+    pm.setDevicePixelRatio(2);
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    ui::figures::value("kind", kind)(p, QRectF(0, 0, 36, 23), false);
+    p.end();
+    return ui::pictureIcon(pm);
+}
 }
 
 ParametersDialog::ParametersDialog(const core::ParameterTable& table, QWidget* parent)
@@ -30,6 +44,18 @@ ParametersDialog::ParametersDialog(const core::ParameterTable& table, QWidget* p
     grid_->horizontalHeaderItem(Customize)->setToolTip(tr("Show it as a slider in the Customize window"));
     grid_->horizontalHeader()->setSectionResizeMode(Comment, QHeaderView::Stretch);
     grid_->verticalHeader()->hide();
+    grid_->verticalHeader()->setDefaultSectionSize(32);
+    grid_->setColumnWidth(Name, 110);
+    grid_->setColumnWidth(Expression, 170);
+    grid_->setColumnWidth(Kind, 124);
+    grid_->setColumnWidth(Value, 100);
+    grid_->setColumnWidth(Customize, 80);
+    grid_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    grid_->setAlternatingRowColors(true);
+    auto* help = new ui::HelpText(this);
+    help->setText(tr("Name a value once and use the name in any field. A field takes expressions, such as width / 2 + 5 mm; "
+                     "change the parameter and everything that uses it follows."));
+    layout->addWidget(help);
     layout->addWidget(grid_);
     for (const auto& p : table.all()) addRow(p);
     connect(grid_, &QTableWidget::cellChanged, this, [this](int, int col) {
@@ -37,8 +63,8 @@ ParametersDialog::ParametersDialog(const core::ParameterTable& table, QWidget* p
     });
 
     auto* row = new QHBoxLayout();
-    auto* add = new QPushButton(tr("Add"), this);
-    auto* remove = new QPushButton(tr("Remove"), this);
+    auto* add = new QPushButton(icons::icon("new"), tr("Add"), this);
+    auto* remove = new QPushButton(icons::icon("delete"), tr("Remove"), this);
     row->addWidget(add);
     row->addWidget(remove);
     row->addStretch();
@@ -76,9 +102,10 @@ void ParametersDialog::addRow(const core::Parameter& p) {
     grid_->setItem(r, Name, new QTableWidgetItem(QString::fromStdString(p.name)));
     grid_->setItem(r, Expression, new QTableWidgetItem(QString::fromStdString(p.expression)));
     auto* kind = new QComboBox(grid_);
-    kind->addItem(tr("Length"), static_cast<int>(core::ValueKind::Length));
-    kind->addItem(tr("Angle"), static_cast<int>(core::ValueKind::Angle));
-    kind->addItem(tr("Number"), static_cast<int>(core::ValueKind::Unitless));
+    kind->setIconSize({36, 23});
+    kind->addItem(kindIcon("length"), tr("Length"), static_cast<int>(core::ValueKind::Length));
+    kind->addItem(kindIcon("angle"), tr("Angle"), static_cast<int>(core::ValueKind::Angle));
+    kind->addItem(kindIcon("count"), tr("Number"), static_cast<int>(core::ValueKind::Unitless));
     kind->setCurrentIndex(kind->findData(static_cast<int>(p.kind)));
     connect(kind, &QComboBox::currentIndexChanged, this, [this](int) { updateValues(); });
     grid_->setCellWidget(r, Kind, kind);

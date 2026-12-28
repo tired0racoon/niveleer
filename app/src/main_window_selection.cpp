@@ -3,56 +3,61 @@
 // that page and by the viewport context menu.
 // SPDX-License-Identifier: MIT
 #include "main_window.h"
-#include "theme.h"
-
-#include "icons.h"
+#include "analysis_tools.h"
+#include "customize_dialog.h"
+#include "panel_kit.h"
+#include "print_workspace.h"
+#include "selection_panel.h"
 #include "viewport.h"
 
 #include "modeler/features/model.h"
+#include "modeler/mesh/color.h"
 
 #include <TopExp_Explorer.hxx>
 
 #include <QAction>
 #include "dock_layout.h"
-#include <QGridLayout>
-#include <QLabel>
+#include <QLocale>
+#include <QScrollArea>
 #include <QStackedWidget>
 #include <QStatusBar>
-#include <QToolButton>
 
 #include <algorithm>
-#include <QVBoxLayout>
+#include <array>
 
 namespace modeler::app {
 
 using core::Json;
 
 QWidget* MainWindow::createSelectionPanel() {
-    selectionPanel_ = new QWidget(this);
-    auto* v = new QVBoxLayout(selectionPanel_);
-    v->setContentsMargins(10, 10, 10, 10);
-    v->setSpacing(8);
-    selectionTitle_ = new QLabel(selectionPanel_);
-    QFont f = selectionTitle_->font();
-    f.setPointSizeF(f.pointSizeF() * 1.15);
-    f.setBold(true);
-    selectionTitle_->setFont(f);
-    v->addWidget(selectionTitle_);
-    selectionInfo_ = new QLabel(selectionPanel_);
-    selectionInfo_->setWordWrap(true);
-    theme::style(selectionInfo_, "color: {strong};");
-    v->addWidget(selectionInfo_);
-    selectionActions_ = new QWidget(selectionPanel_);
-    new QGridLayout(selectionActions_);
-    selectionActions_->layout()->setContentsMargins(0, 0, 0, 0);
-    v->addWidget(selectionActions_);
-    v->addStretch(1);
-    auto* tips = new QLabel(tr("<b>Selecting</b><br>Click: a face, an edge, a sketch region<br>Double-click: the whole body<br>Ctrl+click: add or remove<br>Shift+click: add<br>"
-                               "Drag on empty space: select everything in the box<br>Esc: clear the selection"),
-                            selectionPanel_);
-    tips->setWordWrap(true);
-    theme::style(tips, "color: {muted}; background: {panel}; border: 1px solid {border}; border-radius: 4px; padding: 6px;");
-    v->addWidget(tips);
+    selectionPage_ = new SelectionPanel(this);
+    connect(selectionPage_, &SelectionPanel::renamed, this, [this](const QString& name) {
+        const auto ids = selectionContext().bodyIds;
+        if (ids.size() != 1) return;
+        runCommand(tr("Rename body"), [&] { doc_.setBodyName(ids.front(), name.toStdString()); });
+        updateSelectionPanel();
+    });
+    connect(selectionPage_, &SelectionPanel::colorChosen, this, [this](const QColor& color) {
+        analysis_->applyColor({}, selectionContext().bodyIds, color);
+        updateSelectionPanel();
+    });
+    connect(selectionPage_, &SelectionPanel::materialChosen, this, [this](const QString& preset) {
+        const auto ids = selectionContext().bodyIds;
+        runCommand(tr("Material"), [&] {
+            Json render = doc_.extra("render");
+            if (!render.is_object()) render = Json::object();
+            Json& materials = render["materials"];
+            if (!materials.is_object()) materials = Json::object();
+            for (const auto& id : ids) {
+                if (!materials[id].is_object()) materials[id] = Json::object();
+                materials[id]["preset"] = preset.toStdString();
+            }
+            doc_.setExtra("render", render);
+        });
+        updateSelectionPanel();
+    });
+    connect(selectionPage_, &SelectionPanel::hideRequested, this, [this] { actions_["hide-selected"]->trigger(); });
+    selectionPanel_ = ui::scrolling(selectionPage_, this);
     return selectionPanel_;
 }
 
@@ -194,30 +199,84 @@ std::vector<QString> MainWindow::actionsForSelection() const {
 
 void MainWindow::updateSelectionPanel() {
     if (!selectionPanel_ || dockStack_->currentWidget() != selectionPanel_) return;
-    const auto sel = viewport_->selection();
-    selectionTitle_->setText(sel.empty() ? tr("Nothing selected") : tr("Selected: %n", nullptr, static_cast<int>(sel.size())));
-    selectionInfo_->setText(sel.empty() ? tr("Click a body, a face or an edge, or pick a command on the toolbar.")
-                                        : statusBar()->currentMessage());
-    // Rebuild the command buttons: three per row, the same actions as the menus.
-    auto* grid = static_cast<QGridLayout*>(selectionActions_->layout());
-    while (QLayoutItem* item = grid->takeAt(0)) {
-        delete item->widget();
-        delete item;
+    const SelectionContext c = selectionContext();
+    const auto number = [](double v, int decimals) { return QLocale().toString(v, 'f', decimals); };
+    const auto precise = [](double v) { return QLocale().toString(v, 'g', 5); };
+    SelectionPanel::Info info;
+    info.count = static_cast<int>(c.count);
+    if (c.count == 0) {
+        info.title = tr("Nothing selected");
+        info.kind = tr("Pick something in the view, or a command on the toolbar.");
+    } else if (c.count == c.bodies.size()) {
+        // Bodies: how large and how heavy.
+        info.isBody = true;
+        info.canRename = c.bodyIds.size() == 1;
+        info.title = info.canRename ? objectName(c.bodyIds.front()) : tr("Bodies: %1").arg(c.bodyIds.size());
+        gp_XYZ lo(1e300, 1e300, 1e300), hi(-1e300, -1e300, -1e300);
+        double volume = 0;
+        bool closed = true;
+        for (const auto& id : c.bodyIds) {
+            const kernel::Body* b = model_.body(id);
+            if (!b || b->shape.IsNull()) continue;
+            const auto [a, z] = kernel::boundingBox(*b);
+            lo = {std::min(lo.X(), a.x), std::min(lo.Y(), a.y), std::min(lo.Z(), a.z)};
+            hi = {std::max(hi.X(), z.x), std::max(hi.Y(), z.y), std::max(hi.Z(), z.z)};
+            if (kernel::isSurface(*b)) closed = false;
+            else volume += kernel::massProperties(*b).volume;
+        }
+        if (lo.X() <= hi.X()) {
+            const gp_XYZ d = hi - lo;
+            info.size = std::array<double, 3>{d.X(), d.Y(), d.Z()};
+            info.facts << std::pair{tr("Size"), tr("%1 × %2 × %3 mm").arg(precise(d.X()), precise(d.Y()), precise(d.Z()))};
+        }
+        info.kind = info.canRename ? (closed ? tr("Solid body") : tr("Surface body")) : QString();
+        if (closed) {
+            info.facts << std::pair{tr("Volume"), tr("%1 cm³").arg(number(volume / 1000, 2))};
+            const auto& m = print_->plan().material;
+            const double grams = volume / 1000 * m.density;
+            info.facts << std::pair{tr("Mass"), tr("%1 g, solid %2").arg(number(grams, grams < 10 ? 2 : 1), QString::fromStdString(m.name))};
+        }
+        // One colour and material for all, or none shown.
+        const Json colors = doc_.extra(mesh::kColorsExtra), render = doc_.extra("render");
+        const Json materials = render.is_object() ? render.value("materials", Json::object()) : Json::object();
+        bool first = true;
+        for (const auto& id : c.bodyIds) {
+            const auto rgba = mesh::bodyColor(colors, id);
+            const QColor color = rgba ? QColor(rgba->r, rgba->g, rgba->b) : QColor();
+            QString material = "plastic";
+            if (materials.is_object() && materials.contains(id) && materials[id].is_object())
+                material = QString::fromStdString(materials[id].value("preset", std::string("plastic")));
+            if (first) info.color = color, info.material = material;
+            if (color != info.color) info.color = QColor();
+            if (material != info.material) info.material.clear();
+            first = false;
+        }
+    } else {
+        info.figure = c.faces.size() == c.count   ? "pick-face"
+                      : c.edges.size() == c.count ? "pick-edge"
+                      : c.planes.size() == c.count ? "pick-plane"
+                      : c.axes.size() == c.count   ? "pick-axis"
+                      : c.points.size() == c.count ? "pick-point"
+                      : c.profiles.size() + c.curves.size() == c.count ? "pick-sketch"
+                                                                       : "pick-many";
+        const int n = static_cast<int>(c.count);
+        info.title = c.faces.size() == c.count   ? (n == 1 ? tr("Face") : tr("Faces: %1").arg(n))
+                     : c.edges.size() == c.count ? (n == 1 ? tr("Edge") : tr("Edges: %1").arg(n))
+                     : c.planes.size() == 1 && n == 1 ? objectName(c.planes.front().bodyId)
+                     : c.axes.size() == 1 && n == 1   ? objectName(c.axes.front().bodyId)
+                     : c.points.size() == 1 && n == 1 ? objectName(c.points.front().bodyId)
+                     : c.profiles.size() == c.count   ? (n == 1 ? tr("Sketch region") : tr("Sketch regions: %1").arg(n))
+                     : c.curves.size() == c.count     ? (n == 1 ? tr("Sketch curve") : tr("Sketch curves: %1").arg(n))
+                                                      : tr("Selected: %1").arg(n);
+        info.kind = statusBar()->currentMessage();
+        if (c.bodyIds.size() == 1) info.facts << std::pair{tr("Body"), objectName(c.bodyIds.front())};
     }
-    int i = 0;
-    for (const QString& key : actionsForSelection()) {
-        auto it = actions_.find(key);
-        if (it == actions_.end()) continue;
-        auto* b = new QToolButton(selectionActions_);
-        b->setDefaultAction(it->second);
-        b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-        b->setIconSize(QSize(26, 26));
-        b->setAutoRaise(true);
-        b->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-        b->setMinimumHeight(54);
-        grid->addWidget(b, i / 3, i % 3);
-        ++i;
-    }
+    selectionPage_->show(info);
+    QList<QAction*> actions;
+    for (const QString& key : actionsForSelection())
+        // Hiding is the eye beside the name.
+        if (const auto it = actions_.find(key); it != actions_.end() && !(info.isBody && key == "hide-selected")) actions << it->second;
+    selectionPage_->setActions(actions);
 }
 
 void MainWindow::removeSelectedBodies() {

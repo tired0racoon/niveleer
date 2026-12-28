@@ -6,6 +6,7 @@
 #include "brand.h"
 #include "command_panel.h"
 #include "main_window.h"
+#include "panel_kit.h"
 #include "param_diagram.h"
 #include "theme.h"
 #include "smoke_kit.h"
@@ -547,7 +548,7 @@ int MainWindow::runSmokeTest() {
         startSketchEditing({}, "XY", "0 mm");
         pump();
         if (!sketchActive()) throw std::runtime_error("sketch mode did not start");
-        sketchPanel_->toolButton(SketchEditor::Tool::Rectangle)->click();
+        sketchPanel_->toolAction(SketchEditor::Tool::Rectangle)->trigger();
         if (sketchEditor_->tool() != SketchEditor::Tool::Rectangle) throw std::runtime_error("rectangle tool not active");
         click(sketchEditor_->screenPos(0, 0));
         hover(sketchEditor_->screenPos(30, 20));
@@ -563,7 +564,7 @@ int MainWindow::runSmokeTest() {
         if (sk.curves.size() != 4) throw std::runtime_error("rectangle has " + std::to_string(sk.curves.size()) + " curves");
         shot("sketch-rectangle");
         // Width dimension on the bottom line: pick it by clicking its middle.
-        sketchPanel_->toolButton(SketchEditor::Tool::Select)->click();
+        sketchPanel_->toolAction(SketchEditor::Tool::Select)->trigger();
         std::string bottom;
         for (const auto& c : sk.curves) {
             const auto* a = sk.point(c.a);
@@ -576,7 +577,7 @@ int MainWindow::runSmokeTest() {
         if (!err.isEmpty()) throw std::runtime_error(err.toStdString());
         out << "     degrees of freedom left: " << sketchEditor_->solveResult().degreesOfFreedom << "\n";
         shot("sketch-dimensioned");
-        sketchPanel_->finishButton()->click();
+        sketchPanel_->finishAction()->trigger();
         pump();
         if (sketchActive()) throw std::runtime_error("finish did not leave the sketch");
         const std::string sid = doc_.features().back().id;
@@ -644,7 +645,7 @@ int MainWindow::runSmokeTest() {
         for (const double side : {1.0, -1.0}) {
             startSketchEditing({}, "XY", "0 mm");
             pump();
-            sketchPanel_->toolButton(SketchEditor::Tool::Arc)->click();
+            sketchPanel_->toolAction(SketchEditor::Tool::Arc)->trigger();
             click(sketchEditor_->screenPos(0, 10));
             click(sketchEditor_->screenPos(0, -10));
             click(sketchEditor_->screenPos(10 * side, 0));  // right, then left of the chord
@@ -813,19 +814,19 @@ int MainWindow::runSmokeTest() {
         auto count = [&] { return sketchEditor_->sketch().curves.size(); };
         auto pt = [&](const std::string& id) { return sketchEditor_->sketch().point(id); };
 
-        sketchPanel_->toolButton(SketchEditor::Tool::Project)->click();
+        sketchPanel_->toolAction(SketchEditor::Tool::Project)->trigger();
         pump();
         const size_t c0 = count();
         click(viewport_->worldToScreen(gp_Pnt(10, 10, 5)));
         if (count() != c0 + 4) throw std::runtime_error("projecting the top face gave " + std::to_string(count() - c0) + " curves");
 
         // A line across the square, trimmed right of it.
-        sketchPanel_->toolButton(SketchEditor::Tool::Line)->click();
+        sketchPanel_->toolAction(SketchEditor::Tool::Line)->trigger();
         click(sketchEditor_->screenPos(-10, 10));
         click(sketchEditor_->screenPos(30, 10));
         sketchEditor_->finishCurrent();
         const std::string across = sketchEditor_->sketch().curves.back().id;
-        sketchPanel_->toolButton(SketchEditor::Tool::Trim)->click();
+        sketchPanel_->toolAction(SketchEditor::Tool::Trim)->trigger();
         click(sketchEditor_->screenPos(25, 10));
         const auto* l = sketchEditor_->sketch().curve(across);
         if (!l) throw std::runtime_error("trim removed the whole line");
@@ -834,12 +835,12 @@ int MainWindow::runSmokeTest() {
         if (std::abs(xEnd - 20) > 1e-6) throw std::runtime_error("trim did not stop at the square");
 
         // A short line below the square, extended up to it.
-        sketchPanel_->toolButton(SketchEditor::Tool::Line)->click();
+        sketchPanel_->toolAction(SketchEditor::Tool::Line)->trigger();
         click(sketchEditor_->screenPos(5, -20));
         click(sketchEditor_->screenPos(5, -10));
         sketchEditor_->finishCurrent();
         const std::string shortLine = sketchEditor_->sketch().curves.back().id;
-        sketchPanel_->toolButton(SketchEditor::Tool::Extend)->click();
+        sketchPanel_->toolAction(SketchEditor::Tool::Extend)->trigger();
         click(sketchEditor_->screenPos(5, -13));
         const auto* e = sketchEditor_->sketch().curve(shortLine);
         const double yEnd = std::max(pt(e->a)->y, pt(e->b)->y);
@@ -847,7 +848,7 @@ int MainWindow::runSmokeTest() {
         if (std::abs(yEnd) > 1e-6) throw std::runtime_error("extend did not reach the square");
 
         // Offset the projected square outwards by dragging the mouse.
-        sketchPanel_->toolButton(SketchEditor::Tool::Offset)->click();
+        sketchPanel_->toolAction(SketchEditor::Tool::Offset)->trigger();
         const size_t c1 = count();
         click(sketchEditor_->screenPos(10, 20));
         hover(sketchEditor_->screenPos(10, 23));
@@ -922,7 +923,7 @@ int MainWindow::runSmokeTest() {
         pump();
         {
             // A click a few pixels off a crossing of the drawn grid lands on it.
-            sketchPanel_->toolButton(SketchEditor::Tool::Point)->click();
+            sketchPanel_->toolAction(SketchEditor::Tool::Point)->trigger();
             const double g = sketchEditor_->gridSpacing();
             click(sketchEditor_->screenPos(3 * g, 2 * g) + QPointF(5, -4));
             const auto& pts = sketchEditor_->sketch().points;
@@ -932,7 +933,7 @@ int MainWindow::runSmokeTest() {
             if (!onCrossing) throw std::runtime_error("a point near a grid crossing did not land on it");
             sketchEditor_->undo();
         }
-        sketchPanel_->toolButton(SketchEditor::Tool::Rectangle)->click();
+        sketchPanel_->toolAction(SketchEditor::Tool::Rectangle)->trigger();
         click(sketchEditor_->screenPos(0, 0));
         click(sketchEditor_->screenPos(30, 20));
         const auto& sk = sketchEditor_->sketch();
@@ -946,7 +947,7 @@ int MainWindow::runSmokeTest() {
         const QString err = sketchEditor_->dimensionSelection("40 mm");
         if (!err.isEmpty()) throw std::runtime_error(err.toStdString());
         // Double-click the width value (above the bottom line) and change it.
-        sketchPanel_->toolButton(SketchEditor::Tool::Select)->click();
+        sketchPanel_->toolAction(SketchEditor::Tool::Select)->trigger();
         {
             const QPointF at = sketchEditor_->screenPos(20, 0) - QPointF(0, 16);
             click(at);
@@ -964,7 +965,7 @@ int MainWindow::runSmokeTest() {
             if (!changed) throw std::runtime_error("the dimension value did not change");
         }
         // Typed sizes: a rectangle right of the first one, 35 x 15.
-        sketchPanel_->toolButton(SketchEditor::Tool::Rectangle)->click();
+        sketchPanel_->toolAction(SketchEditor::Tool::Rectangle)->trigger();
         const std::size_t n0 = sk.curves.size();
         click(sketchEditor_->screenPos(60, 0));
         hover(sketchEditor_->screenPos(70, 10));
@@ -990,7 +991,7 @@ int MainWindow::runSmokeTest() {
         out << "     typed rectangle reaches " << maxX << ", " << maxY << "\n";
         if (std::abs(maxX - 95) > 1e-6 || std::abs(maxY - 15) > 1e-6) throw std::runtime_error("typed rectangle has the wrong size");
         // A line from the middle of its bottom edge: the point snaps there and stays.
-        sketchPanel_->toolButton(SketchEditor::Tool::Line)->click();
+        sketchPanel_->toolAction(SketchEditor::Tool::Line)->trigger();
         click(sketchEditor_->screenPos(77.5, 0) + QPointF(3, 3));
         click(sketchEditor_->screenPos(77.5, -10));
         sketchEditor_->finishCurrent();
@@ -1000,7 +1001,7 @@ int MainWindow::runSmokeTest() {
         if (!mid) throw std::runtime_error("the line start did not snap to the middle of the edge");
         // Lining up: a free point off the grid, then a point placed a few
         // pixels off its level takes exactly its y (and a guide shows it).
-        sketchPanel_->toolButton(SketchEditor::Tool::Point)->click();
+        sketchPanel_->toolAction(SketchEditor::Tool::Point)->trigger();
         click(sketchEditor_->screenPos(-12.37, 11.13), Qt::ControlModifier);
         const sketch::Point ref = sk.points.back();
         hover(sketchEditor_->screenPos(-30, ref.y) + QPointF(0, 3));
@@ -1014,7 +1015,7 @@ int MainWindow::runSmokeTest() {
         // Enter adds the circle rather than finishing the sketch (the main
         // window's Enter shortcut must not take the key).
         {
-            sketchPanel_->toolButton(SketchEditor::Tool::Circle)->click();
+            sketchPanel_->toolAction(SketchEditor::Tool::Circle)->trigger();
             const std::size_t c0 = sk.curves.size();
             click(sketchEditor_->screenPos(-25, -20));
             hover(sketchEditor_->screenPos(-20, -20));
@@ -1043,7 +1044,7 @@ int MainWindow::runSmokeTest() {
         // Fillet: round the top corners of the first rectangle, the second by
         // clicking it while the radius field of the first is open.
         {
-            sketchPanel_->toolButton(SketchEditor::Tool::Fillet)->click();
+            sketchPanel_->toolAction(SketchEditor::Tool::Fillet)->trigger();
             const std::size_t a0 = sk.curves.size();
             hover(sketchEditor_->screenPos(45, 20));
             click(sketchEditor_->screenPos(45, 20));
@@ -1139,7 +1140,7 @@ int MainWindow::runSmokeTest() {
         // Fillet of two lines that do not touch: they are lengthened to meet.
         {
             const double g = sketchEditor_->gridSpacing();  // on the grid, so the points land where clicked
-            sketchPanel_->toolButton(SketchEditor::Tool::Line)->click();
+            sketchPanel_->toolAction(SketchEditor::Tool::Line)->trigger();
             click(sketchEditor_->screenPos(2 * g, -5 * g));
             click(sketchEditor_->screenPos(5 * g, -5 * g));
             sketchEditor_->finishCurrent();
@@ -1148,7 +1149,7 @@ int MainWindow::runSmokeTest() {
             click(sketchEditor_->screenPos(6 * g, -2 * g));
             sketchEditor_->finishCurrent();
             const std::string lb = sk.curves.back().id;
-            sketchPanel_->toolButton(SketchEditor::Tool::Fillet)->click();
+            sketchPanel_->toolAction(SketchEditor::Tool::Fillet)->trigger();
             click(sketchEditor_->screenPos(3 * g, -5 * g));
             click(sketchEditor_->screenPos(6 * g, -3 * g));
             QLineEdit* r = sketchEditor_->popupWidget() ? sketchEditor_->popupWidget()->findChild<QLineEdit*>("sketchFilletInput") : nullptr;
@@ -1227,14 +1228,11 @@ int MainWindow::runSmokeTest() {
         out << "     picked " << QString::fromStdString(sel[0].name) << "\n";
         panel_->setLengthValue("distance", 5.0);
         {
-            bool chose = false;
-            for (QToolButton* bt : panel_->findChildren<QToolButton*>())
-                if (bt->isVisible() && bt->property("choice").toString() == "join") {
-                    bt->click();
-                    chose = true;
-                    break;
-                }
-            if (!chose) throw std::runtime_error("no Join choice in the extrude panel");
+            QAbstractButton* join = nullptr;
+            for (QAbstractButton* bt : panel_->findChildren<QAbstractButton*>("join"))
+                if (bt->isVisible()) join = bt;
+            if (join) join->click();
+            if (!join) throw std::runtime_error("no Join choice in the extrude panel");
         }
         updatePreview();
         shot("extrude-face-with-hole");
@@ -1291,7 +1289,7 @@ int MainWindow::runSmokeTest() {
             const std::vector<std::string> lines{sk.addLine(p1, p2), sk.addLine(p2, p3), sk.addLine(p3, p4), sk.addLine(p4, p1)};
             sketchEditor_->begin(sketchEditor_->frame(), sk);
             sketchEditor_->setSelection(lines);
-            sketchPanel_->toolButton(SketchEditor::Tool::Fillet)->click();
+            sketchPanel_->toolAction(SketchEditor::Tool::Fillet)->trigger();
             pump();
             QWidget* popup = sketchEditor_->popupWidget();
             auto* r = popup ? popup->findChild<QLineEdit*>("sketchFilletInput") : nullptr;
@@ -1605,21 +1603,21 @@ int MainWindow::runSmokeTest() {
         if (std::abs(cam.fovYDeg - 12.0) > 0.01) throw std::runtime_error("the camera kept its field of view");
         dlg->setFieldOfView(int(before));
         if (std::abs(viewport_->cameraState().fovYDeg - before) > 0.6) throw std::runtime_error("the field of view did not come back");
-        // The projection radio and the View menu stay in step.
+        // The projection cards and the View menu stay in step.
         actions_["perspective"]->trigger();
         if (!dlg->findChildren<QSlider*>("fieldOfView").value(0) || dlg->findChildren<QSlider*>("fieldOfView").value(0)->isEnabled())
             throw std::runtime_error("the field of view stayed adjustable in a parallel view");
         actions_["perspective"]->trigger();
         // The theme switches at once: the window palette, themed style sheets and the view.
         const theme::Mode modeBefore = theme::storedMode();
-        auto* themeBox = dlg->findChild<QComboBox*>("theme");
-        if (!themeBox) throw std::runtime_error("the settings dialog has no theme choice");
-        themeBox->setCurrentIndex(themeBox->findData("dark"));
+        auto* themes = dlg->findChild<ui::ChoiceCards*>("theme");
+        if (!themes) throw std::runtime_error("the settings dialog has no theme choice");
+        themes->findChild<QAbstractButton*>("dark")->click();
         QApplication::processEvents();
         if (!theme::isDark() || QApplication::palette().color(QPalette::Window).lightness() > 100)
             throw std::runtime_error("the dark theme did not apply");
         shotWidget(this, "theme-dark");
-        themeBox->setCurrentIndex(themeBox->findData("light"));
+        themes->findChild<QAbstractButton*>("light")->click();
         QApplication::processEvents();
         if (theme::isDark() || QApplication::palette().color(QPalette::Window).lightness() < 150)
             throw std::runtime_error("the light theme did not come back");
@@ -1895,7 +1893,20 @@ int MainWindow::runSmokeTest() {
             }
         }
         if (!shotDir.isEmpty()) sheet.save(shotDir + "/param-diagrams.png");
-        out << "     drawings: " << all.size() << "\n";
+        const auto options = diagrams::allChoices();
+        QImage cards(8 * 116, static_cast<int>((options.size() + 7) / 8) * 96, QImage::Format_ARGB32);
+        cards.fill(theme::color(theme::Role::Base));
+        {
+            QPainter p(&cards);
+            for (std::size_t i = 0; i < options.size(); ++i) {
+                const QRectF cell(static_cast<double>(i % 8) * 116, static_cast<double>(i / 8) * 96, 116, 96);
+                p.setPen(theme::color(theme::Role::Muted));
+                p.drawText(cell.adjusted(2, 2, -2, 0), Qt::AlignTop | Qt::AlignLeft, QString::fromStdString(options[i][1] + " " + options[i][2]));
+                diagrams::paintChoice(p, cell.adjusted(8, 20, -8, -8), options[i][0], options[i][1], options[i][2]);
+            }
+        }
+        if (!shotDir.isEmpty()) cards.save(shotDir + "/choice-pictures.png");
+        out << "     drawings: " << all.size() << ", pictures of options: " << options.size() << "\n";
 
         // The hole's fields: a drawing beside each size, following the type.
         createFeature("hole");
@@ -1948,6 +1959,8 @@ int MainWindow::runSmokeTest() {
         kit.out = &out;
         part = "interface";
         if (wanted("interface")) smokeInterface(kit);
+        part = "panels";
+        if (wanted("panels")) smokePanels(kit);
         part = "print";
         if (wanted("print")) smokePrint(kit);
         part = "commands";

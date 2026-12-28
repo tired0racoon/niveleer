@@ -12,7 +12,6 @@
 #include <map>
 #include <string>
 
-class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
@@ -24,6 +23,12 @@ class QStackedWidget;
 class QTabWidget;
 
 namespace modeler::app {
+
+namespace ui {
+class ChoiceCards;
+class FigureField;
+class FigureView;
+}  // namespace ui
 
 class ProfilesDialog : public QDialog {
     Q_OBJECT
@@ -68,6 +73,8 @@ private:
         QLineEdit* name = nullptr;
         std::map<std::string, QDoubleSpinBox*> numbers;
         std::map<std::string, QSpinBox*> integers;
+        std::map<std::string, ui::FigureField*> fields;  // the drawing round each number
+        ui::FigureView* picture = nullptr;               // the whole thing, with the values as they are
     };
     QWidget* createPage(Kind kind);
     void reload();
@@ -79,6 +86,8 @@ private:
     QString fileFor(Kind kind, const std::string& id) const;
     void removeCurrent(Kind kind);
     void markDirty(Kind kind);
+    void updatePictures(Kind kind);
+    void showBedShape();
 
     QString userDir_;
     print::ProfileLibrary lib_;
@@ -89,8 +98,8 @@ private:
     bool loading_ = false;
     bool dirty_[3] = {false, false, false};
     // Printer extras
-    QComboBox* bedShape_ = nullptr;
-    QCheckBox* originCenter_ = nullptr;
+    ui::ChoiceCards* bedShape_ = nullptr;
+    ui::ChoiceCards* origin_ = nullptr;
     // Material extras
     QComboBox* family_ = nullptr;
     QLineEdit* currency_ = nullptr;

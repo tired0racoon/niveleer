@@ -1,6 +1,8 @@
 // The dialogs of publishing: "Where is this part from?" (provenance of an
 // imported part) and the upload helper shown after a package is built.
 // SPDX-License-Identifier: MIT
+#include "icons.h"
+#include "panel_figures.h"
 #include "publish_panel.h"
 #include "publish_text.h"
 #include "theme.h"
@@ -33,11 +35,7 @@ namespace {
 
 QString qs(const std::string& s) { return QString::fromStdString(s); }
 
-QLabel* caption(const QString& text, QWidget* parent) {
-    auto* l = new QLabel(text, parent);
-    theme::style(l, "color: {muted}; font-weight: bold;");
-    return l;
-}
+QLabel* caption(const QString& text, QWidget* parent) { return ui::sectionTitle(text, parent); }
 
 // The generic sources are translated; named libraries keep their names.
 QString sourceName(const publish::KnownSource& s) {
@@ -57,7 +55,7 @@ QString sourceTerms(const publish::KnownSource& s) {
     if (s.id == "kicad")
         return pub("CC BY-SA 4.0 with an exception: designs that use the models need not be share-alike; copies of the models keep the licence.");
     if (s.id == "freecad-library") return pub("CC BY 3.0: use, change and sell with credit to the author.");
-    if (s.id == "catalog-remix") return pub("The licence the original author chose on the catalogue page: set it below.");
+    if (s.id == "catalog-remix") return pub("The licence the original author chose on the catalogue page: choose it above.");
     if (s.id == "standard") return pub("Your own drawing of a standard part: no third-party file is used.");
     return qs(s.terms);
 }
@@ -82,16 +80,19 @@ ProvenanceDialog::ProvenanceDialog(const publish::ProvenanceEntry& entry, bool o
     : QDialog(parent), base_(entry) {
     setWindowTitle(pub("Where Is This Part From?"));
     auto* v = new QVBoxLayout(this);
-    auto* intro = new QLabel(onImport ? pub("If you publish this design later, the site will ask whether you may share "
-                                            "it. Say where \"%1\" comes from and Niveleer will check the licence for you. "
-                                            "You can skip this and fill it in later in File > Publish.")
-                                            .arg(qs(entry.title))
-                                      : pub("Where the part comes from and what its licence allows."),
-                             this);
-    intro->setWordWrap(true);
+    v->setContentsMargins(ui::kMargin + 4, ui::kMargin, ui::kMargin + 4, ui::kMargin);
+    v->setSpacing(ui::kGap);
+    v->addLayout(ui::panelHeader(icons::icon("body"), qs(entry.title), this));
+    auto* intro = new ui::HelpText(this);
+    intro->setText(onImport ? pub("Say where this part comes from, and Niveleer checks whether you may publish it. "
+                                  "If you publish the design later, the site will ask the same. You can skip this and "
+                                  "fill it in later in the publish panel.")
+                            : pub("Where the part comes from and what its licence allows."));
     v->addWidget(intro);
 
     auto* form = new QFormLayout;
+    form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    form->setHorizontalSpacing(12);
     source_ = new QComboBox(this);
     for (const auto& s : publish::knownSources()) source_->addItem(sourceName(s), qs(s.id));
     source_->addItem(pub("Somewhere else (describe it)"), QString());
@@ -112,38 +113,33 @@ ProvenanceDialog::ProvenanceDialog(const publish::ProvenanceEntry& entry, bool o
     form->addRow(pub("Licence"), license_);
     v->addLayout(form);
 
+    v->addWidget(caption(pub("What its licence allows"), this));
+    rights_ = new QWidget(this);
+    ui::wrapping(rights_, 110);
+    v->addWidget(rights_);
     terms_ = new QLabel(this);
     terms_->setWordWrap(true);
-    theme::style(terms_, "color: {muted}; background: {hintBg}; border: 1px solid {hintBorder}; border-radius: 4px; padding: 6px;");
+    theme::style(terms_, "color: {muted};");
     v->addWidget(terms_);
 
     v->addWidget(caption(pub("How the design uses it"), this));
-    auto* usageRow = new QHBoxLayout;
-    auto* group = new QButtonGroup(this);
-    for (auto [id, text, tip] :
-         {std::tuple{"modified", pub("Changed"), pub("Its geometry is in the published model and you changed it")},
-          std::tuple{"included", pub("Used as is"), pub("Its geometry is in the published model unchanged")},
-          std::tuple{"reference", pub("Only for fitting"),
-                     pub("It was used to fit or measure only: it is left out of the files and the listing links to it")}}) {
-        auto* b = new QPushButton(text, this);
-        b->setCheckable(true);
-        b->setToolTip(tip);
-        b->setProperty("usage", QString(id));
-        group->addButton(b);
-        usageRow->addWidget(b);
-        usage_.push_back(b);
-        if (entry.usage == id) b->setChecked(true);
-    }
-    group->setExclusive(true);
-    if (!group->checkedButton()) usage_.front()->setChecked(true);
-    v->addLayout(usageRow);
+    usage_ = new ui::ChoiceCards(this);
+    usage_->add("modified", pub("Changed"), ui::figures::picture("use-modified"),
+                pub("Its geometry is in the published model and you changed it"));
+    usage_->add("included", pub("Used as is"), ui::figures::picture("use-included"),
+                pub("Its geometry is in the published model unchanged"));
+    usage_->add("reference", pub("Only for fitting"), ui::figures::picture("use-reference"),
+                pub("It was used to fit or measure only: it is left out of the files and the listing links to it"));
+    usage_->setCurrent(qs(entry.usage));
+    if (usage_->current().isEmpty()) usage_->setCurrent("modified");
+    v->addWidget(usage_);
 
     if (onImport) {
         dontAsk_ = new QCheckBox(pub("Do not ask after imports (File > Publish still lists the imported parts)"), this);
         v->addWidget(dontAsk_);
     }
     auto* buttons = new QDialogButtonBox(this);
-    buttons->addButton(pub("Save"), QDialogButtonBox::AcceptRole);
+    ui::makePrimary(buttons->addButton(pub("Save"), QDialogButtonBox::AcceptRole));
     buttons->addButton(onImport ? pub("Skip") : pub("Cancel"), QDialogButtonBox::RejectRole);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -172,17 +168,19 @@ void ProvenanceDialog::updateTerms() {
     const auto t = publish::effectiveTerms(e);
     QString text;
     if (const auto* s = publish::findKnownSource(id.toStdString())) text = sourceTerms(*s);
+    QList<std::pair<ui::Figure, QString>> rights;
     if (!t.known) {
         text += (text.isEmpty() ? QString() : QStringLiteral(" ")) +
                 pub("The terms are unknown: the check will warn until you choose a licence.");
     } else {
-        QStringList may;
-        may << (t.redistribution ? pub("may be shared") : pub("may not be shared"));
-        may << (t.modification ? pub("may be changed") : pub("may not be changed"));
-        may << (t.commercial ? pub("may be sold") : pub("may not be sold"));
-        text += (text.isEmpty() ? QString() : QStringLiteral("\n")) + pub("This part %1.").arg(may.join(", "));
-        if (t.shareAlike) text += QStringLiteral(" ") + pub("Changed versions keep its licence.");
+        rights = {{ui::figures::permission("share", t.redistribution), t.redistribution ? pub("may be shared") : pub("may not be shared")},
+                  {ui::figures::permission("change", t.modification), t.modification ? pub("may be changed") : pub("may not be changed")},
+                  {ui::figures::permission("sell", t.commercial), t.commercial ? pub("may be sold") : pub("may not be sold")}};
+        if (t.attribution) rights.push_back({ui::figures::picture("credit"), pub("the author must be named")});
+        if (t.shareAlike) rights.push_back({ui::figures::picture("same-terms"), pub("changed versions keep its licence")});
     }
+    showRights(rights_, rights);
+    rights_->setVisible(!rights.isEmpty());
     terms_->setText(text);
 }
 
@@ -194,8 +192,7 @@ publish::ProvenanceEntry ProvenanceDialog::entry() const {
     e.url = url_->text().trimmed().toStdString();
     e.author = author_->text().trimmed().toStdString();
     e.license = license_->currentData().toString().toStdString();
-    for (auto* b : usage_)
-        if (b->isChecked()) e.usage = b->property("usage").toString().toStdString();
+    e.usage = usage_->current().toStdString();
     return e;
 }
 
@@ -213,8 +210,7 @@ void ProvenanceDialog::setLicense(const QString& id) {
 void ProvenanceDialog::setUrl(const QString& url) { url_->setText(url); }
 void ProvenanceDialog::setAuthor(const QString& author) { author_->setText(author); }
 void ProvenanceDialog::setUsage(const QString& usage) {
-    for (auto* b : usage_)
-        if (b->property("usage").toString() == usage) b->setChecked(true);
+    usage_->setCurrent(usage);
     updateTerms();
 }
 
@@ -250,13 +246,14 @@ UploadHelper::UploadHelper(const publish::Target& target, const publish::Package
                                  "<b>4.</b> Look at the preview on the site, then publish."),
                              this);
     steps->setWordWrap(true);
-    theme::style(steps, "background: {hintBg}; border: 1px solid {hintBorder}; border-radius: 4px; padding: 8px;");
+    theme::style(steps, "color: {strong};");
     v->addWidget(steps);
 
     auto* top = new QHBoxLayout;
     const QString dir = QString::fromStdWString(result.dir.wstring());
     auto* open = new QPushButton(pub("Open the Upload Page"), this);
     open->setDefault(true);
+    ui::makePrimary(open);
     const QString url = qs(target.uploadUrl.empty() ? target.homepage : target.uploadUrl);
     open->setToolTip(url);
     open->setEnabled(!url.isEmpty());
@@ -308,7 +305,7 @@ UploadHelper::UploadHelper(const publish::Target& target, const publish::Package
     if (!target.files.note.empty()) {
         auto* note = new QLabel(publishSiteText(target, "filesNote", target.files.note), left);
         note->setWordWrap(true);
-        theme::style(note, "color: {muted}; font-size: 8pt;");
+        theme::style(note, "color: {muted};");
         lv->addWidget(note);
     }
 
@@ -354,7 +351,7 @@ UploadHelper::UploadHelper(const publish::Target& target, const publish::Package
         }
         if (!hintText.isEmpty()) {
             auto* note = new QLabel(hintText, page);
-            theme::style(note, "color: {subtle}; font-size: 8pt;");
+            theme::style(note, "color: {subtle};");
             note->setWordWrap(true);
             head->addWidget(note, 1);
         } else {

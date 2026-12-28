@@ -1036,7 +1036,7 @@ void AnalysisTools::updateTextureList() {
                            .arg(bodyName(body), where, TexturePanel::patternName(mesh::toString(spec.pattern)),
                                 num(spec.scale), num(spec.depth));
         if (!w_->model_.body(body)) text += QStringLiteral(" ") + tr("(body gone)");
-        entries.push_back({body, face, text});
+        entries.push_back({body, face, text, mesh::toString(spec.pattern)});
     }
     texPanel_->setTexturedFaces(entries);
 }

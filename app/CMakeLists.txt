@@ -9,7 +9,7 @@ qt_add_executable(modeler_app WIN32
   src/main_window.cpp src/main_window.h src/dock_layout.cpp src/dock_layout.h src/timeline_list.cpp src/timeline_list.h src/panel_kit.cpp src/panel_kit.h
   src/viewport.cpp src/viewport.h src/viewport_sketch.cpp
   src/main_window_sketch.cpp src/main_window_project.cpp src/project_panel.cpp src/project_panel.h  src/main_window_handles.cpp src/main_window_selection.cpp src/sketch_editor.cpp src/sketch_editor.h src/sketch_panel.cpp src/sketch_panel.h
-  src/command_panel.cpp src/command_panel.h src/param_diagram.cpp src/param_diagram.h
+  src/command_panel.cpp src/command_panel.h src/command_panel_form.cpp src/param_diagram.cpp src/param_diagram.h src/param_diagram_ctx.h src/panel_figures.h src/selection_panel.h src/selection_panel.cpp src/panel_figures.cpp src/param_diagram_generators.cpp src/choice_pictures.cpp
   src/icons.cpp src/icons.h src/icons_sketch.cpp src/icons_print.cpp src/icon_kit.cpp src/icon_kit.h src/brand.cpp src/brand.h
   src/parameters_dialog.cpp src/parameters_dialog.h src/settings_dialog.cpp src/settings_dialog.h src/theme.cpp src/theme.h src/packages.cpp src/packages.h src/smoke_kit.h src/main_window_ui.cpp src/main_window_print.cpp src/main_window_commands.cpp src/main_window_analysis.cpp src/main_window_assistant.cpp
   src/plugin_dialog.cpp src/plugin_dialog.h
@@ -21,7 +21,7 @@ qt_add_executable(modeler_app WIN32
   src/analysis_panel.cpp src/analysis_panel.h src/analysis_tools.h src/background_task.h src/texture_panel.cpp src/texture_panel.h src/customize_dialog.cpp src/customize_dialog.h src/mesh_overlay.cpp src/mesh_overlay.h src/viewport_overlays.cpp
   src/ts_translator.cpp src/ts_translator.h
   src/ai_chat.cpp src/ai_chat.h src/ai_client.cpp src/ai_client.h src/ai_icons.cpp src/ai_icons.h src/ai_settings.cpp src/ai_settings.h src/ai_text.cpp src/ai_text.h src/ai_window.cpp
-  src/smoke_test.cpp src/app_errors.h src/error_text.cpp src/error_text.h
+  src/smoke_test.cpp src/smoke_panels.cpp src/app_errors.h src/error_text.cpp src/error_text.h
   src/window_shot.cpp src/window_shot.h src/video_writer.cpp src/video_writer.h src/demo_teapot.cpp src/demo_teapot2.cpp src/demo_teapot3.cpp src/demo_print.cpp src/demo_text.h)
 set_target_properties(modeler_app PROPERTIES OUTPUT_NAME niveleer)
 if(APPLE)

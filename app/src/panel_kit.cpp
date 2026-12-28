@@ -10,7 +10,13 @@
 #include <QLayout>
 #include <QPainter>
 #include <QPushButton>
+#include <QRegularExpression>
+#include <QListView>
+#include <QScrollArea>
+#include <QSettings>
+#include <QSlider>
 #include <QStyle>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <QtMath>
 
@@ -105,16 +111,20 @@ FigureField::FigureField(const QString& caption, Figure figure, QWidget* editor,
     row->addWidget(figure_, 0, Qt::AlignTop);
     auto* right = new QVBoxLayout;
     right->setSpacing(3);
-    auto* text = new QLabel(caption, this);
-    text->setWordWrap(true);
-    text->setBuddy(editor);
-    theme::style(text, "color: {strong};");
-    right->addWidget(text);
-    right->addWidget(editor);
+    caption_ = new QLabel(caption, this);
+    caption_->setWordWrap(true);
+    caption_->setBuddy(editor);
+    theme::style(caption_, "color: {strong}; font-weight: 600;");
+    right->addWidget(caption_);
+    // A field with a width of its own keeps it, whatever the panel's.
+    if (editor->maximumWidth() < QWIDGETSIZE_MAX) right->addWidget(editor, 0, Qt::AlignLeft);
+    else right->addWidget(editor);
     right->addStretch(1);
     row->addLayout(right, 1);
     figure_->setToolTip(editor->toolTip());
 }
+
+void FigureField::setCaption(const QString& caption) { caption_->setText(caption); }
 
 // ----- Choices -----
 
@@ -142,9 +152,38 @@ public:
         QLayout::setGeometry(r);
         place(r, true);
     }
+    // All items as wide as each other, sharing the row, up to `max` wide.
+    void setEqual(int max) {
+        equal_ = max;
+        invalidate();
+    }
 
 private:
+    int placeEqual(const QRect& r, bool apply) const {
+        QList<QLayoutItem*> shown;
+        int least = 1;
+        for (QLayoutItem* i : items_)
+            if (!i->isEmpty()) shown << i, least = std::max(least, i->minimumSize().width());
+        if (shown.isEmpty()) return 0;
+        const int n = int(shown.size());
+        int cols = std::clamp((r.width() + kGap) / (least + kGap), 1, n);
+        const int rows = (n + cols - 1) / cols;
+        cols = (n + rows - 1) / rows;  // 2 + 2 rather than 3 + 1
+        const int w = std::min(equal_, (r.width() - (cols - 1) * kGap) / cols);
+        int y = r.y();
+        for (int row = 0; row < rows; ++row) {
+            int height = 0;
+            for (int i = row * cols; i < std::min(n, (row + 1) * cols); ++i) height = std::max(height, shown[i]->hasHeightForWidth() ? shown[i]->heightForWidth(w) : shown[i]->sizeHint().height());
+            for (int i = row * cols; apply && i < std::min(n, (row + 1) * cols); ++i)
+                shown[i]->setGeometry({r.x() + (i % cols) * (w + kGap), y, w, height});
+            y += height + kGap;
+        }
+        return y - kGap - r.y();
+    }
+    int equal_ = 0;
+
     int place(const QRect& r, bool apply) const {
+        if (equal_) return placeEqual(r, apply);
         int x = r.x(), y = r.y(), row = 0;
         for (QLayoutItem* i : items_) {
             if (i->isEmpty()) continue;
@@ -169,9 +208,29 @@ ChoiceCard::ChoiceCard(const QString& caption, Figure figure, QWidget* parent)
     connect(theme::Notifier::instance(), &theme::Notifier::changed, this, qOverload<>(&QWidget::update));
 }
 
+int ChoiceCard::figureHeight() const { return compact_ ? 46 : kFigureSize.height(); }
+
+int ChoiceCard::captionHeight(int w) const {
+    if (text().isEmpty()) return 0;
+    return fontMetrics().boundingRect(QRect(0, 0, w - 8, 200), Qt::AlignHCenter | Qt::TextWordWrap, text()).height();
+}
+
 QSize ChoiceCard::sizeHint() const {
-    const QRect t = fontMetrics().boundingRect(QRect(0, 0, 92, 60), Qt::AlignHCenter | Qt::TextWordWrap, text());
-    return {100, kFigureSize.height() + 8 + t.height() + 8};
+    if (!compact_) return {100, heightForWidth(100)};
+    int w = 62;
+    for (const QString& word : text().split(' ')) w = std::max(w, fontMetrics().horizontalAdvance(word) + 12);
+    return {w, heightForWidth(w)};
+}
+
+int ChoiceCard::heightForWidth(int w) const { return figureHeight() + captionHeight(w) + (compact_ ? 10 : 16); }
+
+void ChoiceCard::setCompact(bool on) {
+    compact_ = on;
+    QSizePolicy sp(on ? QSizePolicy::Preferred : QSizePolicy::Fixed, on ? QSizePolicy::Preferred : QSizePolicy::Fixed);
+    sp.setHeightForWidth(on);
+    setSizePolicy(sp);
+    setMinimumWidth(on ? sizeHint().width() : 0);  // the height follows from the width in use
+    updateGeometry();
 }
 
 void ChoiceCard::enterEvent(QEnterEvent* e) {
@@ -192,9 +251,9 @@ void ChoiceCard::paintEvent(QPaintEvent*) {
     p.setPen(QPen(theme::color(on ? Role::Accent : hot ? Role::Muted : Role::Border), on ? 2.0 : 1.0));
     p.setBrush(theme::color(on ? Role::AccentSoft : Role::Base));
     p.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), 6, 6);
-    if (figure_) figure_(p, QRectF(8, 7, width() - 16, kFigureSize.height() - 8), on);
+    if (figure_) figure_(p, QRectF(6, 6, width() - 12, figureHeight() - 8), on);
     p.setPen(theme::color(on ? Role::Text : Role::Strong));
-    p.drawText(QRect(4, kFigureSize.height() + 4, width() - 8, height() - kFigureSize.height() - 8),
+    p.drawText(QRect(4, figureHeight() + (compact_ ? 1 : 4), width() - 8, height() - figureHeight() - 4),
                Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap, text());
 }
 
@@ -211,7 +270,7 @@ ChoiceCard* ChoiceCards::add(const QString& id, const QString& caption, Figure f
     c->setToolTip(tip);
     group_->addButton(c);
     flow_->addWidget(c);
-    if (group_->buttons().size() == 1) c->setChecked(true);
+    if (group_->exclusive() && group_->buttons().size() == 1) c->setChecked(true);
     return c;
 }
 
@@ -221,6 +280,15 @@ void ChoiceCards::setCurrent(const QString& id) {
     for (QAbstractButton* b : group_->buttons())
         if (b->objectName() == id) b->setChecked(true);
 }
+
+void ChoiceCards::setCompact(bool on) {
+    for (ChoiceCard* c : cards()) c->setCompact(on);
+    flow_->setEqual(on ? 112 : 0);
+}
+
+void ChoiceCards::setExclusive(bool on) { group_->setExclusive(on); }
+
+QList<ChoiceCard*> ChoiceCards::cards() const { return findChildren<ChoiceCard*>(Qt::FindDirectChildrenOnly); }
 
 // ----- StatusCard -----
 
@@ -235,9 +303,10 @@ StatusCard::StatusCard(const QIcon& icon, const QString& title, QWidget* parent)
     row->addWidget(pic);
     auto* text = new QVBoxLayout;
     text->setSpacing(2);
-    auto* name = new QLabel(title, this);
-    theme::style(name, "color: {text}; font-weight: bold;");
-    text->addWidget(name);
+    name_ = new QLabel(title, this);
+    name_->setWordWrap(true);
+    theme::style(name_, "color: {text}; font-weight: bold;");
+    text->addWidget(name_);
     auto* line = new QHBoxLayout;
     line->setSpacing(5);
     dot_ = new QLabel(QString(QChar(0x25CF)), this);
@@ -257,6 +326,8 @@ StatusCard::StatusCard(const QIcon& icon, const QString& title, QWidget* parent)
     setState(State::Off, {});
 }
 
+void StatusCard::setTitle(const QString& title) { name_->setText(title); }
+
 void StatusCard::setState(State state, const QString& text) {
     const char* c = state == State::Ready ? "{success}" : state == State::Problem ? "{error}" : state == State::Busy ? "{warning}" : "{subtle}";
     theme::style(dot_, QString("color: %1;").arg(c));
@@ -268,6 +339,173 @@ void StatusCard::setButton(const QString& text, bool primary) {
     button_->setVisible(!text.isEmpty());
     if (primary) makePrimary(button_);
     else theme::style(button_, "");
+}
+
+// ----- HelpText, FoldSection -----
+
+HelpText::HelpText(QWidget* parent) : QWidget(parent), label_(new QLabel(this)), more_(new QToolButton(this)) {
+    auto* row = new QHBoxLayout(this);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(kGap);
+    label_->setWordWrap(true);
+    theme::style(label_, "color: {muted};");
+    row->addWidget(label_, 1);
+    more_->setText("?");
+    more_->setCheckable(true);
+    more_->setFixedSize(20, 20);
+    more_->setCursor(Qt::PointingHandCursor);
+    theme::style(more_, "QToolButton { border: 1px solid {border}; border-radius: 10px; background: {base}; color: {muted}; font-weight: bold; } "
+                        "QToolButton:hover, QToolButton:checked { border-color: {accent}; color: {accent}; }");
+    row->addWidget(more_, 0, Qt::AlignTop);
+    connect(more_, &QToolButton::toggled, this, &HelpText::show);
+}
+
+void HelpText::setText(const QString& text) {
+    full_ = text;
+    // Up to the first full stop that a new sentence follows.
+    static const QRegularExpression end("[.!?]\\s+(?=[\\p{Lu}\\d\"\\x{ab}])", QRegularExpression::UseUnicodePropertiesOption);
+    const auto m = end.match(text);
+    first_ = m.hasMatch() ? text.left(m.capturedStart() + 1) : text;
+    more_->setVisible(first_.size() < full_.size());
+    more_->setToolTip(full_);
+    more_->setChecked(false);
+    show(false);
+}
+
+void HelpText::show(bool all) { label_->setText(all ? full_ : first_); }
+
+FoldSection::FoldSection(const QString& title, const QString& settingsKey, QWidget* parent)
+    : QWidget(parent), head_(new QToolButton(this)), host_(new QWidget(this)), body_(new QVBoxLayout(host_)) {
+    auto* v = new QVBoxLayout(this);
+    v->setContentsMargins(0, kGap, 0, 0);
+    v->setSpacing(kGap);
+    head_->setText(title);
+    head_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    head_->setArrowType(Qt::RightArrow);
+    head_->setIconSize({9, 9});
+    head_->setCheckable(true);
+    head_->setAutoRaise(true);
+    head_->setCursor(Qt::PointingHandCursor);
+    theme::style(head_, "QToolButton { border: none; background: transparent; color: {strong}; font-weight: bold; padding: 2px 0; } "
+                        "QToolButton:hover { color: {accent}; }");
+    v->addWidget(head_, 0, Qt::AlignLeft);
+    body_->setContentsMargins(0, 0, 0, 0);
+    body_->setSpacing(kGap);
+    v->addWidget(host_);
+    connect(head_, &QToolButton::toggled, this, [this](bool on) {
+        head_->setArrowType(on ? Qt::DownArrow : Qt::RightArrow);
+        host_->setVisible(on);
+    });
+    // Only the user's own click is remembered.
+    connect(head_, &QToolButton::clicked, this, [settingsKey](bool on) {
+        if (!settingsKey.isEmpty()) QSettings().setValue(settingsKey, on);
+    });
+    host_->hide();
+    if (!settingsKey.isEmpty()) setOpen(QSettings().value(settingsKey, false).toBool());
+}
+
+bool FoldSection::isOpen() const { return head_->isChecked(); }
+void FoldSection::setOpen(bool open) { head_->setChecked(open); }
+
+QHBoxLayout* panelHeader(const QIcon& icon, const QString& title, QWidget* parent) {
+    auto* row = new QHBoxLayout;
+    row->setSpacing(kGap + 4);
+    auto* pic = new QLabel(parent);
+    pic->setPixmap(icon.pixmap(28, 28));
+    row->addWidget(pic);
+    auto* l = new QLabel(title, parent);
+    l->setWordWrap(true);
+    QFont f = l->font();
+    f.setPointSizeF(f.pointSizeF() * 1.15);
+    f.setBold(true);
+    l->setFont(f);
+    row->addWidget(l, 1);
+    return row;
+}
+
+QWidget* sliderRow(QSlider* slider, QLabel* value, QWidget* parent) {
+    auto* w = new QWidget(parent);
+    auto* row = new QHBoxLayout(w);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(kGap + 2);
+    slider->setMinimumWidth(80);
+    slider->setMaximumWidth(220);
+    row->addWidget(slider, 1);
+    value->setMinimumWidth(value->fontMetrics().horizontalAdvance("300 %"));
+    row->addWidget(value);
+    row->addStretch(0);
+    return w;
+}
+
+QLayout* wrapping(QWidget* host, int equal) {
+    auto* flow = new FlowLayout(host);
+    if (equal) flow->setEqual(equal);
+    QSizePolicy sp(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    sp.setHeightForWidth(true);
+    host->setSizePolicy(sp);
+    return flow;
+}
+
+QScrollArea* scrolling(QWidget* page, QWidget* parent) {
+    auto* s = new QScrollArea(parent);
+    s->setWidgetResizable(true);
+    s->setFrameShape(QFrame::NoFrame);
+    s->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    s->setWidget(page);
+    s->viewport()->setAutoFillBackground(false);
+    page->setAutoFillBackground(false);
+    return s;
+}
+
+void makePictureList(QListView* list) {
+    theme::style(list, "QListView { background: {base}; border: 1px solid {border}; border-radius: 6px; outline: none; } "
+                       "QListView::item { border: 1px solid transparent; border-radius: 6px; padding: 3px; color: {strong}; } "
+                       "QListView::item:hover { border-color: {border}; } "
+                       "QListView::item:selected { background: {accentSoft}; border: 2px solid {accent}; color: {text}; }");
+}
+
+QIcon pictureIcon(const QPixmap& picture) {
+    QIcon i(picture);
+    i.addPixmap(picture, QIcon::Selected);
+    return i;
+}
+
+void setTileText(QToolButton* b, const QString& text) {
+    const QFontMetrics fm(b->font());
+    QString shown = text;
+    if (fm.horizontalAdvance(text) > 72) {  // break where the two lines come out most alike
+        int best = -1;
+        for (int i = 1; i + 1 < text.size(); ++i)
+            if ((text[i] == ' ' || text[i] == '/') && (best < 0 || std::abs(2 * i - text.size()) < std::abs(2 * best - text.size()))) best = i;
+        if (best > 0) shown = (text[best] == '/' ? text.left(best + 1) : text.left(best)) + '\n' + text.mid(best + 1);
+    }
+    b->setText(shown);
+    b->setMinimumWidth(std::max({b->minimumWidth(), 72, fm.size(Qt::TextShowMnemonic, shown).width() + 10}));
+}
+
+void makeTile(QToolButton* b, QSize icon) {
+    b->setIconSize(icon);
+    b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+    b->setCheckable(true);
+    b->setAutoRaise(true);
+    b->setCursor(Qt::PointingHandCursor);
+    QFont f = b->font();
+    f.setPointSizeF(f.pointSizeF() * 0.9);
+    b->setFont(f);
+    b->setMinimumWidth(icon.width() + 8);
+    theme::style(b, "QToolButton { border: 1px solid transparent; border-radius: 6px; padding: 3px 1px; } "
+                    "QToolButton:hover { border-color: {border}; background: {base}; } "
+                    "QToolButton:checked { border: 2px solid {accent}; background: {accentSoft}; }");
+}
+
+QToolButton* iconButton(const QIcon& icon, const QString& tip, QWidget* parent) {
+    auto* b = new QToolButton(parent);
+    b->setIcon(icon);
+    b->setIconSize({18, 18});
+    b->setToolTip(tip);
+    b->setAutoRaise(true);
+    b->setCursor(Qt::PointingHandCursor);
+    return b;
 }
 
 // ----- Small pieces -----

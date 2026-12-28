@@ -740,6 +740,9 @@ Details: %2</source><translation>Niveleer не удалось запустить
 </context>
 <context>
     <name>Errors</name>
+    <message><source>Pick a cylindrical face for the thread</source><translation>Выберите цилиндрическую грань для резьбы</translation></message>
+    <message><source>The cut does not reach any body</source><translation>Вырез не задевает ни одного тела</translation></message>
+    <message><source>The shape does not overlap any body</source><translation>Форма не пересекается ни с одним телом</translation></message>
     <message><source>A body cannot be combined with itself</source><translation>Тело нельзя объединить само с собой</translation></message>
     <message><source>A body cannot split itself</source><translation>Тело не может разрезать само себя</translation></message>
     <message><source>A direction has zero length</source><translation>Направление имеет нулевую длину</translation></message>

@@ -93,6 +93,7 @@ private:
     // ----- [U1 interface] (private) -----
     void initInterface();               // called once from the constructor, after the docks
     void smokeInterface(SmokeKit& kit);
+    void smokePanels(SmokeKit& kit);     // smoke_panels.cpp
     struct Interface;                   // widgets and state of the interface polish (main_window_ui.cpp)
     Interface* ui_ = nullptr;           // a child QObject, made by createToolbar()
     // The toolbar tabs and the menu bar, both made from one table
@@ -253,9 +254,7 @@ private:
     std::vector<QString> actionsForSelection() const;
     void removeSelectedBodies();
     QWidget* selectionPanel_ = nullptr;
-    QLabel* selectionTitle_ = nullptr;
-    QLabel* selectionInfo_ = nullptr;
-    QWidget* selectionActions_ = nullptr;
+    class SelectionPanel* selectionPage_ = nullptr;  // selection_panel.h, inside selectionPanel_
 
     bool confirmDiscard();
     void setModified(bool m);
