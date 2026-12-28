@@ -359,6 +359,13 @@ void MainWindow::smokeAiChat(SmokeKit& kit) {
             wait([&] { return !aiChat_->busy(); }, 120000);
             kit.pump();
             kit.shotWidget(aiChatDock_, "ai-real-picture-chat");
+            // The properties of what is there: names and colours, asked for in Russian.
+            say(QString::fromUtf8("Добавь рядом цилиндр диаметром 12 и высотой 20 мм отдельным телом. Назови коробку «Корпус», а цилиндр «Штифт», и покрась штифт в красный."));
+            wait([&] { return !aiChat_->busy(); }, 180000);
+            viewport_->fitAll();
+            kit.pump();
+            kit.shot("ai-real-names");
+            for (const auto& b : model_.bodies()) out << "     body " << QString::fromStdString(b.name) << "\n";
             out << aiChat_->transcript() << "\n     undo: " << QString::fromStdString(undo_.undoLabel()) << ", bodies "
                 << int(model_.bodies().size()) << "\n";
             aiChat_->newChat();

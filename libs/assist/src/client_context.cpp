@@ -144,6 +144,9 @@ std::string sessionInstructions(const ClientSessionSpec& spec) {
          "has picked in the view. \"@selection\" in an edit means the same.\n\n";
     s += "## How to work\n\n";
     s += "- The modelling guide is below; the guide tool returns the same text, so there is no need to call it.\n";
+    // opencode and Codex also load the servers from the user's own settings.
+    s += "- Model only with the niveleer tools, from the first step. Tools, skills and guides of other CAD programs "
+         "that may be connected here do not reach this window: do not use them, even to look something up.\n";
     s += "- After an edit, look at a picture of the model (render or screenshot) before saying it is right.\n";
     s += "- Use selectors (@face, @edges, @profiles, @selection) instead of guessing face names.\n\n";
     s += "## How to answer\n\n";
