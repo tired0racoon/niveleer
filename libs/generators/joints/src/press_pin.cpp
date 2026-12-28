@@ -111,7 +111,13 @@ features::CommandDescriptor pressPinCommand() {
     d.description = "Holes on both sides of a split and separate chamfered pins that align and hold the parts.";
     d.group = "Joints";
     d.featureType = "press_pin";
-    d.icon = icon("<path d=\"M3 12h18\"/><rect x=\"9\" y=\"5\" width=\"6\" height=\"14\" rx=\"1\"/><path d=\"M3 5v14M21 5v14\"/>");
+    d.icon = icon(
+        R"(<path class="top" d="M8 35L32 47L56 35L32 23Z"/>)"
+        R"(<path class="left" d="M8 35L32 47L32 61L8 49Z"/>)"
+        R"(<path class="right" d="M32 47L56 35L56 49L32 61Z"/>)"
+        R"(<ellipse class="hole" cx="32" cy="35" rx="10" ry="5"/>)"
+        R"(<path class="accent-round" d="M23 10V27L26 32A6 3 0 0 0 38 32L41 27V10Z"/>)"
+        R"(<ellipse class="accent-top" cx="32" cy="10" rx="9" ry="4.5"/>)");
     d.inputs = placement();
     d.inputs.push_back(pick("points", "More pins", features::InputKind::Point, true,
                             "Pin centres on the face; the position is used when empty."));

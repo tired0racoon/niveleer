@@ -20,7 +20,7 @@ TEST_CASE("Every fastener feature has a command", "[fasteners][commands]") {
         CHECK(c.tab == "Model");
         CHECK((c.group == "Fasteners" || c.group == "Print"));
         CHECK(c.icon.rfind("<svg", 0) == 0);
-        CHECK(c.icon.find("viewBox=\"0 0 24 24\"") != std::string::npos);
+        CHECK(c.icon.find("viewBox=\"0 0 64 64\"") != std::string::npos);
         std::set<std::string> keys;
         for (const auto& in : c.inputs) {
             INFO(in.key);

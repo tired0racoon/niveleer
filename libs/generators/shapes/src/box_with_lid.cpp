@@ -144,7 +144,13 @@ features::CommandDescriptor boxWithLidCommand() {
     d.description = "A box with rounded corners and a matching lid: press-fit lip, snap ribs or sliding.";
     d.group = "Shapes";
     d.featureType = "box_with_lid";
-    d.icon = icon("<path d=\"M4 10h16v10H4z\"/><path d=\"M3 6h18v3H3z\"/><path d=\"M10 13h4\"/>");
+    d.icon = icon(
+        R"(<path class="hole" d="M8 35L32 47L56 35L32 23Z"/>)"
+        R"(<path class="left" d="M8 35L32 47L32 60L8 48Z"/>)"
+        R"(<path class="right" d="M32 47L56 35L56 48L32 60Z"/>)"
+        R"(<path class="accent-top" d="M8 18L32 30L56 18L32 6Z"/>)"
+        R"(<path class="accent-left" d="M8 18L32 30L32 36L8 24Z"/>)"
+        R"(<path class="accent-right" d="M32 30L56 18L56 24L32 36Z"/>)");
     d.inputs = placement(true);
     d.inputs.push_back(length("width", "Width", 60, 5, 2000, "Outside width (x)."));
     d.inputs.push_back(length("depth", "Depth", 40, 5, 2000, "Outside depth (y)."));

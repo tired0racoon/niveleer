@@ -145,8 +145,11 @@ features::CommandDescriptor pulleyCommand() {
     d.description = "A timing pulley for a 6 mm belt with 2 mm tooth pitch, as a solid body standing on the picked face.";
     d.group = "Parts";
     d.featureType = "part_pulley";
-    d.icon = icon("<circle cx=\"12\" cy=\"12\" r=\"8\" stroke-dasharray=\"2 1.2\"/><circle cx=\"12\" cy=\"12\" r=\"5.5\"/>"
-                  "<circle cx=\"12\" cy=\"12\" r=\"2\"/>");
+    d.icon = icon(
+        R"(<path class="accent-line" d="M61 13H27A19 19 0 0 0 27 51H61" stroke-width="7"/>)"
+        R"(<path class="left" d="M44 30.9L44 33.1L40.2 34.6L39.8 36.3L42.2 39.5L41.1 41.4L37.1 40.9L35.9 42.1L36.4 46.1L34.5 47.2L31.3 44.8L29.6 45.2L28.1 49L25.9 49L24.4 45.2L22.7 44.8L19.5 47.2L17.6 46.1L18.1 42.1L16.9 40.9L12.9 41.4L11.8 39.5L14.2 36.3L13.8 34.6L10 33.1L10 30.9L13.8 29.4L14.2 27.7L11.8 24.5L12.9 22.6L16.9 23.1L18.1 21.9L17.6 17.9L19.5 16.8L22.7 19.2L24.4 18.8L25.9 15L28.1 15L29.6 18.8L31.3 19.2L34.5 16.8L36.4 17.9L35.9 21.9L37.1 23.1L41.1 22.6L42.2 24.5L39.8 27.7L40.2 29.4Z"/>)"
+        R"(<circle class="top" cx="27" cy="32" r="8"/>)"
+        R"(<circle class="hole" cx="27" cy="32" r="3.5"/>)");
     d.inputs = flatInputs("pulley");
     d.inputs.push_back(choice("teeth", "Teeth", "20", {{"20", "20 teeth"}, {"16", "16 teeth"}}, "Number of teeth."));
     d.inputs.push_back(choice("bore", "Bore", "5", {{"5", "5 mm"}, {"8", "8 mm"}}, "Shaft diameter the pulley fits."));
@@ -160,8 +163,13 @@ features::CommandDescriptor cornerBracketCommand() {
     d.description = "An angle bracket that joins two T-slot profiles at a right angle, as a solid body on the picked face.";
     d.group = "Parts";
     d.featureType = "part_corner_bracket";
-    d.icon = icon("<path d=\"M5 19V5h3v11h11v3z\"/><path d=\"M8 16l8-8\"/><circle cx=\"6.5\" cy=\"10\" r=\".8\"/>"
-                  "<circle cx=\"14\" cy=\"17.5\" r=\".8\"/>");
+    d.icon = icon(
+        R"(<path class="right" d="M21 7L27 3L27 37L21 43Z"/>)"
+        R"(<path class="top" d="M21 43L27 37L61 37L56 43Z"/>)"
+        R"(<path class="accent-left" d="M21 14L21 43L49 43Z"/>)"
+        R"(<path class="left" d="M7 7H21V43H56V57H7Z"/>)"
+        R"(<circle class="hole" cx="14" cy="20" r="3"/>)"
+        R"(<circle class="hole" cx="43" cy="50" r="3"/>)");
     d.inputs = flatInputs("bracket");
     d.inputs.push_back(choice("size", "Profile size", "20",
                               {{"20", "20 mm profile"}, {"30", "30 mm profile"}, {"40", "40 mm profile"}},

@@ -20,11 +20,15 @@ namespace modeler::app::descriptors {
 // The translation of a descriptor string ("Commands" context), or the string itself.
 QString text(const std::string& english);
 
-// An icon drawn from SVG source (24x24 viewBox; strokes and fills in
-// "currentColor" take the theme's icon colour). Supports the subset line icons
-// use: path (all commands), rect, circle, ellipse, line, polyline, polygon and
-// g, with stroke, fill, stroke-width, stroke-dasharray, stroke-linecap and
-// stroke-linejoin. Empty or unreadable source gives a neutral placeholder.
+// An icon drawn from SVG source. Supports the subset icons need: path (all
+// commands), rect, circle, ellipse, line, polyline, polygon and g, with
+// stroke, fill, stroke-width, stroke-dasharray, stroke-linecap and
+// stroke-linejoin. Any colour value is the theme's outline colour; the class
+// of a shape gives it the solid look of the built-in icons, in either theme:
+//   material  top (lit), left, right (in shade), round (shaded like a cylinder)
+//   accent    accent-top, accent-left, accent-right, accent-round
+//   others    hole, paper; lines without a fill: line, accent-line, cut-line
+// Empty or unreadable source gives a neutral placeholder.
 QIcon svgIcon(const std::string& svg);
 
 // Feature types made by descriptor commands: their names and icons for the

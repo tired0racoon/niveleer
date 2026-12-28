@@ -172,7 +172,14 @@ features::CommandDescriptor magnetPocketCommand() {
     d.description = "A pocket that holds a round or square magnet flush with the face.";
     d.group = "Shapes";
     d.featureType = "magnet_pocket";
-    d.icon = icon("<path d=\"M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4z\"/><path d=\"M6 8h4M14 8h4\"/>");
+    d.icon = icon(
+        R"(<path class="top" d="M8 35L32 47L56 35L32 23Z"/>)"
+        R"(<path class="left" d="M8 35L32 47L32 61L8 49Z"/>)"
+        R"(<path class="right" d="M32 47L56 35L56 49L32 61Z"/>)"
+        R"(<ellipse class="hole" cx="32" cy="35" rx="13" ry="6.5"/>)"
+        R"(<path class="accent-left" d="M18 3V15A14 14 0 0 0 46 15V3H37V15A5 5 0 0 1 27 15V3Z"/>)"
+        R"(<rect class="top" x="18" y="3" width="9" height="7"/>)"
+        R"(<rect class="top" x="37" y="3" width="9" height="7"/>)");
     d.inputs = placement();
     d.inputs.push_back(pick("points", "More pockets", features::InputKind::Point, true, "Further pocket centres."));
     d.inputs.back().multiple = true;
@@ -199,9 +206,14 @@ features::CommandDescriptor bearingPocketCommand() {
     d.description = "A press-fit pocket for a ball or linear bearing, with a hole that clears the inner race.";
     d.group = "Shapes";
     d.featureType = "bearing_pocket";
-    d.icon = icon("<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"3.5\"/>"
-                  "<circle cx=\"12\" cy=\"5.8\" r=\"1.2\"/><circle cx=\"12\" cy=\"18.2\" r=\"1.2\"/>"
-                  "<circle cx=\"5.8\" cy=\"12\" r=\"1.2\"/><circle cx=\"18.2\" cy=\"12\" r=\"1.2\"/>");
+    d.icon = icon(
+        R"(<path class="top" d="M8 35L32 47L56 35L32 23Z"/>)"
+        R"(<path class="left" d="M8 35L32 47L32 61L8 49Z"/>)"
+        R"(<path class="right" d="M32 47L56 35L56 49L32 61Z"/>)"
+        R"(<ellipse class="hole" cx="32" cy="35" rx="17" ry="8"/>)"
+        R"(<path class="accent-round" d="M14 13V19A18 8.5 0 0 0 50 19V13Z"/>)"
+        R"(<ellipse class="accent-top" cx="32" cy="13" rx="18" ry="8.5"/>)"
+        R"(<ellipse class="hole" cx="32" cy="13" rx="8" ry="3.7"/>)");
     d.inputs = placement();
     d.inputs.push_back(pick("points", "More pockets", features::InputKind::Point, true, "Further pocket centres."));
     d.inputs.back().multiple = true;

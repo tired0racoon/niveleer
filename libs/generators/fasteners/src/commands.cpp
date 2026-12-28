@@ -14,10 +14,10 @@ using features::InputChoice;
 using features::InputKind;
 using nlohmann::json;
 
-// Icons: simple line drawings on a 24x24 grid, drawn in the current colour.
+// Icons: solid drawings on a 64x64 grid; the classes give the colours (docs/plugin-sdk.md, "Icons").
 const char* kSvgHead =
-    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" )"
-    R"(stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">)";
+    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="currentColor" )"
+    R"(stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">)";
 
 std::string icon(const char* body) { return std::string(kSvgHead) + body + "</svg>"; }
 
@@ -90,7 +90,13 @@ CommandDescriptor threadCommand() {
     d.description = "Printable ISO metric thread: on a shaft or in a hole, a tapped hole, a threaded rod or a bolt.";
     d.group = "Fasteners";
     d.featureType = "thread";
-    d.icon = icon(R"(<rect x="8" y="2" width="8" height="20" rx="1"/><path d="M8 6.5l8-2M8 10.5l8-2M8 14.5l8-2M8 18.5l8-2"/>)");
+    d.icon = icon(
+        R"(<path class="round" d="M19 11V53A13 5.5 0 0 0 45 53V11Z"/>)"
+        R"(<ellipse class="top" cx="32" cy="11" rx="13" ry="5.5"/>)"
+        R"(<path class="accent-left" d="M18 17Q32 28 46 14V19Q32 33 18 22Z"/>)"
+        R"(<path class="accent-left" d="M18 27Q32 38 46 24V29Q32 43 18 32Z"/>)"
+        R"(<path class="accent-left" d="M18 37Q32 48 46 34V39Q32 53 18 42Z"/>)"
+        R"(<path class="accent-left" d="M18 47Q32 58 46 44V49Q32 63 18 52Z"/>)");
     d.inputs.push_back(choice("mode", "Type",
                               {{"external", "On a shaft"},
                                {"internal", "In a hole"},
@@ -141,7 +147,17 @@ CommandDescriptor insertCommand() {
     d.description = "A hole sized for a brass heat-set insert, with an entry chamfer and an optional relief for melt overflow.";
     d.group = "Fasteners";
     d.featureType = "insert_hole";
-    d.icon = icon(R"(<path d="M3 5h18M3 5v15h18V5"/><rect x="9" y="5" width="6" height="9"/><path d="M9 8h6M9 11h6"/><path d="M11 14v3h2v-3"/>)");
+    d.icon = icon(
+        R"(<path class="top" d="M8 35L32 47L56 35L32 23Z"/>)"
+        R"(<path class="left" d="M8 35L32 47L32 61L8 49Z"/>)"
+        R"(<path class="right" d="M32 47L56 35L56 49L32 61Z"/>)"
+        R"(<ellipse class="hole" cx="32" cy="35" rx="12" ry="6"/>)"
+        R"(<path class="accent-round" d="M22 9V27A10 4.5 0 0 0 42 27V9Z"/>)"
+        R"(<ellipse class="accent-top" cx="32" cy="9" rx="10" ry="4.5"/>)"
+        R"(<ellipse class="hole" cx="32" cy="9" rx="4.5" ry="2"/>)"
+        R"(<path class="line" d="M26 15L26 30" stroke-width="1.6"/>)"
+        R"(<path class="line" d="M32 15L32 31" stroke-width="1.6"/>)"
+        R"(<path class="line" d="M38 15L38 30" stroke-width="1.6"/>)");
     addPlacement(d, false);
     std::vector<InputChoice> sizes;
     for (const auto& s : insertSizes()) sizes.push_back({s.name, s.name});
@@ -172,7 +188,16 @@ CommandDescriptor nutTrapCommand() {
     d.description = "A hexagonal pocket for an ISO 4032 nut with the bolt hole through it, or a side slot the nut slides into.";
     d.group = "Fasteners";
     d.featureType = "nut_trap";
-    d.icon = icon(R"(<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"/><circle cx="12" cy="12" r="3.2"/>)");
+    d.icon = icon(
+        R"(<path class="top" d="M8 35L32 47L56 35L32 23Z"/>)"
+        R"(<path class="left" d="M8 35L32 47L32 61L8 49Z"/>)"
+        R"(<path class="right" d="M32 47L56 35L56 49L32 61Z"/>)"
+        R"(<path class="hole" d="M18 35L25 41.5L39 41.5L46 35L39 28.5L25 28.5Z"/>)"
+        R"(<path class="accent-left" d="M17 11L24.5 18L24.5 27L17 20Z"/>)"
+        R"(<path class="accent-left" d="M24.5 18L39.5 18L39.5 27L24.5 27Z"/>)"
+        R"(<path class="accent-right" d="M39.5 18L47 11L47 20L39.5 27Z"/>)"
+        R"(<path class="accent-top" d="M17 11L24.5 18L39.5 18L47 11L39.5 4L24.5 4Z"/>)"
+        R"(<ellipse class="hole" cx="32" cy="11" rx="6" ry="3"/>)");
     addPlacement(d, true);
     d.inputs.back().tooltip = "Turns the hexagon; for a side slot, the direction the slot runs out.";
     d.inputs.push_back(choice("size", "Size", metricChoices(false), "M3", "Bolt and nut size."));
@@ -206,7 +231,12 @@ CommandDescriptor boltHoleCommand() {
     d.description = "A clearance hole for a metric bolt (ISO 273), with a counterbore for a socket head or a 90 degree countersink.";
     d.group = "Fasteners";
     d.featureType = "bolt_hole";
-    d.icon = icon(R"(<path d="M3 4h5v5h2v11M21 4h-5v5h-2v11"/><path d="M12 2v20" stroke-dasharray="2 2"/>)");
+    d.icon = icon(
+        R"(<path class="top" d="M5 21L17 10L60 10L48 21Z"/>)"
+        R"(<path class="right" d="M48 21L60 10L60 48L48 59Z"/>)"
+        R"(<rect class="left" x="5" y="21" width="43" height="38"/>)"
+        R"(<path class="accent-top" d="M14 21H39V34H32.5V59H20.5V34H14Z"/>)"
+        R"(<path class="accent-left" d="M14 21C16 14 37 14 39 21Z"/>)");
     addPlacement(d, false);
     d.inputs.push_back(choice("size", "Size", metricChoices(false), "M3", "Bolt size."));
     d.inputs.push_back(choice("fit", "Fit",
@@ -242,7 +272,16 @@ CommandDescriptor toleranceCommand() {
         "moves freely and store it as the fit clearance.";
     d.group = "Print";
     d.featureType = "tolerance_test";
-    d.icon = icon(R"(<rect x="2" y="7" width="20" height="10" rx="1"/><circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2.5"/>)");
+    d.icon = icon(
+        R"(<path class="top" d="M2 35L36 52L62 39L28 22Z"/>)"
+        R"(<path class="left" d="M2 35L36 52L36 59L2 42Z"/>)"
+        R"(<path class="right" d="M36 52L62 39L62 46L36 59Z"/>)"
+        R"(<path class="accent-round" d="M17.5 25.5V31.5A3.5 1.8 0 0 0 24.5 31.5V25.5Z"/>)"
+        R"(<ellipse class="accent-top" cx="21" cy="25.5" rx="3.5" ry="1.8"/>)"
+        R"(<path class="accent-round" d="M27.1 27V37A4.9 2.5 0 0 0 36.9 37V27Z"/>)"
+        R"(<ellipse class="accent-top" cx="32" cy="27" rx="4.9" ry="2.5"/>)"
+        R"(<path class="accent-round" d="M36.8 28.5V42.5A6.2 3.2 0 0 0 49.2 42.5V28.5Z"/>)"
+        R"(<ellipse class="accent-top" cx="43" cy="28.5" rx="6.2" ry="3.2"/>)");
     d.inputs.push_back(choice("style", "Style", {{"pegs", "Pegs in holes"}, {"slots", "Sliders in slots"}}, "pegs",
                               "Round pegs for holes and pins, or sliders for sliding fits."));
     d.inputs.push_back(choice("layout", "Layout", {{"in_place", "Printed in place"}, {"separate", "Separate pegs"}}, "in_place",

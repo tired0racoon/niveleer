@@ -51,7 +51,7 @@ TEST_CASE("Mesh features and commands are registered", "[mesh][feature]") {
         REQUIRE(ids.insert(c.id).second);
         groups.insert(c.group);
         REQUIRE(c.icon.rfind("<svg", 0) == 0);
-        REQUIRE(c.icon.find("viewBox=\"0 0 24 24\"") != std::string::npos);
+        REQUIRE(c.icon.find("viewBox=\"0 0 64 64\"") != std::string::npos);
         if (!c.featureType.empty()) REQUIRE(f.registry.find(c.featureType));
         else REQUIRE(c.fixedParams.contains("action"));
         if (c.fixedParams.value("action", "") == "texture") textureAction = true;

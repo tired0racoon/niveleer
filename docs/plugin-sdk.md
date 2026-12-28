@@ -139,6 +139,39 @@ before calling their `register...` methods.
 }
 ```
 
+### Where a command appears
+
+A described command becomes a button on the toolbar and an entry in the menu of the same
+name. `tab` "Print", "Show" or "View" puts it there; anything else puts it on the **Parts**
+tab. `group` names the group: an existing one (Fasteners, Joints, Parts, Shapes, Mesh, on Print
+also Check) or a new one, which appears after the built-in groups.
+
+### Icons
+
+`icon` is SVG source with `viewBox="0 0 64 64"` and lines about 2.5 wide. Give each shape a
+`class` instead of colours, and the icon matches the built-in ones in the light and the dark
+theme:
+
+| Class | Meaning |
+|---|---|
+| `top`, `left`, `right` | faces of the material: lit, half lit, in shade |
+| `round` | material shaded like a cylinder |
+| `accent-top`, `accent-left`, `accent-right`, `accent-round` | the same for what the command makes |
+| `hole`, `paper` | the inside of a hole; a sheet or a screen |
+| `line`, `accent-line`, `cut-line` | lines without a fill: outline, accent, taken away |
+
+Light comes from above and the left. Show the part in grey and what the command does to it in
+the accent. A shape without a class follows its own `fill` and `stroke`, any colour of which becomes the
+outline colour. Example:
+
+```xml
+<svg viewBox="0 0 64 64" stroke-width="2.5" stroke-linejoin="round">
+  <path class="accent-top" d="M32 6 L56 20 L32 34 L8 20 Z"/>
+  <path class="left" d="M8 20 L32 34 L32 60 L8 46 Z"/>
+  <path class="right" d="M56 20 L32 34 L32 60 L56 46 Z"/>
+</svg>
+```
+
 ## History features (SDK 4, native C++)
 
 A history feature computes every time the design recomputes, inside the host's model and on

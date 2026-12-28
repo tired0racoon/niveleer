@@ -365,9 +365,19 @@ features::CommandDescriptor bearingCommand() {
     d.description = "A deep-groove ball bearing as a solid body. Pick a bearing pocket: the bearing goes in, sized to it. Or pick a flat face to sink it into.";
     d.group = "Parts";
     d.featureType = "part_bearing";
-    d.icon = icon("<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"6\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>"
-                  "<circle cx=\"12\" cy=\"7.5\" r=\"1\"/><circle cx=\"12\" cy=\"16.5\" r=\"1\"/>"
-                  "<circle cx=\"7.5\" cy=\"12\" r=\"1\"/><circle cx=\"16.5\" cy=\"12\" r=\"1\"/>");
+    d.icon = icon(
+        R"(<circle class="left" cx="32" cy="32" r="28"/>)"
+        R"(<circle class="paper" cx="32" cy="32" r="20"/>)"
+        R"(<circle class="accent-left" cx="46.5" cy="38" r="4.6" stroke-width="1.8"/>)"
+        R"(<circle class="accent-left" cx="38" cy="46.5" r="4.6" stroke-width="1.8"/>)"
+        R"(<circle class="accent-left" cx="26" cy="46.5" r="4.6" stroke-width="1.8"/>)"
+        R"(<circle class="accent-left" cx="17.5" cy="38" r="4.6" stroke-width="1.8"/>)"
+        R"(<circle class="accent-left" cx="17.5" cy="26" r="4.6" stroke-width="1.8"/>)"
+        R"(<circle class="accent-left" cx="26" cy="17.5" r="4.6" stroke-width="1.8"/>)"
+        R"(<circle class="accent-left" cx="38" cy="17.5" r="4.6" stroke-width="1.8"/>)"
+        R"(<circle class="accent-left" cx="46.5" cy="26" r="4.6" stroke-width="1.8"/>)"
+        R"(<circle class="top" cx="32" cy="32" r="10.5"/>)"
+        R"(<circle class="hole" cx="32" cy="32" r="5.5"/>)");
     d.inputs = commonInputs("bearing", true);
     std::vector<InputChoice> sizes{{"auto", "Match the pocket"}};
     for (const auto& b : bearingTable()) {
@@ -387,7 +397,13 @@ features::CommandDescriptor linearBearingCommand() {
     d.description = "A linear ball bearing (a sleeve that slides on a round shaft) as a solid body. Pick a pocket to drop it in, or a flat face.";
     d.group = "Parts";
     d.featureType = "part_linear_bearing";
-    d.icon = icon("<path d=\"M6 6h12v12H6z\"/><path d=\"M2 12h20\"/><path d=\"M8 6v12M16 6v12\"/>");
+    d.icon = icon(
+        R"(<rect class="accent-left" x="2" y="26" width="20" height="12" rx="2"/>)"
+        R"(<path class="left" d="M18 11H46V53H18A8 21 0 0 1 18 11Z"/>)"
+        R"(<path class="right" d="M18 41H46V53H18A8 21 0 0 1 11.5 41Z"/>)"
+        R"(<ellipse class="top" cx="46" cy="32" rx="8" ry="21"/>)"
+        R"(<ellipse class="accent-right" cx="46" cy="32" rx="3.5" ry="6"/>)"
+        R"(<rect class="accent-left" x="46" y="26" width="16" height="12" rx="2"/>)");
     d.inputs = commonInputs("bearing", true);
     std::vector<InputChoice> sizes{{"auto", "Match the pocket"}};
     for (const auto& s : linearBearingTable()) {
@@ -407,8 +423,12 @@ features::CommandDescriptor profileCommand() {
                     "Drag the arrow to set its length.";
     d.group = "Parts";
     d.featureType = "part_profile";
-    d.icon = icon("<path d=\"M4 4h16v16H4z\"/><path d=\"M10 4v3h-2v2h8V7h-2V4M10 20v-3h-2v-2h8v2h-2v3\"/>"
-                  "<circle cx=\"12\" cy=\"12\" r=\"1.5\"/>");
+    d.icon = icon(
+        R"(<path class="top" d="M5 19L19 5L59 5L45 19Z"/>)"
+        R"(<path class="right" d="M45 19L59 5L59 45L45 59Z"/>)"
+        R"(<rect class="left" x="5" y="19" width="40" height="40"/>)"
+        R"(<path class="accent-left" d="M20 19H30V25H34V30H16V25H20ZM20 59H30V53H34V48H16V53H20ZM5 34H11V30H16V48H11V44H5ZM45 34H39V30H34V48H39V44H45Z"/>)"
+        R"(<circle class="hole" cx="25" cy="39" r="4"/>)");
     d.inputs = commonInputs("profile");
     d.inputs.push_back(choice("size", "Section", "20x20",
                               {{"20x20", "20 x 20, slot 6"}, {"20x40", "20 x 40, slot 6"}, {"30x30", "30 x 30, slot 8"},
@@ -429,8 +449,15 @@ features::CommandDescriptor stepperCommand() {
                     "shaft goes through.";
     d.group = "Parts";
     d.featureType = "part_stepper";
-    d.icon = icon("<path d=\"M5 8l2-2h10l2 2v10l-2 2H7l-2-2z\"/><circle cx=\"12\" cy=\"13\" r=\"3\"/><path d=\"M12 13V2\"/>"
-                  "<circle cx=\"8\" cy=\"9.5\" r=\".6\"/><circle cx=\"16\" cy=\"9.5\" r=\".6\"/>");
+    d.icon = icon(
+        R"(<path class="top" d="M6 27L32 40L58 27L32 14Z"/>)"
+        R"(<path class="left" d="M6 27L32 40L32 60L6 47Z"/>)"
+        R"(<path class="right" d="M32 40L58 27L58 47L32 60Z"/>)"
+        R"(<ellipse class="left" cx="32" cy="27" rx="13" ry="6.5"/>)"
+        R"(<path class="accent-round" d="M27.5 6V27A4.5 2 0 0 0 36.5 27V6Z"/>)"
+        R"(<ellipse class="accent-top" cx="32" cy="6" rx="4.5" ry="2"/>)"
+        R"(<ellipse class="hole" cx="13" cy="27" rx="1.5" ry="1" stroke-width="1.5"/>)"
+        R"(<ellipse class="hole" cx="51" cy="27" rx="1.5" ry="1" stroke-width="1.5"/>)");
     d.inputs = commonInputs("motor");
     d.inputs.push_back(choice("frame", "Frame size", "42", {{"42", "42 mm frame"}, {"56", "56 mm frame"}},
                               "Square frame size; sets the hole pattern, pilot and shaft."));
@@ -450,8 +477,13 @@ features::CommandDescriptor railCommand() {
     d.description = "A miniature linear guide rail with its carriage, lying on the picked face along its x axis.";
     d.group = "Parts";
     d.featureType = "part_rail";
-    d.icon = icon("<path d=\"M2 15h20v4H2z\"/><path d=\"M8 9h8v6H8z\"/><circle cx=\"5\" cy=\"17\" r=\".7\"/>"
-                  "<circle cx=\"12\" cy=\"17\" r=\".7\"/><circle cx=\"19\" cy=\"17\" r=\".7\"/>");
+    d.icon = icon(
+        R"(<path class="top" d="M8 43.5L18 48.5L62 26.5L52 21.5Z"/>)"
+        R"(<path class="left" d="M8 43.5L18 48.5L18 54.5L8 49.5Z"/>)"
+        R"(<path class="right" d="M18 48.5L62 26.5L62 32.5L18 54.5Z"/>)"
+        R"(<path class="accent-top" d="M14 21.5L34 31.5L56 20.5L36 10.5Z"/>)"
+        R"(<path class="accent-left" d="M14 21.5L34 31.5L34 46.5L14 36.5Z"/>)"
+        R"(<path class="accent-right" d="M34 31.5L56 20.5L56 35.5L34 46.5Z"/>)");
     d.inputs = commonInputs("rail");
     d.inputs.push_back(choice("size", "Rail width", "12", {{"9", "9 mm"}, {"12", "12 mm"}, {"15", "15 mm"}},
                               "Rail width; sets the carriage and the hole pitch."));

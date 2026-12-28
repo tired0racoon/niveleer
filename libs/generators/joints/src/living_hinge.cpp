@@ -216,7 +216,11 @@ features::CommandDescriptor livingHingeCommand() {
     d.description = "A thin, flexible band that bends many times: cut into a plate, or joining two plates.";
     d.group = "Joints";
     d.featureType = "living_hinge";
-    d.icon = icon("<path d=\"M2 14h7l3-3 3 3h7\"/><path d=\"M2 18h20\"/><path d=\"M10 16h4\"/>");
+    d.icon = icon(
+        R"(<path class="accent-line" d="M24 50C40 50 40 46 46 34" stroke-width="7"/>)"
+        R"(<path class="left" d="M3 38L27 38L27 54L3 54Z"/>)"
+        R"(<path class="top" d="M3 38L9 31L31 31L27 38Z"/>)"
+        R"(<path class="left" d="M38 33L50 6L63 12L51 39Z"/>)");
     d.inputs.push_back(choice("mode", "Mode", "cut", {{"cut", "Cut into a plate"}, {"join", "Join two plates"}},
                               "Thin a band of one plate, or bridge the gap between two plates."));
     d.inputs.push_back(pick("face", "Face", features::InputKind::Face, false,

@@ -117,8 +117,13 @@ features::CommandDescriptor printInPlaceHingeCommand() {
     d.description = "A knuckle hinge printed already assembled: two leaves and a captive pin, with clearance all round.";
     d.group = "Joints";
     d.featureType = "print_in_place_hinge";
-    d.icon = icon("<rect x=\"3\" y=\"4\" width=\"7\" height=\"16\" rx=\"1\"/><rect x=\"14\" y=\"4\" width=\"7\" height=\"16\" "
-                  "rx=\"1\"/><path d=\"M12 4v16\"/><path d=\"M10.5 7h3M10.5 12h3M10.5 17h3\"/>");
+    d.icon = icon(
+        R"(<rect class="left" x="4" y="13" width="24" height="38" rx="3"/>)"
+        R"(<rect class="left" x="36" y="13" width="24" height="38" rx="3"/>)"
+        R"(<rect class="accent-round" x="25" y="7" width="14" height="10" rx="2.5"/>)"
+        R"(<rect class="round" x="25" y="20" width="14" height="10" rx="2.5"/>)"
+        R"(<rect class="accent-round" x="25" y="33" width="14" height="10" rx="2.5"/>)"
+        R"(<rect class="round" x="25" y="46" width="14" height="10" rx="2.5"/>)");
     d.inputs = placement(true);
     d.inputs.push_back(length("length", "Length", 30, 5, 1000, "Length along the hinge axis."));
     d.inputs.push_back(length("leafWidth", "Leaf width", 15, 2, 1000, "Width of each leaf from the axis."));

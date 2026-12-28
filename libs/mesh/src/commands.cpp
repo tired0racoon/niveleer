@@ -14,37 +14,81 @@ using features::InputKind;
 namespace {
 
 std::string svg(const std::string& body) {
-    return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" "
-           "stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\">" +
+    return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"currentColor\" "
+           "stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">" +
            body + "</svg>";
 }
 
 // Two overlapping triangle-faceted blobs, the overlap removed.
 const char* kMeshBooleanIcon =
-    "<path d=\"M3 15 L8 6 L14 9 L13 17 Z\"/><path d=\"M10 11 L17 7 L21 14 L15 19 Z\" stroke-dasharray=\"2 1.5\"/>"
-    "<path d=\"M8 6 L13 17 M3 15 L14 9\"/>";
+    R"(<path class="top" d="M5 28L24 17L25 38Z"/>)"
+    R"(<path class="left" d="M24 17L44 29L25 38Z"/>)"
+    R"(<path class="right" d="M44 29L42 50L25 38Z"/>)"
+    R"(<path class="right" d="M42 50L20 58L25 38Z"/>)"
+    R"(<path class="left" d="M20 58L6 46L25 38Z"/>)"
+    R"(<path class="top" d="M6 46L5 28L25 38Z"/>)"
+    R"(<path class="accent-top" d="M32 14L46 4L47 19Z"/>)"
+    R"(<path class="accent-left" d="M46 4L60 12L47 19Z"/>)"
+    R"(<path class="accent-right" d="M60 12L59 30L47 19Z"/>)"
+    R"(<path class="accent-right" d="M59 30L44 34L47 19Z"/>)"
+    R"(<path class="accent-left" d="M44 34L32 14L47 19Z"/>)";
 // A framed picture with a sun and hills, light behind it.
 const char* kLithophaneIcon =
-    "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"1\"/><circle cx=\"9\" cy=\"9\" r=\"2\"/>"
-    "<path d=\"M5 18 L10 13 L13 16 L16 12 L19 16\"/><path d=\"M2 7 V17\" stroke-dasharray=\"1 2\"/>";
+    R"(<rect class="left" x="5" y="5" width="54" height="54" rx="4"/>)"
+    R"(<rect class="paper" x="12" y="12" width="40" height="40"/>)"
+    R"(<circle class="accent-top" cx="24" cy="23" r="5.5"/>)"
+    R"(<path class="accent-left" d="M12 52V43L24 32L34 42L42 35L52 44V52Z"/>)";
 // A raised mountain on a plate.
-const char* kReliefIcon = "<path d=\"M2 19 H22 V21 H2 Z\"/><path d=\"M4 19 L9 10 L12 14 L15 8 L20 19\"/>";
+const char* kReliefIcon =
+    R"(<path class="top" d="M3 40L32 54.5L61 40L32 25.5Z"/>)"
+    R"(<path class="left" d="M3 40L32 54.5L32 60.5L3 46Z"/>)"
+    R"(<path class="right" d="M32 54.5L61 40L61 46L32 60.5Z"/>)"
+    R"(<path class="accent-left" d="M13 38L27 12L35 47Z"/>)"
+    R"(<path class="accent-right" d="M27 12L35 47L41 34Z"/>)"
+    R"(<path class="accent-left" d="M33 42L42 22L46 43Z"/>)"
+    R"(<path class="accent-right" d="M42 22L46 43L53 37Z"/>)";
 // A block cut in two with a pin across the cut.
 const char* kSplitIcon =
-    "<path d=\"M3 6 H10 V18 H3 Z\"/><path d=\"M14 6 H21 V18 H14 Z\"/><path d=\"M8 12 H16\" stroke-width=\"2.6\"/>"
-    "<path d=\"M12 3 V21\" stroke-dasharray=\"2 2\"/>";
+    R"(<path class="top" d="M0 18L11 23.5L37 10.5L26 5Z"/>)"
+    R"(<path class="left" d="M0 18L11 23.5L11 43.5L0 38Z"/>)"
+    R"(<path class="right" d="M11 23.5L37 10.5L37 30.5L11 43.5Z"/>)"
+    R"(<path class="accent-top" d="M16 29L28 35L33 32.5L21 26.5Z"/>)"
+    R"(<path class="accent-left" d="M16 29L28 35L28 41L16 35Z"/>)"
+    R"(<path class="accent-right" d="M28 35L33 32.5L33 38.5L28 41Z"/>)"
+    R"(<path class="accent-top" d="M28 23L40 29L45 26.5L33 20.5Z"/>)"
+    R"(<path class="accent-left" d="M28 23L40 29L40 35L28 29Z"/>)"
+    R"(<path class="accent-right" d="M40 29L45 26.5L45 32.5L40 35Z"/>)"
+    R"(<path class="top" d="M20 28L31 33.5L57 20.5L46 15Z"/>)"
+    R"(<path class="left" d="M20 28L31 33.5L31 53.5L20 48Z"/>)"
+    R"(<path class="right" d="M31 33.5L57 20.5L57 40.5L31 53.5Z"/>)";
 // Diamond knurl on a square face.
 const char* kTextureIcon =
-    "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"1\"/><path d=\"M3 9 L9 3 M3 15 L15 3 M3 21 L21 3 M9 21 L21 9 "
-    "M15 21 L21 15\"/><path d=\"M3 15 L9 21 M3 9 L15 21 M3 3 L21 21 M9 3 L21 15 M15 3 L21 9\"/>";
+    R"(<path class="top" d="M8 20L32 32L56 20L32 8Z"/>)"
+    R"(<path class="left" d="M8 20L32 32L32 56L8 44Z"/>)"
+    R"(<path class="right" d="M32 32L56 20L56 44L32 56Z"/>)"
+    R"(<path class="accent-left" d="M25.2 12.4L31.8 15.7L38.4 12.4L31.8 9.1Z"/>)"
+    R"(<path class="accent-left" d="M17.6 16.2L24.2 19.5L30.8 16.2L24.2 12.9Z"/>)"
+    R"(<path class="accent-left" d="M10 20L16.6 23.3L23.2 20L16.6 16.7Z"/>)"
+    R"(<path class="accent-left" d="M32.8 16.2L39.4 19.5L46 16.2L39.4 12.9Z"/>)"
+    R"(<path class="accent-left" d="M25.2 20L31.8 23.3L38.4 20L31.8 16.7Z"/>)"
+    R"(<path class="accent-left" d="M17.6 23.8L24.2 27.1L30.8 23.8L24.2 20.5Z"/>)"
+    R"(<path class="accent-left" d="M40.4 20L47 23.3L53.6 20L47 16.7Z"/>)"
+    R"(<path class="accent-left" d="M32.8 23.8L39.4 27.1L46 23.8L39.4 20.5Z"/>)"
+    R"(<path class="accent-left" d="M25.2 27.6L31.8 30.9L38.4 27.6L31.8 24.3Z"/>)";
 // A face with an eraser stroke.
 const char* kTextureClearIcon =
-    "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"1\"/><path d=\"M3 9 L9 3 M3 15 L15 3\"/>"
-    "<path d=\"M10 20 L20 10 M13 21 L21 13\" stroke-width=\"2.4\"/>";
+    R"(<path class="top" d="M8 20L32 32L56 20L32 8Z"/>)"
+    R"(<path class="left" d="M8 20L32 32L32 56L8 44Z"/>)"
+    R"(<path class="right" d="M32 32L56 20L56 44L32 56Z"/>)"
+    R"(<path class="accent-left" d="M25.2 12.4L31.8 15.7L38.4 12.4L31.8 9.1Z"/>)"
+    R"(<path class="accent-left" d="M17.6 16.2L24.2 19.5L30.8 16.2L24.2 12.9Z"/>)"
+    R"(<path class="cut-line" d="M36 36L56 56M56 36L36 56" stroke-width="6"/>)";
 // A paint drop over a cube.
 const char* kColorIcon =
-    "<path d=\"M4 9 L12 5 L20 9 L12 13 Z\"/><path d=\"M4 9 V16 L12 20 V13\"/><path d=\"M20 9 V12\"/>"
-    "<path d=\"M18 14 C18 14 21 17 21 18.5 A3 3 0 0 1 15 18.5 C15 17 18 14 18 14 Z\"/>";
+    R"(<path class="line" d="M44 16H57V32H40" stroke-width="3.5"/>)"
+    R"(<rect class="top" x="5" y="36" width="42" height="23"/>)"
+    R"(<rect class="accent-left" x="5" y="36" width="29" height="23"/>)"
+    R"(<rect class="accent-right" x="6" y="7" width="40" height="18" rx="5"/>)";
 
 CommandInput length(const std::string& key, const std::string& label, const std::string& def, double min,
                     const std::string& tip) {

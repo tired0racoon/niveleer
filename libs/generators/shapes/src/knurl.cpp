@@ -146,7 +146,19 @@ features::CommandDescriptor knurlCommand() {
     d.description = "Straight or diamond knurling on a round face, for grip.";
     d.group = "Shapes";
     d.featureType = "knurl";
-    d.icon = icon("<rect x=\"6\" y=\"3\" width=\"12\" height=\"18\" rx=\"2\"/><path d=\"M6 7l12 6M6 13l12 6M18 7L6 13M18 13L6 19\"/>");
+    d.icon = icon(
+        R"(<path class="round" d="M13 13V51A19 7.5 0 0 0 51 51V13Z"/>)"
+        R"(<ellipse class="top" cx="32" cy="13" rx="19" ry="7.5"/>)"
+        R"(<path class="accent-line" d="M14 28L27 56" stroke-width="2.8"/>)"
+        R"(<path class="accent-line" d="M14 41L21 56" stroke-width="2.8"/>)"
+        R"(<path class="accent-line" d="M19 19L37 58" stroke-width="2.8"/>)"
+        R"(<path class="accent-line" d="M31 21L46 54" stroke-width="2.8"/>)"
+        R"(<path class="accent-line" d="M43 19L50 35" stroke-width="2.8"/>)"
+        R"(<path class="accent-line" d="M50 28L37 57" stroke-width="2.8"/>)"
+        R"(<path class="accent-line" d="M50 41L43 56" stroke-width="2.8"/>)"
+        R"(<path class="accent-line" d="M45 19L27 57" stroke-width="2.8"/>)"
+        R"(<path class="accent-line" d="M33 21L18 54" stroke-width="2.8"/>)"
+        R"(<path class="accent-line" d="M21 19L14 35" stroke-width="2.8"/>)");
     d.inputs.push_back(pick("face", "Round face", features::InputKind::Face, false, "The outer round face to knurl."));
     d.inputs.push_back(choice("pattern", "Pattern", "diamond", {{"diamond", "Diamond"}, {"straight", "Straight"}},
                               "Crossed helical grooves, or grooves along the axis."));

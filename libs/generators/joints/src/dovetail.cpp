@@ -177,7 +177,10 @@ features::CommandDescriptor dovetailCommand() {
     d.description = "A flared rail and a matching groove with clearance, or a part split in two that slides together.";
     d.group = "Joints";
     d.featureType = "dovetail";
-    d.icon = icon("<path d=\"M3 20h18\"/><path d=\"M9 20l-2-8h10l-2 8\"/><path d=\"M3 4h18v8h-4M7 12H3V4\"/>");
+    d.icon = icon(
+        R"(<path class="top" d="M6 5H58V30H42L48 12H16L22 30H6Z"/>)"
+        R"(<path class="accent-left" d="M26 40L20 17H44L38 40Z"/>)"
+        R"(<rect class="left" x="6" y="40" width="52" height="19"/>)");
     d.inputs.push_back(choice("mode", "Mode", "pair",
                               {{"pair", "Rail and groove"}, {"split", "Split a part"}},
                               "Join two parts, or split one part into two that slide together."));

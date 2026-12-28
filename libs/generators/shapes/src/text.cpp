@@ -201,7 +201,9 @@ features::CommandDescriptor textCommand() {
     d.description = "Raised or engraved lettering on a flat face, Latin and Cyrillic, in the built-in stencil font.";
     d.group = "Shapes";
     d.featureType = "text";
-    d.icon = icon("<path d=\"M5 5h14M12 5v14M9 19h6\"/>");
+    d.icon = icon(
+        R"(<rect class="left" x="4" y="7" width="56" height="50" rx="5"/>)"
+        R"(<path class="accent-left" d="M14 17H50V28H38V49H26V28H14Z"/>)");
     d.inputs = placement();
     d.inputs.push_back(text("text", "Text", "Text", "The words to write; a new line starts a second line."));
     d.inputs.push_back(length("height", "Height", 8, 0.5, 2000, "Height of the capital letters."));

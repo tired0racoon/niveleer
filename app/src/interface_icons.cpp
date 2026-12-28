@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "interface_icons.h"
 
+#include "icons.h"
 #include "theme.h"
 
 #include <QApplication>
@@ -129,86 +130,10 @@ const QHash<QString, Draw>& drawings() {
              p.drawLine(QPointF(16, 16), QPointF(48, 48));
              p.drawLine(QPointF(48, 16), QPointF(16, 48));
          }},
-        {"show-constraints",
+        {"finish-bright",  // on a button filled with the accent
          [](QPainter& p) {
-             // A line with a horizontal sign and a perpendicular corner.
-             p.setPen(line(ink(), 4));
-             p.drawLine(QPointF(8, 46), QPointF(56, 46));
-             p.drawLine(QPointF(14, 46), QPointF(14, 10));
-             p.setPen(line(accent(), 3));
-             p.drawRect(QRectF(14, 36, 10, 10));
-             QFont f;
-             f.setPixelSize(22);
-             f.setBold(true);
-             p.setFont(f);
-             p.setPen(accent());
-             p.drawText(QRectF(28, 10, 30, 30), Qt::AlignCenter, "H");
-         }},
-        {"show-dimensions",
-         [](QPainter& p) {
-             p.setPen(line(soft(), 3));
-             p.drawLine(QPointF(8, 14), QPointF(8, 54));
-             p.drawLine(QPointF(56, 14), QPointF(56, 54));
-             p.setPen(line(accent(), 3.5));
-             p.drawLine(QPointF(10, 44), QPointF(54, 44));
-             p.setBrush(accent());
-             p.drawPolygon(QPolygonF({QPointF(10, 44), QPointF(18, 39), QPointF(18, 49)}));
-             p.drawPolygon(QPolygonF({QPointF(54, 44), QPointF(46, 39), QPointF(46, 49)}));
-             QFont f;
-             f.setPixelSize(20);
-             f.setBold(true);
-             p.setFont(f);
-             p.setPen(ink());
-             p.drawText(QRectF(8, 8, 48, 28), Qt::AlignCenter, "25");
-         }},
-        {"show-points",
-         [](QPainter& p) {
-             p.setPen(line(soft(), 3.5));
-             p.drawPolyline(QPolygonF({QPointF(12, 50), QPointF(28, 16), QPointF(52, 40)}));
-             p.setPen(line(ink(), 3));
-             p.setBrush(accent());
-             for (const QPointF c : {QPointF(12, 50), QPointF(28, 16), QPointF(52, 40)}) p.drawEllipse(c, 6.5, 6.5);
-         }},
-        {"snap",
-         [](QPainter& p) {
-             // A cursor point pulled onto a grid crossing.
-             p.setPen(line(soft(), 2.5));
-             for (double v : {16.0, 32.0, 48.0}) {
-                 p.drawLine(QPointF(v, 6), QPointF(v, 58));
-                 p.drawLine(QPointF(6, v), QPointF(58, v));
-             }
-             p.setPen(line(accent(), 4));
-             p.setBrush(Qt::NoBrush);
-             p.drawEllipse(QPointF(32, 32), 9, 9);
-             p.setPen(Qt::NoPen);
-             p.setBrush(accent());
-             p.drawEllipse(QPointF(32, 32), 4, 4);
-         }},
-        {"look-at",
-         [](QPainter& p) {
-             // A plane seen straight on with the eye's line of sight.
-             p.setPen(line(ink(), 3.5));
-             p.setBrush(theme::color(theme::Role::AccentSoft));
-             p.drawRect(QRectF(26, 10, 30, 44));
-             p.setPen(line(accent(), 4));
-             p.drawLine(QPointF(6, 32), QPointF(36, 32));
-             p.setBrush(accent());
-             p.setPen(Qt::NoPen);
-             p.drawPolygon(QPolygonF({QPointF(42, 32), QPointF(32, 25), QPointF(32, 39)}));
-         }},
-        {"section-plane",
-         [](QPainter& p) {
-             // A block with its front half taken away at a plane.
-             p.setPen(line(ink(), 3.5));
-             p.setBrush(Qt::NoBrush);
-             p.drawPolygon(QPolygonF({QPointF(30, 14), QPointF(54, 14), QPointF(54, 46), QPointF(30, 46)}));
-             p.setPen(line(soft(), 2.5));
-             p.drawPolyline(QPolygonF({QPointF(30, 14), QPointF(12, 24), QPointF(12, 56), QPointF(30, 46)}));
-             QColor cut = theme::color(theme::Role::Error);
-             cut.setAlpha(110);
-             p.setPen(line(theme::color(theme::Role::Error), 3));
-             p.setBrush(cut);
-             p.drawPolygon(QPolygonF({QPointF(30, 14), QPointF(30, 46), QPointF(40, 52), QPointF(40, 20)}));
+             p.setPen(line(theme::color(theme::Role::Base), 8));
+             p.drawPolyline(QPolygonF({QPointF(10, 34), QPointF(25, 49), QPointF(54, 16)}));
          }},
     };
     return map;
@@ -221,6 +146,7 @@ QIcon uiIcon(const QString& name) {
     if (auto it = cache.find(name); it != cache.end()) return *it;
     const auto& d = drawings();
     auto di = d.find(name);
+    if (di == d.end() && icons::has(name)) return icons::icon(name);  // the options of a sketch are commands
     QIcon ic(new LineEngine(di != d.end() ? *di : Draw([](QPainter& p) {
         p.setPen(line(soft(), 3));
         p.drawRoundedRect(QRectF(12, 12, 40, 40), 6, 6);

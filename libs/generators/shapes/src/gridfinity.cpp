@@ -208,7 +208,20 @@ features::CommandDescriptor gridfinityBinCommand() {
     d.description = "A storage bin for the open Gridfinity system: 42 mm grid, 7 mm height units, stacking lip.";
     d.group = "Shapes";
     d.featureType = "gridfinity_bin";
-    d.icon = icon("<path d=\"M4 8h16v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z\"/><path d=\"M3 8l2-3h14l2 3\"/><path d=\"M12 8v12\"/>");
+    d.icon = icon(
+        R"(<path class="accent-top" d="M22 53L32 58L42 53L32 48Z"/>)"
+        R"(<path class="accent-left" d="M22 53L32 58L32 65L22 60Z"/>)"
+        R"(<path class="accent-right" d="M32 58L42 53L42 60L32 65Z"/>)"
+        R"(<path class="accent-top" d="M10 47L20 52L30 47L20 42Z"/>)"
+        R"(<path class="accent-left" d="M10 47L20 52L20 59L10 54Z"/>)"
+        R"(<path class="accent-right" d="M20 52L30 47L30 54L20 59Z"/>)"
+        R"(<path class="accent-top" d="M34 47L44 52L54 47L44 42Z"/>)"
+        R"(<path class="accent-left" d="M34 47L44 52L44 59L34 54Z"/>)"
+        R"(<path class="accent-right" d="M44 52L54 47L54 54L44 59Z"/>)"
+        R"(<path class="hole" d="M6 31L32 44L58 31L32 18Z"/>)"
+        R"(<path class="left" d="M6 31L32 44L32 60L6 47Z"/>)"
+        R"(<path class="right" d="M32 44L58 31L58 47L32 60Z"/>)"
+        R"(<path class="top" d="M17.5 36.8L20.5 38.3L46.5 25.3L43.5 23.8Z"/>)");
     d.inputs = placement(true);
     d.inputs.push_back(integer("unitsX", "Units X", 1, 1, 12, "Size along x in 42 mm grid units."));
     d.inputs.push_back(integer("unitsY", "Units Y", 1, 1, 12, "Size along y in 42 mm grid units."));
@@ -230,7 +243,14 @@ features::CommandDescriptor gridfinityBaseplateCommand() {
     d.description = "A baseplate for the open Gridfinity system that bins click into.";
     d.group = "Shapes";
     d.featureType = "gridfinity_baseplate";
-    d.icon = icon("<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M9 3v18M15 3v18M3 9h18M3 15h18\"/>");
+    d.icon = icon(
+        R"(<path class="top" d="M2 38L32 53L62 38L32 23Z"/>)"
+        R"(<path class="left" d="M2 38L32 53L32 59L2 44Z"/>)"
+        R"(<path class="right" d="M32 53L62 38L62 44L32 59Z"/>)"
+        R"(<path class="accent-left" d="M21 31.5L32 37L43 31.5L32 26Z"/>)"
+        R"(<path class="accent-left" d="M34 38L45 43.5L56 38L45 32.5Z"/>)"
+        R"(<path class="accent-left" d="M8 38L19 43.5L30 38L19 32.5Z"/>)"
+        R"(<path class="accent-left" d="M21 44.5L32 50L43 44.5L32 39Z"/>)");
     d.inputs = placement(true);
     d.inputs.push_back(integer("unitsX", "Units X", 3, 1, 20, "Size along x in 42 mm grid units."));
     d.inputs.push_back(integer("unitsY", "Units Y", 3, 1, 20, "Size along y in 42 mm grid units."));

@@ -316,7 +316,14 @@ features::CommandDescriptor screwCommand() {
     d.description = "A metric screw as a solid body. Pick a hole: the screw goes in, sized to the hole, its head on the counterbore floor. Or pick a flat face: the head rests on it.";
     d.group = "Parts";
     d.featureType = "part_screw";
-    d.icon = icon("<path d=\"M7 3h10v5H7z\"/><path d=\"M10 8v12l2 1.5 2-1.5V8\"/><path d=\"M10 11l4 1M10 14l4 1M10 17l4 1\"/>");
+    d.icon = icon(
+        R"(<path class="round" d="M24.5 29V56A7.5 3 0 0 0 39.5 56V29Z"/>)"
+        R"(<path class="line" d="M25 38L39 34" stroke-width="2"/>)"
+        R"(<path class="line" d="M25 46L39 42" stroke-width="2"/>)"
+        R"(<path class="line" d="M25 54L39 50" stroke-width="2"/>)"
+        R"(<path class="accent-round" d="M16 12V25A16 7 0 0 0 48 25V12Z"/>)"
+        R"(<ellipse class="accent-top" cx="32" cy="12" rx="16" ry="7"/>)"
+        R"(<path class="hole" d="M25 12L28.5 15L35.5 15L39 12L35.5 9L28.5 9Z"/>)");
     d.inputs = commonInputs("screw");
     d.inputs.push_back(sizeChoice("auto", sizeNames(), "Metric thread size."));
     d.inputs.push_back(choice("head", "Head", "socket",
@@ -339,7 +346,13 @@ features::CommandDescriptor nutCommand() {
     d.description = "A metric hex nut as a solid body. Pick the hole of a nut trap to drop it in, or a flat face to rest it on.";
     d.group = "Parts";
     d.featureType = "part_nut";
-    d.icon = icon("<path d=\"M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z\"/><circle cx=\"12\" cy=\"12\" r=\"3.5\"/>");
+    d.icon = icon(
+        R"(<path class="left" d="M4 23L18 37L18 53L4 39Z"/>)"
+        R"(<path class="left" d="M18 37L46 37L46 53L18 53Z"/>)"
+        R"(<path class="right" d="M46 37L60 23L60 39L46 53Z"/>)"
+        R"(<path class="top" d="M4 23L18 37L46 37L60 23L46 9L18 9Z"/>)"
+        R"(<ellipse class="accent-left" cx="32" cy="23" rx="13" ry="6.5"/>)"
+        R"(<path class="hole" d="M20.5 25.5A13 6.5 0 0 0 43.5 25.5A14 7 0 0 0 20.5 25.5Z"/>)");
     d.inputs = commonInputs("nut");
     d.inputs.push_back(sizeChoice("auto", sizeNames(), "Metric thread size."));
     d.inputs.push_back(choice("style", "Type", "hex",
@@ -357,7 +370,11 @@ features::CommandDescriptor washerCommand() {
     d.description = "A plain washer (ISO 7089) as a solid body. Pick a hole to put it under the screw head, or a flat face.";
     d.group = "Parts";
     d.featureType = "part_washer";
-    d.icon = icon("<circle cx=\"12\" cy=\"12\" r=\"8.5\"/><circle cx=\"12\" cy=\"12\" r=\"3.5\"/>");
+    d.icon = icon(
+        R"(<path class="right" d="M4 30V37A28 15 0 0 0 60 37V30Z"/>)"
+        R"(<ellipse class="top" cx="32" cy="30" rx="28" ry="15"/>)"
+        R"(<ellipse class="accent-left" cx="32" cy="30" rx="13" ry="7"/>)"
+        R"(<path class="hole" d="M20.5 33A12.5 6 0 0 0 43.5 33A14 7 0 0 0 20.5 33Z"/>)");
     d.inputs = commonInputs("washer");
     d.inputs.push_back(sizeChoice("auto", sizeNames(), "Metric screw size the washer is for."));
     return d;
@@ -370,7 +387,20 @@ features::CommandDescriptor insertCommand() {
     d.description = "A brass heat-set insert as a solid body. Pick an insert hole: the insert goes in flush, sized to the hole.";
     d.group = "Parts";
     d.featureType = "part_insert";
-    d.icon = icon("<path d=\"M8 4h8v16H8z\"/><path d=\"M8 8h8M8 12h8M8 16h8\"/><path d=\"M11 4v16M13 4v16\" stroke-dasharray=\"1 2\"/>");
+    d.icon = icon(
+        R"(<path class="round" d="M15 13V52A17 7 0 0 0 49 52V13Z"/>)"
+        R"(<ellipse class="top" cx="32" cy="13" rx="17" ry="7"/>)"
+        R"(<path class="accent-round" d="M15 22A17 7 0 0 0 49 22V31A17 7 0 0 1 15 31Z"/>)"
+        R"(<path class="line" d="M21 27.3L21 36.3" stroke-width="1.6"/>)"
+        R"(<path class="line" d="M28 28.8L28 37.8" stroke-width="1.6"/>)"
+        R"(<path class="line" d="M36 28.8L36 37.8" stroke-width="1.6"/>)"
+        R"(<path class="line" d="M43 27.3L43 36.3" stroke-width="1.6"/>)"
+        R"(<path class="accent-round" d="M15 40A17 7 0 0 0 49 40V49A17 7 0 0 1 15 49Z"/>)"
+        R"(<path class="line" d="M21 45.3L21 54.3" stroke-width="1.6"/>)"
+        R"(<path class="line" d="M28 46.8L28 55.8" stroke-width="1.6"/>)"
+        R"(<path class="line" d="M36 46.8L36 55.8" stroke-width="1.6"/>)"
+        R"(<path class="line" d="M43 45.3L43 54.3" stroke-width="1.6"/>)"
+        R"(<ellipse class="hole" cx="32" cy="13" rx="8" ry="3.3"/>)");
     d.inputs = commonInputs("insert");
     std::vector<std::string> names;
     for (const auto& s : insertTable()) names.push_back(s.name);

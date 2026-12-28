@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "descriptor_ui.h"
 
+#include "icon_kit.h"
 #include "theme.h"
 
 #include <QApplication>
@@ -31,10 +32,13 @@ QString text(const std::string& english) {
 
 namespace {
 
-// ----- A small SVG reader for line icons -----
+// ----- A small SVG reader for icons -----
+
+// What a shape is made of (its class), in the colours of icon_kit.h.
+enum class Paint { None, Ink, Top, Left, Right, Round, AccentTop, AccentLeft, AccentRight, AccentRound, Accent, Hole, Paper, Cut };
 
 struct Style {
-    bool stroke = false, fill = false;  // "currentColor" (any colour value counts as the icon colour)
+    Paint stroke = Paint::None, fill = Paint::None;  // any colour value counts as Ink, the icon's outline colour
     double width = 1.0;
     Qt::PenCapStyle cap = Qt::FlatCap;
     Qt::PenJoinStyle join = Qt::MiterJoin;
@@ -256,8 +260,19 @@ std::vector<double> numbersOf(const QString& s) {
 void applyStyle(Style& st, const QXmlStreamAttributes& a) {
     auto has = [&](const char* n) { return a.hasAttribute(QLatin1String(n)); };
     auto val = [&](const char* n) { return a.value(QLatin1String(n)).toString().trimmed(); };
-    if (has("stroke")) st.stroke = val("stroke") != "none";
-    if (has("fill")) st.fill = val("fill") != "none";
+    if (has("stroke")) st.stroke = val("stroke") != "none" ? Paint::Ink : Paint::None;
+    if (has("fill")) st.fill = val("fill") != "none" ? Paint::Ink : Paint::None;
+    if (has("class")) {
+        static const QHash<QString, Paint> fills = {
+            {"top", Paint::Top}, {"left", Paint::Left}, {"right", Paint::Right}, {"round", Paint::Round},
+            {"accent-top", Paint::AccentTop}, {"accent-left", Paint::AccentLeft}, {"accent-right", Paint::AccentRight},
+            {"accent-round", Paint::AccentRound}, {"hole", Paint::Hole}, {"paper", Paint::Paper}};
+        static const QHash<QString, Paint> lines = {
+            {"line", Paint::Ink}, {"accent-line", Paint::Accent}, {"cut-line", Paint::Cut}};
+        const QString c = val("class");
+        if (auto it = fills.find(c); it != fills.end()) st.fill = *it, st.stroke = Paint::Ink;
+        if (auto it = lines.find(c); it != lines.end()) st.stroke = *it, st.fill = Paint::None;
+    }
     if (has("stroke-width")) st.width = val("stroke-width").toDouble();
     if (has("stroke-linecap")) {
         const QString c = val("stroke-linecap");
@@ -274,7 +289,7 @@ std::shared_ptr<Picture> parse(const std::string& svg) {
     auto pic = std::make_shared<Picture>();
     QXmlStreamReader xml(QString::fromStdString(svg));
     std::vector<Style> stack{Style{}};
-    stack.back().fill = true;  // SVG default: filled, not stroked
+    stack.back().fill = Paint::Ink;  // SVG default: filled, not stroked
     while (!xml.atEnd()) {
         xml.readNext();
         if (xml.isEndElement()) {
@@ -326,8 +341,32 @@ std::shared_ptr<Picture> parse(const std::string& svg) {
     return pic;
 }
 
-// The colour line icons are drawn in: the outline colour of the built-in icons.
-QColor iconColor() { return theme::isDark() ? QColor(0xd2, 0xda, 0xe3) : QColor(0x2b, 0x37, 0x46); }
+// The brush of a shape; round ones are shaded across their width, like a cylinder.
+QBrush brushOf(Paint paint, const icons::Palette& c, const QRectF& r) {
+    auto round = [&](const QColor& lit, const QColor& shade) {
+        QLinearGradient g(r.left(), 0, r.right(), 0);
+        g.setColorAt(0, lit.lighter(108));
+        g.setColorAt(1, shade);
+        return QBrush(g);
+    };
+    switch (paint) {
+        case Paint::None: return Qt::NoBrush;
+        case Paint::Ink: return c.outline;
+        case Paint::Top: return c.top;
+        case Paint::Left: return c.left;
+        case Paint::Right: return c.right;
+        case Paint::Round: return round(c.left, c.right);
+        case Paint::AccentTop: return c.accTop;
+        case Paint::AccentLeft: return c.accLeft;
+        case Paint::AccentRight: return c.accRight;
+        case Paint::AccentRound: return round(c.accLeft, c.accRight);
+        case Paint::Accent: return c.accent;
+        case Paint::Hole: return c.hole;
+        case Paint::Paper: return c.paper;
+        case Paint::Cut: return c.cut;
+    }
+    return Qt::NoBrush;
+}
 
 class SvgEngine final : public QIconEngine {
 public:
@@ -352,19 +391,19 @@ public:
             const double k = s / std::max(vb.width(), vb.height());
             p.scale(k, k);
             p.translate(-vb.topLeft());
-            const QColor c = iconColor();
+            const icons::Palette colours = icons::palette(dark);
             if (pic_->shapes.empty()) {
-                p.setPen(QPen(c, 1.5));
+                p.setPen(QPen(colours.outline, 1.5));
                 p.setBrush(Qt::NoBrush);
                 p.drawRoundedRect(QRectF(vb.x() + vb.width() * 0.2, vb.y() + vb.height() * 0.2, vb.width() * 0.6,
                                          vb.height() * 0.6),
                                   vb.width() * 0.08, vb.width() * 0.08);
             }
             for (const Shape& sh : pic_->shapes) {
-                if (sh.style.stroke) {
+                if (sh.style.stroke != Paint::None) {
                     // Thin lines stay readable at small sizes.
-                    const double w = std::max(sh.style.width, 1.1 / k);
-                    QPen pen(c, w, Qt::SolidLine, sh.style.cap, sh.style.join);
+                    const double w = std::max(sh.style.width, (sh.style.fill == Paint::None ? 1.1 : 0.6) / k);
+                    QPen pen(brushOf(sh.style.stroke, colours, {}).color(), w, Qt::SolidLine, sh.style.cap, sh.style.join);
                     if (!sh.style.dash.empty()) {
                         QList<qreal> pattern;
                         for (double d : sh.style.dash) pattern << std::max(0.01, d / w);
@@ -375,7 +414,7 @@ public:
                 } else {
                     p.setPen(Qt::NoPen);
                 }
-                p.setBrush(sh.style.fill ? QBrush(c) : QBrush(Qt::NoBrush));
+                p.setBrush(brushOf(sh.style.fill, colours, sh.path.boundingRect()));
                 p.drawPath(sh.path);
             }
         }

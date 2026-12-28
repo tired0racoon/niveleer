@@ -126,7 +126,10 @@ features::CommandDescriptor snapFitCommand() {
     d.description = "A flexible hook that clicks into a catch. Optionally cuts the catch pocket into the mating part.";
     d.group = "Joints";
     d.featureType = "snap_fit";
-    d.icon = icon("<path d=\"M6 21V5l2-2h1v4l3 1-3 1v12\"/><path d=\"M3 21h18\"/><path d=\"M14 12h6v9\"/>");
+    d.icon = icon(
+        R"(<path class="left" d="M31 30L56 30L56 52L31 52Z"/>)"
+        R"(<path class="left" d="M4 50L60 50L60 60L4 60Z"/>)"
+        R"(<path class="accent-left" d="M12 50V8L19 4L38 18V25H23V50Z"/>)");
     d.inputs = placement();
     d.inputs.push_back(length("length", "Length", 12, 2, 200, "Beam length from the face to the tip of the hook."));
     d.inputs.push_back(length("width", "Width", 6, 0.8, 200, "Beam width."));

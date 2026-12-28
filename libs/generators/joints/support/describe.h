@@ -123,10 +123,11 @@ inline CommandArrow arrow(std::string input, std::string anchor = "face-center:f
     return {std::move(input), std::move(anchor), std::move(direction)};
 }
 
-// Wraps a 24x24 icon body in an <svg> element (stroke style shared by all icons).
+// Wraps a 64x64 icon body in an <svg> element. The classes of the shapes give the
+// colours (docs/plugin-sdk.md, "Icons").
 inline std::string icon(const std::string& body) {
-    return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" "
-           "stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">" +
+    return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"currentColor\" "
+           "stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">" +
            body + "</svg>";
 }
 

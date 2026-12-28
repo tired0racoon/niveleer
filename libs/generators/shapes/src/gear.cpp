@@ -191,8 +191,11 @@ features::CommandDescriptor gearCommand() {
     d.description = "An involute spur, helical or herringbone gear with backlash from the fit clearance.";
     d.group = "Shapes";
     d.featureType = "gear";
-    d.icon = icon("<path d=\"M12 2l1.5 3 3-1 .5 3.2 3.2.5-1 3 3 1.5-3 1.5 1 3-3.2.5-.5 3.2-3-1L12 22l-1.5-3-3 1-.5-3.2"
-                  "-3.2-.5 1-3L2 12l3-1.5-1-3 3.2-.5.5-3.2 3 1z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>");
+    d.icon = icon(
+        R"(<path class="left" d="M47.9 35L47.9 39L41.4 41.4L40.4 44.2L43.8 50.2L41.3 53.3L34.8 50.9L32.2 52.4L31 59.2L27 59.9L23.5 53.9L20.6 53.4L15.3 57.8L11.8 55.8L13 49L11.1 46.8L4.2 46.7L2.8 43L8.1 38.5L8.1 35.5L2.8 31L4.2 27.3L11.1 27.2L13 25L11.8 18.2L15.3 16.2L20.6 20.6L23.5 20.1L27 14.1L31 14.8L32.2 21.6L34.8 23.1L41.3 20.7L43.8 23.8L40.4 29.8L41.4 32.6Z"/>)"
+        R"(<circle class="hole" cx="25" cy="37" r="7"/>)"
+        R"(<path class="accent-left" d="M63.4 16.5L62.7 19.5L57.6 19.8L56.4 21.4L57.2 26.4L54.5 27.7L51 23.9L49 23.9L45.5 27.7L42.8 26.4L43.6 21.4L42.4 19.8L37.3 19.5L36.6 16.5L41.1 14L41.5 12L38.6 7.8L40.5 5.5L45.2 7.4L47 6.5L48.5 1.6L51.5 1.6L53 6.5L54.8 7.4L59.5 5.5L61.4 7.8L58.5 12L58.9 14Z"/>)"
+        R"(<circle class="paper" cx="50" cy="15" r="3"/>)");
     d.inputs = placement(true);
     d.inputs.push_back(length("module", "Module", 1, 0.2, 50, "Tooth size: pitch diameter divided by the tooth count."));
     d.inputs.push_back(integer("teeth", "Teeth", 20, 6, 400, "Number of teeth."));

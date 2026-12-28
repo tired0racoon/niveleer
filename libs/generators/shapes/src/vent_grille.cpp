@@ -213,7 +213,11 @@ features::CommandDescriptor ventGrilleCommand() {
     d.description = "Slots, a honeycomb or round holes cut through a face, a margin away from its edges.";
     d.group = "Shapes";
     d.featureType = "vent_grille";
-    d.icon = icon("<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M7 8h10M7 12h10M7 16h10\"/>");
+    d.icon = icon(
+        R"(<rect class="top" x="5" y="5" width="54" height="54" rx="6"/>)"
+        R"(<rect class="accent-left" x="14" y="14" width="36" height="8" rx="4"/>)"
+        R"(<rect class="accent-left" x="14" y="28" width="36" height="8" rx="4"/>)"
+        R"(<rect class="accent-left" x="14" y="42" width="36" height="8" rx="4"/>)");
     d.inputs = placement();
     d.inputs.push_back(choice("pattern", "Pattern", "hex", {{"hex", "Honeycomb"}, {"slots", "Slots"}, {"round", "Round holes"}},
                               "Shape of the openings."));

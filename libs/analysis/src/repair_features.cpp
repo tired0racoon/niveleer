@@ -403,16 +403,31 @@ public:
     }
 };
 
-// 24x24 line icons.
+// Solid icons on a 64x64 grid (docs/plugin-sdk.md, "Icons").
 constexpr const char* kTeardropIcon =
-    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">)"
-    R"(<path d="M12 3 L17.3 10.3 A6.5 6.5 0 1 1 6.7 10.3 Z"/></svg>)";
+    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">)"
+    R"(<path class="top" d="M5 16L15 6L59 6L49 16Z"/>)"
+    R"(<path class="right" d="M49 16L59 6L59 49L49 59Z"/>)"
+    R"(<rect class="left" x="5" y="16" width="44" height="43"/>)"
+    R"(<path class="accent-line" d="M27 22L37.5 33.5A14 14 0 1 1 16.5 33.5Z" stroke-width="7"/>)"
+    R"(<path class="hole" d="M27 22L37.5 33.5A14 14 0 1 1 16.5 33.5Z" stroke-width="0.1"/>)"
+    R"(</svg>)";
 constexpr const char* kThickenIcon =
-    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">)"
-    R"(<rect x="4" y="10" width="16" height="4"/><path d="M12 9V3M9.5 5.5 12 3l2.5 2.5M12 15v6M9.5 18.5 12 21l2.5-2.5"/></svg>)";
+    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">)"
+    R"(<path class="top" d="M8 15L16 6L26 6L18 15Z"/>)"
+    R"(<rect class="left" x="8" y="15" width="10" height="44"/>)"
+    R"(<path class="accent-top" d="M18 15L26 6L41 6L33 15Z"/>)"
+    R"(<rect class="accent-left" x="18" y="15" width="15" height="44"/>)"
+    R"(<path class="accent-right" d="M33 15L41 6L41 50L33 59Z"/>)"
+    R"(<path class="accent-line" d="M44 33H52" stroke-width="6"/>)"
+    R"(<path class="accent-left" d="M51 24L62 33L51 42Z"/>)"
+    R"(</svg>)";
 constexpr const char* kBedChamferIcon =
-    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">)"
-    R"(<path d="M6 4h12v13l-2 2H8l-2-2Z"/><path d="M2 21h20"/></svg>)";
+    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">)"
+    R"(<rect class="right" x="3" y="52" width="58" height="8" rx="2"/>)"
+    R"(<path class="left" d="M11 8H53V42L43 52H21L11 42Z"/>)"
+    R"(<path class="accent-line" d="M11 41L22 52M53 41L42 52" stroke-width="7"/>)"
+    R"(</svg>)";
 
 }  // namespace
 
