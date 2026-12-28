@@ -560,6 +560,10 @@ void MainWindow::smokeInterface(SmokeKit& kit) {
         ads::CDockWidget* history = m->findDockWidget("timeline");
         ads::CDockWidget* tree = m->findDockWidget("browser");
         if (!history || !tree) throw std::runtime_error("a panel is missing");
+        // The very first picture of the window has our style, not the docking library's.
+        kit.shot("dock-first");
+        if (auto* x = tree->tabWidget()->findChild<QAbstractButton*>("tabCloseButton"); !x || x->iconSize().width() != 12)
+            throw std::runtime_error("the panels start in the style of the docking library");
         auto side = [&] {
             const QPoint h = history->mapTo(m, history->rect().center()), v = viewport_->mapTo(m, viewport_->rect().center());
             const QRect vr(viewport_->mapTo(m, QPoint()), viewport_->size());

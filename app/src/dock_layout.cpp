@@ -55,6 +55,8 @@ DockLayout::DockLayout(QMainWindow* window, QWidget* centralView) : QObject(wind
     M::setAutoHideConfigFlags({});
 
     manager_ = new M(window);  // becomes the window's central widget
+    // Qt drops the cached rules of the library's sheet only for a polished widget.
+    manager_->ensurePolished();
     theme::style(manager_, kSheet);
     view_ = new Panel(manager_, QStringLiteral("View"));
     view_->setObjectName("view");
