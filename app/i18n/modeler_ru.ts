@@ -3,7 +3,9 @@
 <TS version="2.1" language="ru_RU">
 <context>
     <name>modeler::app::MainWindow</name>
-    <message><source>Start by creating a body: Box, Cylinder or Sphere on the toolbar above</source><translation>Начните с создания тела: Параллелепипед, Цилиндр или Сфера на панели сверху</translation></message>
+    <message><source>Start by creating a body:
+Box, Cylinder or Sphere</source><translation>Начните с создания тела:
+Куб, Цилиндр или Сфера</translation></message>
     <message><source>Left: select · Ctrl+left: add · Right drag: orbit · Middle drag: pan · Wheel: zoom · Right click: menu</source><translation>ЛКМ: выбор · Ctrl+ЛКМ: добавить · ПКМ с перетаскиванием: вращение · СКМ: сдвиг · Колесо: масштаб · Щелчок ПКМ: меню</translation></message>
     <message><source>&amp;File</source><translation>&amp;Файл</translation></message>
     <message><source>&amp;New</source><translation>&amp;Создать</translation></message>

@@ -253,7 +253,7 @@ MainWindow::MainWindow(QWidget* parent)
       }) {
     viewport_ = new Viewport(this);
     docks_ = new DockLayout(this, viewport_);
-    viewport_->setEmptyHint(tr("Start by creating a body: Box, Cylinder or Sphere on the toolbar above"));
+    viewport_->setEmptyHint(tr("Start by creating a body:\nBox, Cylinder or Sphere"));
     setIconSize(QSize(24, 24));
 
     createActions();
@@ -1580,6 +1580,7 @@ void MainWindow::newDocument() {
     if (!confirmDiscard()) return;
     endCommand();
     if (viewport_->renderMode()) leaveRender();  // its materials belong to the design
+    viewport_->clearSelection();  // picked items belong to the old design
     doc_.restore(core::Document());
     undo_.clear();
     hidden_.clear();
@@ -1591,6 +1592,7 @@ void MainWindow::newDocument() {
     model_.recomputeAll();
     setModified(false);
     refresh();
+    updateSelectionPanel();
 }
 
 void MainWindow::openDocument() {
@@ -1618,6 +1620,7 @@ bool MainWindow::openFile(const QString& path) {
 void MainWindow::loadDocument(const core::Document& loaded) {
     endCommand();
     if (viewport_->renderMode()) leaveRender();
+    viewport_->clearSelection();
     doc_.restore(loaded);
     undo_.clear();
     hidden_.clear();
@@ -1627,6 +1630,7 @@ void MainWindow::loadDocument(const core::Document& loaded) {
     model_.recompute();
     setModified(false);
     refresh();
+    updateSelectionPanel();
     viewport_->fitAll();
 }
 
