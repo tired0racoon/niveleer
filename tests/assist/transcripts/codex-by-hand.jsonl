@@ -1,0 +1,18 @@
+{"comment":"NOT RECORDED: written by hand from the description of the codex app-server protocol, because Codex was not available"}
+{"id":1,"result":{"userAgent":"codex"}}
+{"id":2,"result":{"data":[{"id":"m1","model":"m1","displayName":"Model One","description":"","isDefault":true},{"id":"m2","model":"m2","displayName":"Model Two","description":""}]}}
+{"id":3,"result":{"thread":{"id":"thr_1"},"model":"m1"}}
+{"id":4,"result":{"turn":{"id":"turn_1","status":"inProgress"}}}
+{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn_1"}}}
+{"method":"item/started","params":{"item":{"type":"reasoning","id":"i0"}}}
+{"method":"item/started","params":{"item":{"type":"mcpToolCall","id":"i1","server":"niveleer","tool":"status","arguments":{},"status":"inProgress"}}}
+{"method":"item/completed","params":{"item":{"type":"mcpToolCall","id":"i1","server":"niveleer","tool":"status","arguments":{},"status":"completed"}}}
+{"method":"item/started","params":{"item":{"type":"commandExecution","id":"i2","command":"git status","status":"inProgress"}}}
+{"id":0,"method":"item/commandExecution/requestApproval","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"i2","command":"git status","cwd":"C:/work"}}
+{"method":"item/completed","params":{"item":{"type":"commandExecution","id":"i2","command":"git status","status":"completed"}}}
+{"method":"item/agentMessage/delta","params":{"itemId":"i3","delta":"All "}}
+{"method":"item/agentMessage/delta","params":{"itemId":"i3","delta":"good."}}
+{"method":"item/completed","params":{"item":{"type":"agentMessage","id":"i3","text":"All good."}}}
+{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_1","status":"completed"}}}
+{"id":5,"result":{"turn":{"id":"turn_2","status":"inProgress"}}}
+{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_2","status":"failed","error":{"message":"You have reached the end of your plan","codexErrorInfo":"usageLimitExceeded"}}}}

@@ -306,4 +306,11 @@ QVBoxLayout* column(QWidget* host) {
     return v;
 }
 
+QLayout* flowRow(QWidget* host) {
+    QSizePolicy sp(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    sp.setHeightForWidth(true);
+    host->setSizePolicy(sp);
+    return new FlowLayout(host);
+}
+
 }  // namespace modeler::app::ui

@@ -56,7 +56,8 @@ int usage() {
                  "  niveleer-cli export  <document> <output> [--format <id|ext>] [--options <json>]\n"
                  "  niveleer-cli convert <document> <output.mdl|.json>\n"
                  "  niveleer-cli plugins\n";
-    for (const auto& c : cli::cliCommands()) std::cerr << "  niveleer-cli " << c.usage << "\n";
+    for (const auto& c : cli::cliCommands())
+        if (*c.usage) std::cerr << "  niveleer-cli " << c.usage << "\n";
     std::cerr << "Options: --plugins <dir>\n";
     return 1;
 }

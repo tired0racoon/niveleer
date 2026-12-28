@@ -371,22 +371,24 @@ private:
     std::shared_ptr<std::atomic<bool>> liveStopping_ = std::make_shared<std::atomic<bool>>(false);
     QString liveError_;
     QToolButton* liveBadge_ = nullptr;
-    std::function<std::string(const std::string&)> makeLiveHandler();  // requests -> GUI thread
+    std::function<std::string(const std::string&)> makeLiveHandler(bool chat = false);  // requests -> GUI thread
     friend class AssistantWorkspace;
 
-    // ----- AI console (ai_console.cpp) -----
-    // Terminal tabs with coding assistants that start knowing Niveleer and
-    // work with this window (NIVELEER_LIVE).
-    void initAiConsole();                // from the constructor: dock, View menu, toolbar, actions
-    void showAiConsole();
+    // ----- AI chat (ai_window.cpp, ai_chat.h) -----
+    // A panel where the user's own coding assistant works with this window.
+    void initAiChat();                    // from the constructor: panel, View menu, toolbar, actions
+    void showAiChat();
     QString selectionPromptText() const;  // "Selection: f1.b1|f1:zmax face (plane, +Z, ...). "
-    // The endpoint console sessions use: the shared one when this window serves
-    // it, else a private one for this window (started on demand).
-    QString consoleLiveEndpoint();
-    void smokeAiConsole(SmokeKit& kit);
-    class AiConsole* aiConsole_ = nullptr;
-    ads::CDockWidget* aiConsoleDock_ = nullptr;
-    std::unique_ptr<assist::LiveServer> consoleLive_;
+    QString chatSelectionLabel() const;   // the same for the user: "Face of Bracket"
+    QString chatLiveEndpoint();           // this window's own link for the chat, started on demand
+    bool showReference(const QString& ref);  // selects "f1|f1:zmax" or shows the step "f3"; false: not there
+    // What an edit did, in words, for its card in the chat.
+    struct AiChange describeChange(const core::Document& before, const core::Document& after, const QString& label) const;
+    void smokeAiChat(SmokeKit& kit);
+    class AiChat* aiChat_ = nullptr;
+    ads::CDockWidget* aiChatDock_ = nullptr;
+    std::unique_ptr<assist::LiveServer> chatLive_;
+    bool chatRequest_ = false;            // the request being served came from the chat
     // ----- end [U3b] -----
 
     // ----- Publishing (main_window_publish.cpp, publish_panel.cpp) -----

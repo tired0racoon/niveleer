@@ -3,8 +3,6 @@ find_package(qtadvanceddocking-qt6 CONFIG REQUIRED)
 find_package(OpenCASCADE CONFIG REQUIRED)  # visualization toolkits
 qt_standard_project_setup()
 
-# Terminal widget (libvterm + pseudo terminal), also used by tests/terminal.
-add_subdirectory(src/terminal)
 
 qt_add_executable(modeler_app WIN32
   src/main.cpp
@@ -22,8 +20,7 @@ qt_add_executable(modeler_app WIN32
   src/command_search.cpp src/command_search.h src/interface_icons.cpp src/interface_icons.h
   src/analysis_panel.cpp src/analysis_panel.h src/analysis_tools.h src/background_task.h src/texture_panel.cpp src/texture_panel.h src/customize_dialog.cpp src/customize_dialog.h src/mesh_overlay.cpp src/mesh_overlay.h src/viewport_overlays.cpp
   src/ts_translator.cpp src/ts_translator.h
-  src/terminal/terminal_smoke.cpp src/terminal/terminal_smoke.h
-  src/ai_console.cpp src/ai_console.h
+  src/ai_chat.cpp src/ai_chat.h src/ai_client.cpp src/ai_client.h src/ai_icons.cpp src/ai_icons.h src/ai_settings.cpp src/ai_settings.h src/ai_text.cpp src/ai_text.h src/ai_window.cpp
   src/smoke_test.cpp src/app_errors.h src/error_text.cpp src/error_text.h
   src/window_shot.cpp src/window_shot.h src/video_writer.cpp src/video_writer.h src/demo_teapot.cpp src/demo_teapot2.cpp src/demo_teapot3.cpp src/demo_print.cpp src/demo_text.h)
 set_target_properties(modeler_app PROPERTIES OUTPUT_NAME niveleer)
@@ -44,7 +41,7 @@ if(COMMAND modeler_enable_native_plugins)
 endif()
 target_compile_definitions(modeler_app PRIVATE MODELER_VERSION="${PROJECT_VERSION}")
 target_link_libraries(modeler_app PRIVATE
-  Qt6::Widgets ads::qtadvanceddocking-qt6 Modeler::terminal
+  Qt6::Widgets ads::qtadvanceddocking-qt6
   $<$<PLATFORM_ID:Windows>:dbghelp>
   Modeler::features Modeler::assist Modeler::io Modeler::pluginhost
   Modeler::print Modeler::analysis Modeler::mesh Modeler::gen_joints Modeler::gen_shapes Modeler::publish

@@ -9,7 +9,6 @@
 #include "param_diagram.h"
 #include "theme.h"
 #include "smoke_kit.h"
-#include "terminal/terminal_smoke.h"
 
 #include <QApplication>
 #include <QComboBox>
@@ -1960,9 +1959,7 @@ int MainWindow::runSmokeTest() {
         part = "publish";
         if (wanted("publish")) smokePublish(kit);
         part = "ai";
-        if (wanted("ai")) smokeAiConsole(kit);
-        part = "terminal";
-        if (wanted("terminal")) smokeTerminal(kit);
+        if (wanted("ai")) smokeAiChat(kit);
     }
 
     part = "parts";

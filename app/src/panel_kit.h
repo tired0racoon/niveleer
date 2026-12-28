@@ -17,6 +17,7 @@
 
 class QHBoxLayout;
 class QLabel;
+class QLayout;
 class QPushButton;
 class QVBoxLayout;
 
@@ -140,5 +141,8 @@ QVBoxLayout* column(QWidget* host);
 
 // Lays its items out in rows, wrapping like words.
 class FlowLayout;
+// Puts such a layout into `host` (whose height then follows its width), for
+// buttons or chips that must also fit a narrow panel.
+QLayout* flowRow(QWidget* host);
 
 }  // namespace modeler::app::ui

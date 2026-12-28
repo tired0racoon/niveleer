@@ -1,53 +1,43 @@
-// The AI console: what a coding assistant started from the Niveleer window
-// gets so that it knows the program from its first message. For one session
-// this makes a small workspace folder (instructions, the niveleer-modeling
-// skill, MCP settings in the form each client reads) and the command line
-// that starts the client there. No Qt: the window and the tests use it alike.
+// What a coding assistant started from the Niveleer window gets so that it
+// knows the program from its first message. For one chat this makes a small
+// workspace folder (instructions with the modelling guide, settings that ask
+// before anything risky) and the command line that starts the client there
+// with Niveleer's tools for THIS window. No Qt: the window and the tests use
+// it alike. The conversation itself is in chat.h.
 //
 // Niveleer never ships the clients and never reads their sign-in data; the
-// user installs and signs in to them. The files written here contain no
-// secrets: the live endpoint goes to the client through its environment.
+// user installs and signs in to them. The files written here hold no secrets.
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace modeler::assist {
 
-enum class AiClient { Claude, Codex, OpenCode, Custom };
+enum class AiClient { Claude, OpenCode, Codex };
 
-// What the client learns about Niveleer: the skill (it drives niveleer-cli
-// through its shell; fewer tokens), the MCP server (tools it calls directly),
-// or both.
-enum class AiMode { Skill = 1, Mcp = 2, Both = 3 };
-
-inline bool usesSkill(AiMode m) { return (static_cast<int>(m) & 1) != 0; }
-inline bool usesMcp(AiMode m) { return (static_cast<int>(m) & 2) != 0; }
-
-const char* clientKey(AiClient c);          // "claude", "codex", "opencode", "custom"
-const char* clientDisplayName(AiClient c);  // "Claude Code", "Codex", "opencode", "Custom command"
-const char* clientProgramName(AiClient c);  // executable to look for on PATH ("" for custom)
+const char* clientKey(AiClient c);          // "claude", "opencode", "codex"
+const char* clientDisplayName(AiClient c);  // "Claude Code", "opencode", "Codex"
+const char* clientProgramName(AiClient c);  // executable to look for on PATH
 // Official installation page, opened when the client is not installed.
 const char* clientInstallUrl(AiClient c);
+// Arguments that sign in to the client, run in a terminal of the system.
+std::vector<std::string> clientLoginArgs(AiClient c);
 AiClient clientFromKey(const std::string& key);  // unknown: Claude
-const char* modeKey(AiMode m);                   // "skill", "mcp", "both"
-AiMode modeFromKey(const std::string& key);      // unknown: Skill
 
 struct ClientSessionSpec {
     AiClient client = AiClient::Claude;
-    AiMode mode = AiMode::Skill;
-    std::string program;        // the client's executable as found on PATH (custom: the command's program)
-    std::vector<std::string> customArgs;  // custom command: its arguments
+    std::string program;        // the client's executable as found on PATH
     std::string cliPath;        // niveleer-cli, absolute
     std::string workspaceDir;   // the session folder, absolute
     std::string documentName;   // "Bracket" or "Untitled"
     std::string documentPath;   // the open file; empty when not saved yet
     std::string liveEndpoint;   // NIVELEER_LIVE for the session: this window
-    // opencode settings layout: 2 = "mcp": {"servers": {...}} (current),
-    // 1 = "mcp": {"<name>": {...}} (older releases). See opencodeSchemaFor().
-    int opencodeSchema = 2;
+    std::string model;          // empty: the client's own choice
+    std::string resumeId;       // an earlier session of the same folder
 };
 
 struct ClientFile {
@@ -62,11 +52,13 @@ struct ClientLaunch {
     std::vector<ClientFile> files;                           // to write into the workspace first
 };
 
-// Files and command line for one session. Pure: writes nothing.
+// Files and command line for one chat. Pure: writes nothing. No argument ever
+// switches the client's questions off.
 ClientLaunch prepareClientSession(const ClientSessionSpec& spec);
 
-// The instructions file (CLAUDE.md / AGENTS.md): what Niveleer is, that "live"
-// is this window, the open design, units, undo, safety rules.
+// The instructions file (CLAUDE.md / AGENTS.md): what Niveleer is, that the
+// tools work on this window, the open design, units, undo, safety rules and
+// the modelling guide.
 std::string sessionInstructions(const ClientSessionSpec& spec);
 
 // Writes the files under `dir` (creating folders). Throws std::runtime_error.
@@ -75,18 +67,21 @@ void writeClientFiles(const std::string& dir, const std::vector<ClientFile>& fil
 // Where session folders live: %LOCALAPPDATA%/Niveleer/ai-sessions on Windows,
 // $XDG_STATE_HOME/niveleer/ai-sessions (~/.local/state/...) elsewhere.
 std::string sessionsRoot();
-// "<root>/<stem>-<n>" with the smallest n >= 1 for which `taken(path)` is
-// false; the stem is made safe for a folder name ("design" when empty).
-std::string sessionFolder(const std::string& root, const std::string& documentStem,
-                          const std::vector<std::string>& taken);
+// Makes the folder "<root>/<stem>-<n>" with the smallest n that is free; the
+// stem is made safe for a folder name ("design" when empty). Throws.
+std::string makeSessionFolder(const std::string& root, const std::string& documentStem);
 
-// "opencode --version" output -> settings layout (2 for 1.19 and later and
-// for output that cannot be read; 1 for older releases).
-int opencodeSchemaFor(const std::string& versionOutput);
+// The file with the messages of a chat, in its session folder.
+constexpr const char* kChatFile = "chat.json";
+// Removes session folders that were never used for a day or not used for
+// kKeepSessionDays. Only folders that Niveleer made (its instructions file is
+// there) and that hold nothing but Niveleer's own files: a folder with a file
+// from the assistant or the user always stays. Returns how many went.
+constexpr int kKeepSessionDays = 60;
+int cleanSessions(const std::string& root, std::int64_t nowUnixSeconds);
 
-// Value quoting for the clients' settings formats.
-std::string jsonString(const std::string& s);  // "..." with JSON escapes
-std::string tomlString(const std::string& s);  // '...' literal, or "..." basic when needed
+// A TOML string: '...' literal, or "..." basic when needed.
+std::string tomlString(const std::string& s);
 
 // One picked item as the user sees it in the window.
 struct SelectionItem {
@@ -94,8 +89,8 @@ struct SelectionItem {
     std::string kind;    // "face", "edge", "body", "profile", ...
     std::string detail;  // "plane, +Z, area 1200 mm²"
 };
-// "Selection: f3.b1|f3:zmax face (plane, +Z, area 1200 mm²); ..." followed by
-// a space, ready for the user to finish the question. Empty for no items.
+// "Selection: f3.b1|f3:zmax face (plane, +Z, area 1200 mm²); ... ": the line
+// that goes to the assistant before the user's own words. Empty for no items.
 std::string selectionPrompt(const std::vector<SelectionItem>& items, std::size_t maxItems = 12);
 
 }  // namespace modeler::assist

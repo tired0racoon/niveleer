@@ -188,7 +188,7 @@ std::vector<QString> MainWindow::actionsForSelection() const {
         }
         if (onlyBodies) add({"hide-selected", "remove"});
     }
-    if (actions_.count("ai_ask")) add({"ai_ask"});  // the AI console: paste these references, ask
+    if (actions_.count("ai_ask")) add({"ai_ask"});  // the AI chat, with this selection
     return keys;
 }
 

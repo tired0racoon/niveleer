@@ -5,6 +5,10 @@ find_package(ZLIB REQUIRED)
 add_library(modeler_assist STATIC
   src/builtin_descriptors.cpp
   src/catalog.cpp
+  src/chat.cpp
+  src/chat_claude.cpp
+  src/chat_acp.cpp
+  src/chat_codex.cpp
   src/client_context.cpp
   src/geometry_info.cpp
   src/inspect.cpp

@@ -4,25 +4,21 @@
 // lets the user point at what the assistant should work on.
 // SPDX-License-Identifier: MIT
 #include "main_window.h"
-#include "ai_console.h"
+#include "ai_chat.h"
+#include "ai_settings.h"
+#include "panel_kit.h"
 #include "smoke_kit.h"
 #include "viewport.h"
 
 #include "modeler/assist/assist.h"
 #include "modeler/assist/live.h"
 
-#include <QApplication>
 #include <QBuffer>
-#include <QCheckBox>
-#include <QClipboard>
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QLineEdit>
 #include <QPushButton>
 #include <QSettings>
 #include <QStatusBar>
@@ -68,8 +64,18 @@ public:
     void commit(const core::Document& next, const std::string& label) override {
         if (w_.commandActive() || w_.sketchActive())
             throw std::runtime_error("The user is in the middle of a command or a sketch; ask them to finish it first");
+        const QString words = qs(label.rfind("AI: ", 0) == 0 ? label.substr(4) : label);
+        const std::uint64_t before = w_.undo_.undoId();
+        AiChange change;
+        if (w_.chatRequest_ && w_.aiChat_) change = w_.describeChange(w_.doc_, next, words);
         w_.runCommand(qs(label), [&] { w_.doc_.restore(next); });
-        w_.statusBar()->showMessage(MainWindow::tr("AI assistant: %1").arg(qs(label.rfind("AI: ", 0) == 0 ? label.substr(4) : label)), 8000);
+        // An edit of the chat gets a card there, with a picture and its own Undo.
+        if (w_.chatRequest_ && w_.aiChat_ && w_.undo_.undoId() != before) {
+            change.step = w_.undo_.undoId();
+            change.picture = cardPicture();
+            w_.aiChat_->modelEdited(change);
+        }
+        w_.statusBar()->showMessage(MainWindow::tr("AI assistant: %1").arg(words), 8000);
     }
     std::vector<std::string> selection() const override {
         std::vector<std::string> out;
@@ -118,6 +124,19 @@ public:
     }
 
 private:
+    // The whole model, from the usual corner: the user may look elsewhere.
+    QImage cardPicture() const {
+        try {
+            assist::RenderOptions o;
+            o.width = 480, o.height = 360;
+            o.labels = false;
+            const assist::Image im = assist::render(w_.model_, o);
+            return QImage(im.rgb.data(), im.width, im.height, im.width * 3, QImage::Format_RGB888).copy();
+        } catch (const std::exception&) {
+            return {};  // nothing left to draw
+        }
+    }
+
     MainWindow& w_;
 };
 
@@ -146,19 +165,24 @@ void MainWindow::stopAssistant() {
     liveStopping_->store(true);
     if (live_) live_->stop();
     live_.reset();
-    if (consoleLive_) consoleLive_->stop();  // the AI console's private endpoint
-    consoleLive_.reset();
+    if (chatLive_) chatLive_->stop();
+    chatLive_.reset();
 }
 
-std::function<std::string(const std::string&)> MainWindow::makeLiveHandler() {
+std::function<std::string(const std::string&)> MainWindow::makeLiveHandler(bool chat) {
     // The server thread hands each request to the GUI thread and waits; it
     // gives up when the window stops the link, so closing never hangs.
     auto stopping = liveStopping_;
-    return [this, stopping](const std::string& line) -> std::string {
+    return [this, stopping, chat](const std::string& line) -> std::string {
         auto promise = std::make_shared<std::promise<std::string>>();
         std::future<std::string> answer = promise->get_future();
         QMetaObject::invokeMethod(
-            this, [this, line, promise] { promise->set_value(assistantRequest(line)); }, Qt::QueuedConnection);
+            this, [this, line, promise, chat] {
+                chatRequest_ = chat;
+                std::string answer = assistantRequest(line);
+                chatRequest_ = false;
+                promise->set_value(std::move(answer));
+            }, Qt::QueuedConnection);
         while (answer.wait_for(std::chrono::milliseconds(100)) != std::future_status::ready)
             if (stopping->load()) return assist::ToolResult::failure("Niveleer is closing").toJson().dump();
         return answer.get();
@@ -174,13 +198,14 @@ void MainWindow::setAssistantEnabled(bool on) {
         live_ = std::make_unique<assist::LiveServer>(makeLiveHandler());
         std::string error;
         if (!live_->start(error)) {
-            liveError_ = error.rfind("Another", 0) == 0 ? tr("Another Niveleer window already serves AI assistants.")
+            liveError_ = error.rfind("Another", 0) == 0 ? tr("Other programs reach another Niveleer window; the chat works here.")
                                                          : tr("AI assistants cannot connect: %1").arg(qs(error));
             live_.reset();
         }
     }
-    // Console sessions of this window keep working when another window owns the shared link.
-    if (on && !live_ && aiConsole_ && aiConsole_->sessionCount() > 0) consoleLiveEndpoint();
+    // A chat that is open goes on on the same endpoint.
+    if (on && aiChat_ && !aiChat_->folder().isEmpty()) chatLiveEndpoint();
+    if (aiChat_) aiChat_->refreshState();
     if (liveBadge_) {
         const bool listening = live_ != nullptr;
         liveBadge_->setText(listening ? tr("AI: on") : tr("AI: off"));
@@ -197,88 +222,43 @@ void MainWindow::showAssistantDialog() {
 }
 
 QDialog* MainWindow::createAssistantDialog() {
-    auto* dlgPtr = new QDialog(this);
-    QDialog& dlg = *dlgPtr;
-    dlg.setWindowTitle(tr("AI Assistant"));
-    auto* layout = new QVBoxLayout(&dlg);
-    auto* intro = new QLabel(tr("A coding assistant (Claude Code, or any program that speaks MCP) can build and change "
-                                "the open design: it reads the timeline, applies edits, looks at pictures of the model "
-                                "and sees what you have selected. Each of its edits is one undo step named \"AI: ...\"."));
-    intro->setWordWrap(true);
-    layout->addWidget(intro);
-
-    auto* enable = new QCheckBox(tr("Let AI assistants on this computer work with the open design"));
-    enable->setChecked(live_ != nullptr);
-    layout->addWidget(enable);
-    auto* state = new QLabel;
-    state->setWordWrap(true);
-    layout->addWidget(state);
-    auto showState = [this, state] {
-        state->setText(live_ ? tr("Listening. Nothing leaves this computer: the link is open only to your user account.")
-                             : (liveError_.isEmpty() ? tr("Switched off.") : liveError_));
+    auto* dlg = new QDialog(this);
+    dlg->setWindowTitle(tr("AI Assistant"));
+    auto* layout = new QVBoxLayout(dlg);
+    layout->setContentsMargins(0, 0, 0, 0);
+    AiSettingsHost host;
+    host.enabled = [] { return QSettings().value("assistant/enabled", true).toBool(); };
+    host.setEnabled = [this](bool on) { setAssistantEnabled(on); };
+    host.problem = [this] { return liveError_; };
+    host.chatWith = [this, dlg](assist::AiClient c) {
+        dlg->accept();
+        aiChat_->setClient(c);
+        showAiChat();
     };
-    showState();
-    connect(enable, &QCheckBox::toggled, &dlg, [this, showState](bool on) {
-        setAssistantEnabled(on);
-        showState();
-    });
-
-    const QString cli = QDir::fromNativeSeparators(cliPath());
-    auto addCopyRow = [&](const QString& caption, const QString& text) {
-        auto* label = new QLabel(caption);
-        label->setWordWrap(true);
-        layout->addWidget(label);
-        auto* row = new QHBoxLayout;
-        auto* field = new QLineEdit(text);
-        field->setReadOnly(true);
-        field->setCursorPosition(0);
-        auto* copy = new QPushButton(tr("Copy"));
-        connect(copy, &QPushButton::clicked, &dlg, [this, text] {
-            QApplication::clipboard()->setText(text);
-            statusBar()->showMessage(tr("Copied"), 3000);
-        });
-        row->addWidget(field, 1);
-        row->addWidget(copy);
-        layout->addLayout(row);
-    };
-    addCopyRow(tr("Claude Code: run this once in a terminal to add Niveleer as a tool server:"),
-               QString("claude mcp add niveleer -- \"%1\" mcp").arg(cli));
-    addCopyRow(tr("Other MCP programs: add this server to their settings:"),
-               QString("{\"mcpServers\": {\"niveleer\": {\"command\": \"%1\", \"args\": [\"mcp\"]}}}").arg(cli));
-
-    auto* skillRow = new QHBoxLayout;
-    auto* skillNote = new QLabel(tr("Or teach Claude Code to use niveleer-cli directly (fewer tokens than MCP):"));
-    skillNote->setWordWrap(true);
-    auto* install = new QPushButton(tr("Install the skill"));
-    connect(install, &QPushButton::clicked, &dlg, [this, cli, skillNote] {
+    host.cliPath = QDir::fromNativeSeparators(cliPath());
+    host.installSkill = [cli = host.cliPath]() -> QString {
         const QString dir = QDir::home().filePath(".claude/skills/niveleer-modeling");
         QDir().mkpath(dir);
         QFile f(QDir(dir).filePath("SKILL.md"));
-        if (f.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
-            f.write(QByteArray::fromStdString(assist::skillMarkdown(cli.toStdString()))) > 0) {
-            skillNote->setText(tr("Installed: %1").arg(QDir::toNativeSeparators(f.fileName())));
-        } else {
-            skillNote->setText(tr("Cannot write %1").arg(QDir::toNativeSeparators(f.fileName())));
-        }
-    });
-    skillRow->addWidget(skillNote, 1);
-    skillRow->addWidget(install);
-    layout->addLayout(skillRow);
-
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) ||
+            f.write(QByteArray::fromStdString(assist::skillMarkdown(cli.toStdString()))) <= 0)
+            return {};
+        return QDir::toNativeSeparators(f.fileName());
+    };
+    auto* page = new AiSettings(std::move(host), dlg);
+    layout->addWidget(page);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
-    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    // Or skip the setup: the AI console runs the assistant inside this window.
-    if (aiConsoleDock_) {
-        QPushButton* console = buttons->addButton(tr("Open the AI Console"), QDialogButtonBox::ActionRole);
-        console->setToolTip(tr("Run Claude Code, Codex or opencode inside Niveleer, already set up for this window"));
-        connect(console, &QPushButton::clicked, &dlg, [this, &dlg] {
-            dlg.accept();
-            showAiConsole();
-        });
-    }
+    buttons->button(QDialogButtonBox::Close)->setText(tr("Close"));
+    buttons->setContentsMargins(ui::kMargin, 0, ui::kMargin, ui::kMargin);
+    connect(buttons, &QDialogButtonBox::rejected, dlg, &QDialog::reject);
     layout->addWidget(buttons);
-    dlg.resize(660, dlg.sizeHint().height());
-    return dlgPtr;
+    auto fit = [dlg] { dlg->resize(ui::kColumnWidth + 2 * ui::kMargin, dlg->sizeHint().height()); };
+    connect(page, &AiSettings::resized, dlg, [dlg, fit] {
+        dlg->layout()->activate();
+        fit();
+    });
+    fit();
+    return dlg;
 }
 
 void MainWindow::smokeAssistant(SmokeKit& kit) {
@@ -336,11 +316,17 @@ void MainWindow::smokeAssistant(SmokeKit& kit) {
         out << "     assistant: " << QString::fromStdString(undo_.undoLabel()) << "; failing batch: "
             << QString::fromStdString(bad.error.substr(0, 80)) << "\n";
         kit.shot("assistant");
+        // The dialog, with a pretended client: found, not signed in, missing.
+        aiclients::useFake(cliPath());
         QDialog* dlg = createAssistantDialog();
         dlg->show();
         kit.pump();
         kit.shotWidget(dlg, "assistant-dialog");
+        dlg->findChild<AiSettings*>()->showOtherPrograms(true);
+        kit.pump();
+        kit.shotWidget(dlg, "assistant-dialog-programs");
         delete dlg;
+        aiclients::useFake({});
     });
 }
 
