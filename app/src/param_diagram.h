@@ -8,6 +8,7 @@
 
 #include <QWidget>
 
+#include <array>
 #include <functional>
 #include <optional>
 #include <string>
@@ -24,10 +25,19 @@ namespace diagrams {
 struct Values {
     std::function<std::optional<double>(const std::string&)> number;  // mm, degrees or a count
     std::function<std::string(const std::string&)> text;               // choices and flags
+    std::function<int()> axis;  // which of X, Y, Z (0..2) is being typed in a point field, or -1
 };
 
+// The feature type of the drawings that only show the kind of a value ("length",
+// "angle", "count", "point"): for the fields of plugins without their own.
+inline constexpr const char* kGeneral = "(general)";
 // Whether a drawing exists for this parameter of this feature type.
 bool has(const std::string& featureType, const std::string& key);
+// The picture of one option of a choice ("operation" = "cut"), for its card.
+bool hasChoice(const std::string& featureType, const std::string& key, const std::string& value);
+void paintChoice(QPainter& p, const QRectF& rect, const std::string& featureType, const std::string& key, const std::string& value);
+// Every option with a picture, as {type, key, value} (tests).
+std::vector<std::array<std::string, 3>> allChoices();
 // Every (feature type, key) with a drawing (tests).
 std::vector<std::pair<std::string, std::string>> all();
 // Draws the schematic of `featureType` with `key` highlighted, fitted into `rect`.

@@ -5,24 +5,19 @@
 #include "command_panel.h"
 
 #include "icons.h"
+#include "panel_kit.h"
 #include "theme.h"
 
-#include <QButtonGroup>
 #include <QCheckBox>
-#include <QComboBox>
 #include <QDoubleSpinBox>
-#include <QFormLayout>
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
-#include <QSlider>
 #include <QSpinBox>
 #include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 
 namespace modeler::app {
@@ -44,29 +39,6 @@ double niceCeil(double v) {
     for (double m : {1.0, 2.0, 5.0, 10.0})
         if (m * p >= v - 1e-12) return m * p;
     return 10.0 * p;
-}
-
-QString iconNameFor(const CommandPanel::FieldSpec& s) {
-    const std::string& k = s.key;
-    auto has = [&](const char* part) {
-        std::string lower = k;
-        std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return std::tolower(c); });
-        return lower.find(part) != std::string::npos;
-    };
-    switch (s.kind) {
-        case Kind::Length:
-            if (has("diameter") || has("radius") || has("bore") || has("module")) return "dim-radius";
-            if (has("depth") || has("height")) return "dim-height";
-            if (has("width")) return "dim-width";
-            if (has("thick")) return "dim-thickness";
-            if (has("clearance") || has("gap") || has("offset")) return "dim-normal";
-            return "dim-distance";
-        case Kind::Angle: return "dim-angle";
-        case Kind::Integer: return "dim-count";
-        case Kind::Point: return "dim-position";
-        case Kind::Plane: return "construction_plane";
-        default: return {};
-    }
 }
 
 QIcon pickIcon(CommandPanel::Pick kind) {
@@ -92,26 +64,7 @@ const CommandPanel::FieldSpec* CommandPanel::fieldSpec(const std::string& key) c
 void CommandPanel::setHeader(const QString& title, const QIcon& icon, const QString& hint) {
     if (!title.isEmpty()) title_->setText(title);
     if (!icon.isNull()) iconLabel_->setPixmap(icon.pixmap(32, 32));
-    hint_->setText(hint);
-    hint_->setVisible(!hint.isEmpty());
-}
-
-QWidget* CommandPanel::specLabel(const FieldSpec& spec) {
-    auto* host = new QWidget(formHost_);
-    host->setProperty("paramKey", QString::fromStdString(spec.key));
-    host->setToolTip(spec.tooltip);
-    auto* row = new QHBoxLayout(host);
-    row->setContentsMargins(0, 4, 0, 0);
-    row->setSpacing(4);
-    if (const QString iconName = iconNameFor(spec); !iconName.isEmpty()) {
-        auto* ic = new QLabel(host);
-        ic->setPixmap(icons::icon(iconName).pixmap(16, 16));
-        row->addWidget(ic);
-    }
-    auto* text = new QLabel(spec.label, host);
-    theme::style(text, "color: {strong}; font-weight: 600;");
-    row->addWidget(text, 1);
-    return host;
+    setHint(hint);
 }
 
 QWidget* CommandPanel::makePickButton(PickField& pf) {
@@ -178,10 +131,8 @@ void CommandPanel::buildGenericForm(const Json& params) {
         switch (spec.kind) {
             case Kind::Length:
             case Kind::Angle: {
-                editor = makeLengthEditor(spec.key, displayValue(v));
-                LengthField& lf = lengths_[spec.key];
+                LengthField lf;
                 lf.angle = spec.kind == Kind::Angle;
-                if (spec.optional) lf.edit->setPlaceholderText(tr("Automatic"));
                 const double lo = spec.min.value_or(lf.angle ? -360.0 : 0.0);
                 const double hi = spec.max.value_or(lf.angle ? 360.0 : 1e9);
                 if (lf.angle || hi - lo <= 50.0) {
@@ -189,15 +140,13 @@ void CommandPanel::buildGenericForm(const Json& params) {
                     lf.lo = lo;
                     lf.max = hi;
                 } else {
-                    lf.lo = 0.0;
-                    if (const auto cur = lengthValue(spec.key)) lf.max = niceCeil(std::max(*cur * 3.0, 20.0));
-                    lf.max = std::min(lf.max, hi);
+                    lf.bothWays = lo < 0;
+                    lf.ceiling = hi;
                 }
-                if (lf.angle)
-                    for (auto* b : editor->findChildren<QToolButton*>())
-                        b->setToolTip(tr("Step by 1 degree (Shift: 15, Ctrl: 0.1). The mouse wheel over the field works too."));
-                lf.edit->setToolTip(spec.tooltip);
-                syncSlider(spec.key);
+                editor = makeLengthEditor(spec.key, displayValue(v), lf);
+                QLineEdit* edit = lengths_[spec.key].edit;
+                if (spec.optional) edit->setPlaceholderText(tr("Automatic"));
+                edit->setToolTip(spec.tooltip);
                 break;
             }
             case Kind::Integer: {
@@ -209,7 +158,7 @@ void CommandPanel::buildGenericForm(const Json& params) {
                 sb->setToolTip(spec.tooltip);
                 connect(sb, &QSpinBox::valueChanged, this, &CommandPanel::paramsChanged);
                 editors_[spec.key] = sb;
-                editor = sb;
+                editor = makeSpinEditor(sb);
                 break;
             }
             case Kind::Number: {
@@ -222,70 +171,22 @@ void CommandPanel::buildGenericForm(const Json& params) {
                 sb->setToolTip(spec.tooltip);
                 connect(sb, &QDoubleSpinBox::valueChanged, this, &CommandPanel::paramsChanged);
                 editors_[spec.key] = sb;
-                editor = sb;
+                editor = makeSpinEditor(sb);
                 break;
             }
             case Kind::Choice: {
                 if (spec.choices.empty()) break;
                 const std::string current = v.is_string() ? v.get<std::string>() : spec.choices.front().value;
-                int letters = 0;
-                for (const auto& c : spec.choices) letters += static_cast<int>(c.label.size());
-                if (spec.choices.size() <= 4 && letters <= 30) {
-                    // Segmented buttons: every option visible, one click.
-                    auto* host = new QWidget(formHost_);
-                    auto* grid = new QGridLayout(host);
-                    grid->setContentsMargins(0, 0, 0, 0);
-                    grid->setSpacing(2);
-                    auto* group = new QButtonGroup(host);
-                    int n = 0;
-                    const int columns = static_cast<int>(spec.choices.size());
-                    for (const auto& opt : spec.choices) {
-                        auto* b = new QToolButton(host);
-                        b->setText(opt.label);
-                        if (!opt.icon.isEmpty()) b->setIcon(icons::icon(opt.icon));
-                        b->setToolButtonStyle(opt.icon.isEmpty() ? Qt::ToolButtonTextOnly : Qt::ToolButtonTextBesideIcon);
-                        b->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-                        b->setMinimumWidth(36);
-                        b->setToolTip(spec.tooltip.isEmpty() ? opt.label : opt.label + "\n" + spec.tooltip);
-                        b->setCheckable(true);
-                        b->setChecked(current == opt.value);
-                        b->setProperty("choice", QString::fromStdString(opt.value));
-                        group->addButton(b);
-                        grid->addWidget(b, 0, n++ % columns);
-                        connect(b, &QToolButton::toggled, this, [this, host, b](bool on) {
-                            if (!on) return;
-                            host->setProperty("choice", b->property("choice"));
-                            emit paramsChanged();
-                        });
-                    }
-                    host->setProperty("choice", QString::fromStdString(current));
-                    editor = host;
-                } else {
-                    auto* combo = new QComboBox(formHost_);
-                    combo->setToolTip(spec.tooltip);
-                    for (const auto& opt : spec.choices) {
-                        combo->addItem(opt.icon.isEmpty() ? QIcon() : icons::icon(opt.icon), opt.label,
-                                       QString::fromStdString(opt.value));
-                        if (opt.value == current) combo->setCurrentIndex(combo->count() - 1);
-                    }
-                    combo->setProperty("choice", combo->currentData());
-                    connect(combo, &QComboBox::currentIndexChanged, this, [this, combo] {
-                        combo->setProperty("choice", combo->currentData());
-                        emit paramsChanged();
-                    });
-                    editor = combo;
-                }
-                editors_[spec.key] = editor;
+                editor = makeChoiceEditor(spec.key, spec.choices, current, spec.tooltip);
                 break;
             }
             case Kind::Flag: {
                 auto* cb = new QCheckBox(spec.label, formHost_);
-                cb->setProperty("paramKey", QString::fromStdString(spec.key));
                 cb->setToolTip(spec.tooltip);
                 cb->setChecked(v.is_boolean() ? v.get<bool>() : (v.is_string() && v.get<std::string>() == "true"));
                 connect(cb, &QCheckBox::toggled, this, &CommandPanel::paramsChanged);
                 editors_[spec.key] = cb;
-                form_->addRow(cb);
+                addRow(spec.key, {}, spec.tooltip, cb);
                 continue;  // spans the row, no separate label
             }
             case Kind::Text: {
@@ -356,42 +257,26 @@ void CommandPanel::buildGenericForm(const Json& params) {
                     editor = host;
                     break;
                 }
-                auto* host = new QWidget(formHost_);
-                auto* row = new QHBoxLayout(host);
-                row->setContentsMargins(0, 0, 0, 0);
-                row->setSpacing(4);
-                std::vector<QLineEdit*> edits;
-                const char* axes[] = {"X", "Y", "Z"};
-                const char* colors[] = {"#c62828", "#2e7d32", "#1565c0"};
-                for (int i = 0; i < 3; ++i) {
-                    auto* l = new QLabel(QString("<b style='color:%1'>%2</b>").arg(colors[i], axes[i]), host);
-                    auto* e = new QLineEdit(v.is_array() && v.size() == 3 ? displayValue(v[static_cast<std::size_t>(i)]) : QString(),
-                                            host);
-                    e->setMinimumWidth(36);
-                    e->setToolTip(spec.tooltip);
-                    if (spec.optional) e->setPlaceholderText(tr("auto"));
-                    connect(e, &QLineEdit::textChanged, this, &CommandPanel::paramsChanged);
-                    row->addWidget(l);
-                    row->addWidget(e, 1);
-                    edits.push_back(e);
-                }
-                if (spec.optional) {
-                    auto* reset = new QToolButton(host);
-                    reset->setText(QString::fromUtf8("×"));
-                    reset->setToolTip(tr("Clear: back to the default (the face centre)"));
-                    const std::string key = spec.key;
-                    connect(reset, &QToolButton::clicked, this, [this, key] { clearPointValue(key); });
-                    row->addWidget(reset);
-                }
-                vectors_[spec.key] = edits;
-                editor = host;
+                std::array<QString, 3> xyz;
+                if (v.is_array() && v.size() == 3)
+                    for (std::size_t i = 0; i < 3; ++i) xyz[i] = displayValue(v[i]);
+                editor = makeVectorEditor(spec.key, xyz, spec.tooltip, spec.optional);
                 break;
             }
         }
-        if (editor && (spec.kind == Kind::Length || spec.kind == Kind::Angle || spec.kind == Kind::Integer || spec.kind == Kind::Number))
-            editor = withDiagram(spec.key, editor);
-        if (editor) form_->addRow(specLabel(spec), editor);
+        if (!editor) continue;
+        const RowKind row = spec.kind == Kind::Length                                 ? RowKind::Length
+                            : spec.kind == Kind::Angle                                ? RowKind::Angle
+                            : spec.kind == Kind::Integer || spec.kind == Kind::Number ? RowKind::Count
+                            : spec.kind == Kind::Point                                ? RowKind::Point
+                                                                                      : RowKind::Plain;
+        addRow(spec.key, spec.label, spec.tooltip, editor, row);
     }
+    // A value the user gave to a folded field is not hidden from them.
+    for (const Row& r : rows_)
+        if (const FieldSpec* spec = fieldSpec(r.key); r.more && spec && spec->optional && params.contains(r.key))
+            if (const Json& v = params[r.key]; !v.is_null() && !(v.is_string() && v.get<std::string>().empty()) && !(v.is_array() && v.empty()))
+                more_->setOpen(true);
 }
 
 void CommandPanel::refreshPointList(const std::string& key) {
@@ -500,12 +385,7 @@ bool CommandPanel::isFieldVisible(const std::string& key) const {
 }
 
 void CommandPanel::updateGenericVisibility() {
-    for (int r = 0; r < form_->rowCount(); ++r) {
-        QLayoutItem* label = form_->itemAt(r, QFormLayout::LabelRole);
-        if (!label || !label->widget()) label = form_->itemAt(r, QFormLayout::SpanningRole);
-        if (!label || !label->widget()) continue;
-        form_->setRowVisible(r, isFieldVisible(label->widget()->property("paramKey").toString().toStdString()));
-    }
+    showRows([this](const std::string& key) { return isFieldVisible(key); });
 }
 
 std::optional<std::array<double, 3>> CommandPanel::pointValue(const std::string& key) const {
@@ -573,23 +453,6 @@ bool CommandPanel::setNumberValue(const std::string& key, double value) {
     else if (auto* ds = qobject_cast<QDoubleSpinBox*>(it->second)) ds->setValue(value);
     else return false;
     return true;
-}
-
-bool CommandPanel::setChoiceValue(const std::string& key, const std::string& value) {
-    auto it = editors_.find(key);
-    if (it == editors_.end()) return false;
-    if (auto* combo = qobject_cast<QComboBox*>(it->second)) {
-        const int i = combo->findData(QString::fromStdString(value));
-        if (i < 0) return false;
-        combo->setCurrentIndex(i);
-        return true;
-    }
-    for (auto* b : it->second->findChildren<QToolButton*>())
-        if (b->property("choice").toString().toStdString() == value) {
-            b->setChecked(true);
-            return true;
-        }
-    return false;
 }
 
 bool CommandPanel::setFlagValue(const std::string& key, bool on) {

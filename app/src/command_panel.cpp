@@ -3,23 +3,20 @@
 #include "theme.h"
 
 #include "icons.h"
+#include "panel_kit.h"
 
-#include <QButtonGroup>
 #include <QCheckBox>
 #include <QCoreApplication>
-#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QScrollArea>
-#include <QGridLayout>
 #include <QToolButton>
 #include <QVBoxLayout>
 
 #include <QApplication>
 #include <QDoubleSpinBox>
-#include <QSlider>
 #include <QSpinBox>
 #include <QWheelEvent>
 
@@ -180,59 +177,39 @@ bool isLengthKey(const std::string& key) {
     return keys.count(key) != 0;
 }
 
-QString iconNameFor(const std::string& key) {
-    static const std::map<std::string, QString> names = {
-        {"width", "dim-width"},       {"depth", "dim-depth"},         {"height", "dim-height"},
-        {"radius", "dim-radius"},     {"distance", "dim-distance"},   {"corner", "dim-position"},
-        {"center", "dim-position"},   {"origin", "dim-position"},     {"axis", "dim-axis"},
-        {"normal", "dim-normal"},     {"operation", "combine"},       {"distance2", "dim-distance"},
-        {"thickness", "dim-thickness"}, {"diameter", "dim-radius"},   {"topRadius", "dim-radius"},
-        {"tubeRadius", "dim-radius"}, {"cbDiameter", "dim-radius"},   {"cbDepth", "dim-height"},
-        {"csDiameter", "dim-radius"}, {"spacing", "dim-distance"},    {"spacing2", "dim-distance"},
-        {"offset", "dim-normal"},     {"angle", "dim-angle"},         {"taper", "dim-angle"},
-        {"csAngle", "dim-angle"},     {"count", "dim-count"},         {"count2", "dim-count"},
-        {"translate", "move"},        {"pivot", "dim-position"},      {"direction", "dim-axis"},
-        {"direction2", "dim-axis"},   {"pull", "dim-normal"},         {"neutral", "dim-position"},
-        {"extent", "extrude"},        {"holeType", "hole"},           {"hinge", "dim-axis"},
-    };
-    auto it = names.find(key);
-    return it == names.end() ? QString() : it->second;
-}
-
-// Form label, shown above its field: the dimension icon and the text.
-QWidget* labelWidget(const std::string& key, QWidget* parent, const std::string& featureType) {
-    auto* host = new QWidget(parent);
-    host->setProperty("paramKey", QString::fromStdString(key));
-    auto* row = new QHBoxLayout(host);
-    row->setContentsMargins(0, 4, 0, 0);
-    row->setSpacing(4);
-    const QString iconName = iconNameFor(key);
-    if (!iconName.isEmpty()) {
-        auto* ic = new QLabel(host);
-        ic->setPixmap(icons::icon(iconName).pixmap(16, 16));
-        row->addWidget(ic);
-    }
-    // "Depth" is the Y size of a box, and plain depth elsewhere (a hole, a pocket).
-    const QString label = key == "depth" && featureType != "box" ? QCoreApplication::translate("FeatureParams", "Depth")
-                                                                   : CommandPanel::labelFor(key);
-    auto* text = new QLabel(label, host);
-    theme::style(text, "color: {strong}; font-weight: 600;");
-    row->addWidget(text, 1);
-    return host;
-}
-
-// 1, 2 or 5 times a power of ten, at least `v`.
-double niceCeil(double v) {
-    if (v <= 0) return 1.0;
-    const double p = std::pow(10.0, std::floor(std::log10(v)));
-    for (double m : {1.0, 2.0, 5.0, 10.0})
-        if (m * p >= v - 1e-12) return m * p;
-    return 10.0 * p;
-}
-
-QString formatMm(double v) { return QString::number(v, 'g', 6) + " mm"; }
-
 }  // namespace
+
+// Built-in values that are not lengths: angles and counts, with their range.
+const CommandPanel::LengthField* CommandPanel::numberKind(const std::string& key, const Json& value) {
+    static const std::map<std::string, LengthField> kinds = [] {
+        std::map<std::string, LengthField> m;
+        auto angle = [&](const char* k, double lo, double hi) {
+            LengthField f;
+            f.angle = f.fixedRange = true;
+            f.lo = lo;
+            f.max = hi;
+            m[k] = f;
+        };
+        angle("angle", -360, 360);
+        angle("taper", -60, 60);
+        angle("csAngle", 10, 170);
+        LengthField count;
+        count.whole = true;
+        m["count"] = m["count2"] = count;
+        LengthField part;  // how far along a curve
+        part.plain = part.fixedRange = true;
+        part.max = 1;
+        m["position"] = part;
+        return m;
+    }();
+    const auto it = kinds.find(key);
+    return it != kinds.end() && !value.is_array() ? &it->second : nullptr;
+}
+
+void CommandPanel::setHint(const QString& hint) {
+    const QString expressions = tr("Fields take expressions, such as width / 2 + 5 mm.");
+    hint_->setText(hint.isEmpty() ? expressions : hint + " " + expressions);
+}
 
 CommandPanel::CommandPanel(QWidget* parent) : QWidget(parent) {
     auto* layout = new QVBoxLayout(this);
@@ -250,10 +227,7 @@ CommandPanel::CommandPanel(QWidget* parent) : QWidget(parent) {
     header->addWidget(title_, 1);
     layout->addLayout(header);
 
-    hint_ = new QLabel(this);
-    hint_->setWordWrap(true);
-    theme::style(hint_, "color: {strong}; background: {hintBg}; border: 1px solid {hintBorder}; border-radius: 4px; "
-                         "padding: 6px;");
+    hint_ = new ui::HelpText(this);
     layout->addWidget(hint_);
 
     // The form scrolls instead of growing the panel.
@@ -261,29 +235,23 @@ CommandPanel::CommandPanel(QWidget* parent) : QWidget(parent) {
     scroll_->setWidgetResizable(true);
     scroll_->setFrameShape(QFrame::NoFrame);
     scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    formHost_ = new QWidget(scroll_);
-    form_ = new QFormLayout(formHost_);
-    scroll_->setWidget(formHost_);
+    clearForm();
     layout->addWidget(scroll_, 1);
 
     status_ = new QLabel(this);
     status_->setWordWrap(true);
     layout->addWidget(status_);
 
-    auto* exprHint = new QLabel(tr("Fields take expressions: <i>width / 2 + 5 mm</i>"), this);
-    exprHint->setWordWrap(true);
-    theme::style(exprHint, "color: {subtle}; font-size: 8pt;");
-    layout->addWidget(exprHint);
-
     auto* buttons = new QHBoxLayout();
     auto* ok = new QPushButton(tr("OK"), this);
     ok->setDefault(true);
+    ui::makePrimary(ok);
     ok->setToolTip(tr("Apply (Enter)"));
     auto* cancel = new QPushButton(tr("Cancel"), this);
     cancel->setToolTip(tr("Discard (Esc)"));
-    buttons->addStretch(1);
-    buttons->addWidget(ok);
-    buttons->addWidget(cancel);
+    cancel->setMinimumHeight(ok->sizeHint().height());
+    buttons->addWidget(ok, 3);
+    buttons->addWidget(cancel, 2);
     layout->addLayout(buttons);
     connect(ok, &QPushButton::clicked, this, &CommandPanel::acceptCommand);
     connect(cancel, &QPushButton::clicked, this, &CommandPanel::cancelCommand);
@@ -293,6 +261,11 @@ CommandPanel::CommandPanel(QWidget* parent) : QWidget(parent) {
     // What the drawings beside the fields read: the values as they are typed.
     diagramValues_.number = [this](const std::string& key) -> std::optional<double> {
         if (lengths_.count(key)) return lengthValue(key);
+        if (const auto dot = key.find('.'); dot != std::string::npos) {  // a component: "axis.2"
+            const auto v = vectors_.find(key.substr(0, dot));
+            if (v == vectors_.end() || !evaluate_) return std::nullopt;
+            return evaluate_(v->second[static_cast<std::size_t>(key.back() - '0')]->text());
+        }
         auto it = editors_.find(key);
         if (it == editors_.end() || !it->second) return std::nullopt;
         if (auto* sb = qobject_cast<QSpinBox*>(it->second)) return sb->value();
@@ -308,46 +281,11 @@ CommandPanel::CommandPanel(QWidget* parent) : QWidget(parent) {
         return std::nullopt;
     };
     diagramValues_.text = [this](const std::string& key) { return fieldText(key); };
-}
-
-// The field with its drawing at the left, when the command has one for it.
-QWidget* CommandPanel::withDiagram(const std::string& key, QWidget* editor) {
-    if (!editor || !diagrams::has(commandType_, key)) return editor;
-    auto* host = new QWidget(formHost_);
-    auto* row = new QHBoxLayout(host);
-    row->setContentsMargins(0, 0, 0, 0);
-    row->setSpacing(6);
-    auto* d = new ParamDiagram(commandType_, key, &diagramValues_, editor, host);
-    d->setToolTip(editor->toolTip());
-    row->addWidget(d, 0, Qt::AlignTop);
-    row->addWidget(editor, 1);
-    connect(this, &CommandPanel::paramsChanged, d, qOverload<>(&QWidget::update));
-    return host;
-}
-
-std::vector<std::string> CommandPanel::diagramKeys() const {
-    std::vector<std::string> keys;
-    for (const ParamDiagram* d : formHost_->findChildren<ParamDiagram*>()) keys.push_back(d->key());
-    return keys;
-}
-
-void CommandPanel::clearForm() {
-    // Labels above their fields: the panel stays narrow and every field gets
-    // the full width.
-    formHost_ = new QWidget(scroll_);
-    form_ = new QFormLayout(formHost_);
-    form_->setRowWrapPolicy(QFormLayout::WrapAllRows);
-    form_->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    form_->setContentsMargins(0, 0, 4, 0);
-    form_->setVerticalSpacing(2);
-    scroll_->setWidget(formHost_);  // deletes the previous form
-    editors_.clear();
-    lengths_.clear();
-    vectors_.clear();
-    picks_.clear();
-    pointLists_.clear();
-    activePick_ = -1;
-    edgeBody_.clear();
+    diagramValues_.axis = [] {
+        const QWidget* w = QApplication::focusWidget();
+        const QVariant i = w ? w->property("axisIndex") : QVariant();
+        return i.isValid() ? i.toInt() : -1;
+    };
 }
 
 void CommandPanel::start(const QString& title, const QIcon& icon, const QString& hint, const Json& params) {
@@ -357,8 +295,7 @@ void CommandPanel::start(const QString& title, const QIcon& icon, const QString&
     original_ = params;
     title_->setText(title);
     iconLabel_->setPixmap(icon.pixmap(32, 32));
-    hint_->setText(hint);
-    hint_->setVisible(!hint.isEmpty());
+    setHint(hint);
     if (params.contains("body") && params["body"].is_string()) edgeBody_ = params["body"].get<std::string>();
 
     std::vector<std::string> keys;
@@ -375,6 +312,8 @@ void CommandPanel::start(const QString& title, const QIcon& icon, const QString&
         const Pick kind = pickKindOf(key, params);
         if (key == "body" && (params.contains("edges") || params.contains("faces"))) continue;  // follows the picks
         if (isHiddenKey(key)) continue;
+        // "Depth" is the Y size of a box, and plain depth elsewhere (a hole, a pocket).
+        const QString label = key == "depth" && commandType_ != "box" ? QCoreApplication::translate("FeatureParams", "Depth") : labelFor(key);
 
         if (kind != Pick::None) {
             PickField pf;
@@ -425,76 +364,32 @@ void CommandPanel::start(const QString& title, const QIcon& icon, const QString&
                 }
                 fieldWidget = host;
             }
-            form_->addRow(labelWidget(key, formHost_, commandType_), fieldWidget);
+            addRow(key, label, {}, fieldWidget);
             picks_.push_back(pf);
             refreshPickButton(picks_.back());
         } else if (choices_.count(key)) {
-            auto* host = new QWidget(formHost_);
-            auto* grid = new QGridLayout(host);
-            grid->setContentsMargins(0, 0, 0, 0);
-            grid->setSpacing(2);
-            auto* group = new QButtonGroup(host);
             const auto& options = choices_.at(key);
-            const int columns = options.size() > 3 ? 2 : static_cast<int>(options.size());
-            int n = 0;
             const std::string current = v.is_string() ? v.get<std::string>() : options.front().value;
-            for (const auto& opt : options) {
-                auto* b = new QToolButton(host);
-                b->setText(opt.label);
-                if (!opt.icon.isEmpty()) b->setIcon(icons::icon(opt.icon));
-                b->setIconSize(QSize(18, 18));
-                b->setToolButtonStyle(opt.icon.isEmpty() ? Qt::ToolButtonTextOnly : Qt::ToolButtonTextBesideIcon);
-                b->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-                b->setMinimumWidth(40);
-                b->setToolTip(opt.label);
-                b->setCheckable(true);
-                b->setChecked(current == opt.value);
-                b->setProperty("choice", QString::fromStdString(opt.value));
-                group->addButton(b);
-                grid->addWidget(b, n / columns, n % columns);
-                ++n;
-                connect(b, &QToolButton::toggled, this, [this, host, b](bool on) {
-                    if (!on) return;
-                    host->setProperty("choice", b->property("choice"));
-                    emit paramsChanged();
-                });
-            }
-            host->setProperty("choice", QString::fromStdString(current));
-            editors_[key] = host;
-            form_->addRow(labelWidget(key, formHost_, commandType_), host);
+            addRow(key, label, {}, makeChoiceEditor(key, options, current, {}));
         } else if (v.is_boolean()) {
-            auto* cb = new QCheckBox(labelFor(key), formHost_);
-            cb->setProperty("paramKey", QString::fromStdString(key));
+            auto* cb = new QCheckBox(label, formHost_);
             cb->setChecked(v.get<bool>());
             connect(cb, &QCheckBox::toggled, this, &CommandPanel::paramsChanged);
             editors_[key] = cb;
-            form_->addRow(cb);
+            addRow(key, {}, {}, cb);
         } else if (isVector3(v)) {
-            auto* host = new QWidget(formHost_);
-            auto* row = new QHBoxLayout(host);
-            row->setContentsMargins(0, 0, 0, 0);
-            row->setSpacing(4);
-            std::vector<QLineEdit*> edits;
-            const char* axes[] = {"X", "Y", "Z"};
-            const char* colors[] = {"#c62828", "#2e7d32", "#1565c0"};
-            for (int i = 0; i < 3; ++i) {
-                auto* l = new QLabel(QString("<b style='color:%1'>%2</b>").arg(colors[i], axes[i]), host);
-                auto* e = new QLineEdit(displayValue(v[static_cast<std::size_t>(i)]), host);
-                e->setMinimumWidth(36);
-                connect(e, &QLineEdit::textChanged, this, &CommandPanel::paramsChanged);
-                row->addWidget(l);
-                row->addWidget(e, 1);
-                edits.push_back(e);
-            }
-            vectors_[key] = edits;
-            form_->addRow(labelWidget(key, formHost_, commandType_), host);
+            addRow(key, label, {}, makeVectorEditor(key, {displayValue(v[0]), displayValue(v[1]), displayValue(v[2])}, {}, false), RowKind::Point);
         } else if (isLengthKey(key)) {
-            form_->addRow(labelWidget(key, formHost_, commandType_), withDiagram(key, makeLengthEditor(key, displayValue(v))));
+            LengthField f;
+            f.bothWays = key == "offset";
+            addRow(key, label, {}, makeLengthEditor(key, displayValue(v), f), RowKind::Length);
+        } else if (const LengthField* f = numberKind(key, v)) {
+            addRow(key, label, {}, makeLengthEditor(key, displayValue(v), *f), f->angle ? RowKind::Angle : RowKind::Count);
         } else {
             auto* le = new QLineEdit(displayValue(v), formHost_);
             connect(le, &QLineEdit::textChanged, this, &CommandPanel::paramsChanged);
             editors_[key] = le;
-            form_->addRow(labelWidget(key, formHost_, commandType_), withDiagram(key, le));
+            addRow(key, label, {}, le);
         }
     }
 
@@ -525,114 +420,6 @@ void CommandPanel::start(const QString& title, const QIcon& icon, const QString&
         }
     }
     emit paramsChanged();
-}
-
-// A length value: [-] [expression] [+] with a slider below. The text stays the
-// source of truth (it may be an expression); the buttons, the wheel and the
-// slider write plain numbers.
-QWidget* CommandPanel::makeLengthEditor(const std::string& key, const QString& text) {
-    auto* host = new QWidget(formHost_);
-    auto* col = new QVBoxLayout(host);
-    col->setContentsMargins(0, 0, 0, 0);
-    col->setSpacing(2);
-    auto* row = new QHBoxLayout();
-    row->setSpacing(2);
-    col->addLayout(row);
-
-    auto makeStep = [&](const QString& sign, int direction) {
-        auto* b = new QToolButton(host);
-        b->setText(sign);
-        b->setAutoRepeat(true);
-        b->setFixedWidth(24);
-        b->setToolTip(tr("Step by 1 mm (Shift: 10 mm, Ctrl: 0.1 mm). The mouse wheel over the field works too."));
-        connect(b, &QToolButton::clicked, this, [this, key, direction] { stepLength(key, direction); });
-        return b;
-    };
-    LengthField lf;
-    lf.edit = new QLineEdit(text, host);
-    lf.edit->setProperty("lengthKey", QString::fromStdString(key));
-    lf.edit->installEventFilter(this);
-    row->addWidget(makeStep(QString::fromUtf8("−"), -1));
-    row->addWidget(lf.edit, 1);
-    row->addWidget(makeStep("+", +1));
-
-    lf.slider = new QSlider(Qt::Horizontal, host);
-    lf.slider->setRange(0, 1000);
-    lf.slider->setToolTip(tr("Drag to change the value"));
-    col->addWidget(lf.slider);
-    editors_[key] = lf.edit;
-    lengths_[key] = lf;
-
-    if (const auto v = lengthValue(key); v && !lengths_[key].fixedRange)
-        lengths_[key].max = std::max(lengths_[key].max, niceCeil(std::max(*v * 3.0, 20.0)));
-    syncSlider(key);
-
-    connect(lf.edit, &QLineEdit::textChanged, this, [this, key] {
-        if (!syncing_) syncSlider(key);
-        emit paramsChanged();
-    });
-    connect(lf.slider, &QSlider::valueChanged, this, [this, key](int pos) {
-        if (syncing_) return;
-        LengthField& f = lengths_[key];
-        const double step = niceCeil((f.max - f.lo) / 500.0);
-        double v = std::round((f.lo + pos / 1000.0 * (f.max - f.lo)) / step) * step;
-        if (!f.fixedRange) v = std::max(step, v);
-        syncing_ = true;
-        f.edit->setText(f.angle ? QString::number(v, 'g', 6) + " deg" : formatMm(v));
-        syncing_ = false;
-    });
-    connect(lf.slider, &QSlider::sliderReleased, this, [this, key] {
-        // Near the end of the range: give the next drag room to grow.
-        LengthField& f = lengths_[key];
-        if (!f.fixedRange && f.slider->value() > 900) {
-            f.max = niceCeil(f.max * 2.0);
-            syncSlider(key);
-        }
-    });
-    return host;
-}
-
-void CommandPanel::syncSlider(const std::string& key) {
-    auto it = lengths_.find(key);
-    if (it == lengths_.end()) return;
-    LengthField& f = it->second;
-    const auto v = lengthValue(key);
-    f.slider->setEnabled(v.has_value());
-    if (!v) return;
-    if (*v > f.max && !f.fixedRange) f.max = niceCeil(*v * 1.5);
-    const QSignalBlocker block(f.slider);
-    const double span = std::max(1e-9, f.max - f.lo);
-    f.slider->setValue(static_cast<int>(std::lround(std::clamp((*v - f.lo) / span, 0.0, 1.0) * 1000.0)));
-}
-
-std::optional<double> CommandPanel::lengthValue(const std::string& key) const {
-    auto it = lengths_.find(key);
-    if (it == lengths_.end()) return std::nullopt;
-    const auto& eval = it->second.angle ? evaluateAngle_ : evaluate_;
-    if (!eval || it->second.edit->text().trimmed().isEmpty()) return std::nullopt;
-    return eval(it->second.edit->text());
-}
-
-void CommandPanel::setLengthValue(const std::string& key, double mm) {
-    auto it = lengths_.find(key);
-    if (it == lengths_.end()) return;
-    // Syncs the slider and emits paramsChanged.
-    it->second.edit->setText(it->second.angle ? QString::number(mm, 'g', 6) + " deg" : formatMm(mm));
-}
-
-void CommandPanel::stepLength(const std::string& key, int direction) {
-    const auto v = lengthValue(key);
-    if (!v) return;
-    const auto mods = QApplication::keyboardModifiers();
-    const LengthField& f = lengths_[key];
-    const double big = f.angle ? 15.0 : 10.0;
-    const double step = (mods & Qt::ShiftModifier) ? big : (mods & Qt::ControlModifier) ? 0.1 : 1.0;
-    // Snap to the step grid, then move one step.
-    double next = std::round(*v / step) * step + direction * step;
-    if (std::abs(next - *v) < step * 0.5) next += direction * step;
-    if (f.fixedRange) next = std::clamp(next, f.lo, f.max);
-    else next = std::max(step >= 1.0 ? 0.1 : step, next);
-    setLengthValue(key, next);
 }
 
 bool CommandPanel::eventFilter(QObject* watched, QEvent* event) {
@@ -718,6 +505,8 @@ CommandPanel::Pick CommandPanel::activePick() const {
 
 void CommandPanel::activatePickField(int index) {
     activePick_ = index;
+    for (const Row& r : rows_)
+        if (r.more && index >= 0 && r.key == picks_[static_cast<std::size_t>(index)].key) more_->setOpen(true);
     for (int i = 0; i < static_cast<int>(picks_.size()); ++i)
         picks_[static_cast<std::size_t>(i)].button->setChecked(i == index);
     emit pickFieldActivated(activePick());
@@ -1012,19 +801,14 @@ void CommandPanel::updateRowVisibility() {
         return it->second->property("choice").toString().toStdString();
     };
     const std::string extent = choice("extent"), hole = choice("holeType");
-    for (int r = 0; r < form_->rowCount(); ++r) {
-        QLayoutItem* label = form_->itemAt(r, QFormLayout::LabelRole);
-        if (!label || !label->widget()) label = form_->itemAt(r, QFormLayout::SpanningRole);
-        if (!label || !label->widget()) continue;
-        const std::string key = label->widget()->property("paramKey").toString().toStdString();
-        bool visible = true;
-        if (key == "distance2") visible = extent == "two";
-        else if (key == "distance" || key == "taper") visible = extent != "to";
-        else if (key == "toObject") visible = extent == "to";
-        else if (key == "cbDiameter" || key == "cbDepth") visible = hole == "counterbore";
-        else if (key == "csDiameter" || key == "csAngle") visible = hole == "countersink";
-        form_->setRowVisible(r, visible);
-    }
+    showRows([&](const std::string& key) {
+        if (key == "distance2") return extent == "two";
+        if (key == "distance" || key == "taper") return extent != "to";
+        if (key == "toObject") return extent == "to";
+        if (key == "cbDiameter" || key == "cbDepth") return hole == "counterbore";
+        if (key == "csDiameter" || key == "csAngle") return hole == "countersink";
+        return true;
+    });
 }
 
 }  // namespace modeler::app
