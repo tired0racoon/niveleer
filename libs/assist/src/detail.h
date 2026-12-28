@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-#include "modeler/assist/assist.h"
+#include "modeler/assist/extension.h"
 
 #include <TopoDS_Shape.hxx>
 
@@ -45,10 +45,26 @@ struct EdgeInfo {
 std::vector<FaceInfo> faceInfos(const kernel::Body& body);
 std::vector<EdgeInfo> edgeInfos(const kernel::Body& body);
 
-// Bodies named by `arg`: a body id, or a feature id standing for all its
-// bodies ("f5" for "f5.b1", ...). Empty when nothing matches.
+// Bodies named by `arg`: a body id, a feature id standing for all its bodies
+// ("f5" for "f5.b1", ...), or the name of a body. Empty when nothing matches.
 std::vector<const kernel::Body*> bodiesFor(const features::ModelState& state, const std::string& arg);
 
+// "f1 (Lid), f3.b1 (Base)" for messages, at most 20.
+std::string bodyList(const features::ModelState& state);
+
 std::string healthName(features::FeatureHealth h);
+
+// ----- Ops on properties (properties.cpp); each returns words for the undo label -----
+std::string runBody(const Json& op, OpContext& ctx, std::set<std::string>& hidden,
+                    const std::vector<const Extension*>& extensions);
+std::string runVisibility(const Json& op, OpContext& ctx, std::set<std::string>& hidden);
+std::string runSketch(const Json& op, const std::string& featureId, OpContext& ctx);
+std::string runRenameParameter(const Json& op, OpContext& ctx,
+                               const std::function<const features::CommandDescriptor*(const std::string&)>& descriptor);
+std::string runCustomize(const Json& op, OpContext& ctx);
+
+// The bodies with names, looks and visibility only.
+Json shortBodies(const features::Model& model, const std::vector<const Extension*>& extensions,
+                 const std::set<std::string>& hidden);
 
 }  // namespace modeler::assist::detail

@@ -37,9 +37,26 @@ Json bodyJson(const kernel::Body& b) {
     return j;
 }
 
+void describe(const core::Document& doc, const kernel::Body& b, const std::vector<const Extension*>& extensions,
+              const std::set<std::string>& hidden, Json& j) {
+    if (hidden.count(b.id)) j["hidden"] = true;
+    for (const Extension* e : extensions) e->describeBody(doc, b.id, j);
+}
+
 }  // namespace
 
-Json summary(const features::Model& model) {
+Json detail::shortBodies(const features::Model& model, const std::vector<const Extension*>& extensions,
+                         const std::set<std::string>& hidden) {
+    Json out = Json::array();
+    for (const auto& b : model.bodies()) {
+        Json j = {{"id", b.id}, {"name", b.name}};
+        describe(model.document(), b, extensions, hidden, j);
+        out.push_back(std::move(j));
+    }
+    return out;
+}
+
+Json summary(const features::Model& model, const std::vector<const Extension*>& extensions, const std::set<std::string>& hidden) {
     const auto& doc = model.document();
     Json features = Json::array();
     for (const auto& r : doc.features()) {
@@ -50,7 +67,11 @@ Json summary(const features::Model& model) {
         features.push_back(std::move(j));
     }
     Json bodies = Json::array();
-    for (const auto& b : model.bodies()) bodies.push_back(bodyJson(b));
+    for (const auto& b : model.bodies()) {
+        Json j = bodyJson(b);
+        describe(doc, b, extensions, hidden, j);
+        bodies.push_back(std::move(j));
+    }
     Json out = {{"features", features}, {"bodies", bodies}};
     if (doc.marker() < doc.features().size()) out["marker"] = doc.marker();
     return out;
@@ -58,7 +79,25 @@ Json summary(const features::Model& model) {
 
 Json inspect(const features::Model& model, const InspectOptions& options) {
     const auto& doc = model.document();
-    Json out = summary(model);
+    Json out = summary(model, options.extensions, options.hidden);
+    if (!options.feature.empty()) {
+        bool found = false;
+        for (std::size_t i = 0; i < doc.features().size(); ++i) {
+            const auto& r = doc.features()[i];
+            if (options.feature != "all" && options.feature != r.id && options.feature != r.name) continue;
+            out["features"][i]["params"] = r.params;
+            found = true;
+        }
+        if (!found && options.feature != "all") throw std::runtime_error("There is no feature '" + options.feature + "'");
+    }
+    Json setup = Json::object();
+    for (const Extension* e : options.extensions) e->describeDesign(doc, setup);
+    if (!setup.empty()) out["setup"] = setup;
+    Json hiddenOthers = Json::array();  // sketches and construction
+    for (const auto& id : options.hidden)
+        if (!model.body(id) && (model.sketch(id) || doc.feature(id))) hiddenOthers.push_back(id);
+    if (!hiddenOthers.empty()) out["hidden"] = hiddenOthers;
+    const Json marks = doc.extra("customize");
 
     Json params = Json::array();
     const auto values = doc.parameters().evaluate();
@@ -72,6 +111,7 @@ Json inspect(const features::Model& model, const InspectOptions& options) {
             j["error"] = it->second.error;
         }
         if (!p.comment.empty()) j["comment"] = p.comment;
+        if (marks.is_object() && marks.contains(p.name)) j["customize"] = marks[p.name];
         params.push_back(std::move(j));
     }
     out["parameters"] = params;
@@ -103,8 +143,11 @@ Json inspect(const features::Model& model, const InspectOptions& options) {
     if (!construction.empty()) out["construction"] = construction;
 
     if (!options.body.empty()) {
-        const kernel::Body* b = model.body(options.body);
-        if (!b) throw std::runtime_error("There is no body '" + options.body + "'");
+        const auto bodies = detail::bodiesFor(model.current(), options.body);
+        if (bodies.size() != 1)
+            throw std::runtime_error((bodies.empty() ? "There is no body '" : "Several bodies match '") + options.body +
+                                     "'. Bodies: " + detail::bodyList(model.current()));
+        const kernel::Body* b = bodies.front();
         Json detailJson = {{"id", b->id}};
         if (options.faces) {
             Json faces = Json::array();

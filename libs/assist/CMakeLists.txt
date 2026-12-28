@@ -11,6 +11,7 @@ add_library(modeler_assist STATIC
   src/live.cpp
   src/ops.cpp
   src/png.cpp
+  src/properties.cpp
   src/render.cpp
   src/tools.cpp)
 add_library(Modeler::assist ALIAS modeler_assist)

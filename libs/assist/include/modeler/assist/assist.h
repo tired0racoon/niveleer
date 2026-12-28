@@ -10,6 +10,7 @@
 //             geometry as it is at that point of the batch
 //   inspect   a compact report: timeline health, bodies, sketch profiles, and
 //             on request the faces and edges of one body with their references
+//   report    print plan, print check, render and listing settings (extension.h)
 //   render    a picture of the model drawn in software (no GPU needed), PNG
 //
 // The same tools run on a document file and on the design open in the window
@@ -25,12 +26,14 @@
 #include <functional>
 #include <iosfwd>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
 namespace modeler::assist {
 
 using core::Json;
+class Extension;  // extension.h: ops and reports of other libraries
 
 // ----- Catalogue -----
 
@@ -65,7 +68,8 @@ std::string skillMarkdown(const std::string& cliPath);
 //   @face(<body>, +x|...|-z)                  the outermost flat face that way
 //   @edges(<body>[, all|x|y|z|line|circle|+x|...|-z])  (+z: edges of @face(+z))
 //   @selection[(bodies|faces|edges|profiles)]  what the user picked (live only)
-// <body> may name every body of a feature ("f5" for "f5.b1", "f5.b2", ...).
+// <body> is an id, the name of a body, or a feature standing for all its
+// bodies ("f5" for "f5.b1", "f5.b2", ...).
 std::vector<std::string> expandSelector(const std::string& s, const features::ModelState& state,
                                         const std::vector<std::string>& selection = {});
 bool isSelector(const std::string& s);
@@ -79,6 +83,9 @@ struct ApplyOptions {
     // Descriptors of generator and plugin types: their defaults and fixed params
     // fill what an "add" leaves out (built-in types always have theirs).
     const std::vector<features::CommandDescriptor>* commands = nullptr;
+    std::vector<const Extension*> extensions;    // looks, print, render, publishing
+    // What is hidden now; empty optional: as stored with the design.
+    std::optional<std::set<std::string>> hidden;
 };
 
 struct ApplyResult {
@@ -100,12 +107,16 @@ struct InspectOptions {
     std::string body;          // list this body's faces and edges ("" = none)
     bool faces = true, edges = true;
     std::size_t limit = 150;   // most faces / edges listed
+    std::string feature;       // give this feature's params ("all": every feature's)
+    std::vector<const Extension*> extensions;
+    std::set<std::string> hidden;
     std::vector<std::string> selection;  // reported as "selection" when not empty
 };
 
 Json inspect(const features::Model& model, const InspectOptions& options = {});
 // Health of every feature and the bodies: the short form used in apply reports.
-Json summary(const features::Model& model);
+Json summary(const features::Model& model, const std::vector<const Extension*>& extensions = {},
+             const std::set<std::string>& hidden = {});
 
 // ----- Pictures -----
 
@@ -122,6 +133,7 @@ struct RenderOptions {
     std::vector<std::string> highlight;  // body ids and "<body>|<face or edge>" refs, drawn orange
     bool labels = true;                  // body ids and axis letters
     bool sketches = true;                // curves of sketches no feature uses yet
+    std::set<std::string> hidden;        // ids left out
 };
 
 // Draws the visible bodies of the model. Throws std::runtime_error on bad options.
@@ -158,9 +170,18 @@ public:
     virtual const std::vector<features::CommandDescriptor>& commands() const = 0;  // generators, plugins
     // Takes the edited document: a file saves it, the window records an undo step.
     virtual void commit(const core::Document& next, const std::string& label) = 0;
+    virtual std::vector<const Extension*> extensions() const { return {}; }
+    // Ids of hidden bodies, sketches and construction; a file keeps them in the design.
+    virtual std::set<std::string> hidden();
     virtual std::vector<std::string> selection() const { return {}; }
     // Live only: picks references in the window (empty clears). False: not supported.
     virtual bool select(const std::vector<std::string>&) { return false; }
+    // Live only: turns the camera (iso, front, ..., fit) and switches between
+    // the model, print and render views; empty strings leave them. Error text, empty on success.
+    virtual std::string setView(const std::string& view, const std::string& mode) {
+        (void)view, (void)mode;
+        return "The view can be changed only in the open window; for a file, use render";
+    }
     // Live only: the 3D view as the user sees it, PNG. Empty: not supported.
     virtual std::string screenshot() { return {}; }
     // Writes the bodies to a file through an exporter plugin; empty on success.
@@ -170,7 +191,7 @@ public:
     }
 };
 
-// Runs a tool: guide, types, inspect, apply, render, select, screenshot, export.
+// Runs a tool: guide, types, status, inspect, report, apply, render, select, view, screenshot, export.
 // Never throws; problems come back as ToolResult::failure.
 ToolResult runTool(const std::string& tool, const Json& args, Workspace& ws);
 

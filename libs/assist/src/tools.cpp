@@ -1,6 +1,6 @@
 // The tools an assistant calls, the same for niveleer-cli, MCP and the live link.
 // SPDX-License-Identifier: MIT
-#include "modeler/assist/assist.h"
+#include "detail.h"
 
 #include <Standard_Failure.hxx>
 
@@ -39,8 +39,9 @@ std::vector<std::string> stringList(const Json& args, const char* key) {
     return out;
 }
 
-RenderOptions renderOptions(const Json& args, const char* viewKey = "view") {
+RenderOptions renderOptions(const Json& args, Workspace& ws, const char* viewKey = "view") {
     RenderOptions o;
+    o.hidden = ws.hidden();
     o.view = args.value(viewKey, o.view);
     if (o.view == "sheet") o.width = 1000, o.height = 800;
     o.width = args.value("width", o.width);
@@ -61,6 +62,14 @@ ToolResult run(const std::string& tool, const Json& args, Workspace& ws) {
         const auto& m = ws.model();
         r.data = {{"workspace", ws.label()}, {"features", m.document().features().size()}, {"bodies", m.bodies().size()},
                   {"errors", m.hasErrors()}};
+        // Only what differs from a fresh design: names given, looks, hidden bodies.
+        Json list = Json::array();
+        for (auto& b : detail::shortBodies(m, ws.extensions(), ws.hidden()))
+            if (list.size() < 40) list.push_back(std::move(b));
+        r.data["bodyList"] = list;
+        Json setup = Json::object();
+        for (const Extension* e : ws.extensions()) e->describeDesign(m.document(), setup);
+        if (!setup.empty()) r.data["setup"] = setup;
         if (const auto sel = ws.selection(); !sel.empty()) r.data["selection"] = sel;
     } else if (tool == "inspect") {
         InspectOptions o;
@@ -68,6 +77,9 @@ ToolResult run(const std::string& tool, const Json& args, Workspace& ws) {
         o.faces = args.value("faces", true);
         o.edges = args.value("edges", true);
         o.limit = args.value("limit", 150);
+        o.feature = args.value("feature", "");
+        o.extensions = ws.extensions();
+        o.hidden = ws.hidden();
         o.selection = ws.selection();
         r.data = inspect(ws.model(), o);
         r.data["workspace"] = ws.label();
@@ -78,6 +90,8 @@ ToolResult run(const std::string& tool, const Json& args, Workspace& ws) {
         o.keepErrors = args.value("keepErrors", false);
         o.selection = ws.selection();
         o.commands = &ws.commands();
+        o.extensions = ws.extensions();
+        o.hidden = ws.hidden();
         ApplyResult res = applyOps(ws.model().document(), ws.registry(), args["ops"], o);
         r.data = res.report;
         if (!res.ok) {
@@ -89,9 +103,24 @@ ToolResult run(const std::string& tool, const Json& args, Workspace& ws) {
         if (!o.dryRun) ws.commit(res.document, res.label);
         r.data["saved"] = !o.dryRun;
         if (args.contains("render") && args["render"].is_string())
-            r.png = encodePng(render(ws.model(), renderOptions(args, "render")));
+            r.png = encodePng(render(ws.model(), renderOptions(args, ws, "render")));
+    } else if (tool == "report") {
+        const std::string about = args.value("about", "");
+        std::vector<std::string> known;
+        for (const Extension* e : ws.extensions())
+            for (const auto& name : e->reports()) {
+                known.push_back(name);
+                if (name != about) continue;
+                r.data = e->report(about, args, ws.model(), ws.hidden());
+                return r;
+            }
+        return ToolResult::failure("report needs \"about\": " + (known.empty() ? "nothing is available here" : joined(known)) +
+                                   (about.empty() ? "" : ", not '" + about + "'"));
+    } else if (tool == "view") {
+        const std::string err = ws.setView(args.value("view", ""), args.value("mode", ""));
+        if (!err.empty()) return ToolResult::failure(err);
     } else if (tool == "render") {
-        r.png = encodePng(render(ws.model(), renderOptions(args)));
+        r.png = encodePng(render(ws.model(), renderOptions(args, ws)));
         r.data = {{"view", args.value("view", "iso")}};
     } else if (tool == "select") {
         if (!ws.select(stringList(args, "refs"))) return ToolResult::failure("Selecting works only in the open window");
@@ -106,12 +135,14 @@ ToolResult run(const std::string& tool, const Json& args, Workspace& ws) {
         if (!err.empty()) return ToolResult::failure(err);
         r.data = {{"written", path}};
     } else {
-        return ToolResult::failure("Unknown tool '" + tool + "' (guide, types, status, inspect, apply, render, select, screenshot, export)");
+        return ToolResult::failure("Unknown tool '" + tool + "' (guide, types, status, inspect, report, apply, render, select, view, screenshot, export)");
     }
     return r;
 }
 
 }  // namespace
+
+std::set<std::string> Workspace::hidden() { return readHidden(model().document()).ids; }
 
 ToolResult runTool(const std::string& tool, const Json& args, Workspace& ws) {
     try {
@@ -135,11 +166,20 @@ Json toolSchemas() {
     return Json::array({
         tool("guide", "How models are built here: references, sketches, selectors, the apply format. Read once.", Json::object()),
         tool("types", "Feature types (no type) or the params of one type.", {{"type", {{"type", "string"}}}}),
-        tool("status", "What is open, the selection, whether anything fails.", Json::object()),
-        tool("inspect", "Timeline health, parameters, bodies, sketch profiles; with body: its faces and edges with references.",
-             {{"body", {{"type", "string"}}}, {"faces", {{"type", "boolean"}}}, {"edges", {{"type", "boolean"}}},
+        tool("status", "What is open, the selection, whether anything fails, bodies with names and looks.", Json::object()),
+        tool("inspect", "Timeline health, parameters, bodies (name, colour, material, hidden), sketch profiles; with body: its faces and edges with references; with feature (id, name or all): its params.",
+             {{"body", {{"type", "string"}}}, {"feature", {{"type", "string"}}}, {"faces", {{"type", "boolean"}}}, {"edges", {{"type", "boolean"}}},
               {"limit", {{"type", "integer"}}}}),
-        tool("apply", "Edits in one all-or-nothing batch: {\"ops\": [...]} (see guide). Reports health and bodies; render: a view to look at.",
+        tool("report",
+             "Settings and checks of the design. print: plates, positions, mass, filament (choices: true lists profiles); check: "
+             "printability problems with fixes; render: scene, light, materials; publish: listing and its problems for a site (target).",
+             {{"about", {{"type", "string"}, {"enum", {"print", "check", "render", "publish"}}}}, {"choices", {{"type", "boolean"}}},
+              {"target", {{"type", "string"}}}, {"limit", {{"type", "integer"}}}},
+             Json::array({"about"})),
+        tool("apply",
+             "Edits in one all-or-nothing batch: {\"ops\": [...]} (see guide): features and parameters, and properties of what exists: "
+             "body (name, color, material, visible), visibility, face (color, texture), print, place, arrange, render, publish. "
+             "Reports health and bodies; render: a view to look at.",
              {{"ops", {{"type", "array"}, {"items", {{"type", "object"}}}}}, {"dryRun", {{"type", "boolean"}}},
               {"keepErrors", {{"type", "boolean"}}}, {"render", {{"type", "string"}}}},
              Json::array({"ops"})),
@@ -147,6 +187,9 @@ Json toolSchemas() {
              {{"view", {{"type", "string"}}}, {"width", {{"type", "integer"}}}, {"height", {{"type", "integer"}}},
               {"highlight", strings}}),
         tool("select", "Open window only: pick references to show the user.", {{"refs", strings}}, Json::array({"refs"})),
+        tool("view", "Open window only: turn the camera or switch what the window shows.",
+             {{"view", {{"type", "string"}, {"enum", {"iso", "front", "back", "left", "right", "top", "bottom", "fit"}}}},
+              {"mode", {{"type", "string"}, {"enum", {"model", "print", "render"}}}}}),
         tool("screenshot", "Open window only: the 3D view as the user sees it.", Json::object()),
         tool("export", "Writes the bodies to a file (stl, 3mf, step, ...).",
              {{"path", {{"type", "string"}}}, {"format", {{"type", "string"}}}}, Json::array({"path"})),

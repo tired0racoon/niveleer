@@ -105,7 +105,7 @@ on Windows, `$XDG_STATE_HOME/niveleer/ai-sessions/<design>-<n>` (by default
 Tool servers often cost many tokens before any work starts: every tool schema
 is loaded into the model's context. Niveleer keeps that small:
 
-- **Few tools.** Nine tools; the CLI route loads none at all until a command runs.
+- **Few tools.** Eleven tools; the CLI route loads none at all until a command runs.
 - **Batches.** One `apply` call runs any number of edits, so building a part is
   one or two round trips instead of dozens.
 - **Selectors instead of lookups.** `"@edges(f1, z)"` means "the vertical edges
@@ -129,6 +129,9 @@ niveleer-cli inspect live                           # timeline health, parameter
 niveleer-cli inspect live --options '{"body":"f1"}' # its faces and edges with references
 niveleer-cli apply live ops.json --options '{"png":"check.png","render":"sheet"}'
 niveleer-cli render part.mdl view.png --options '{"view":"iso"}'
+niveleer-cli inspect live --options '{"feature":"f2"}'   # params of one feature ("all": every one)
+niveleer-cli report live print                      # plates, places, mass, filament; also check, render, publish
+niveleer-cli live view --options '{"view":"iso","mode":"print"}'   # camera; model, print or render view
 niveleer-cli live screenshot shot.png               # the view as the user sees it
 niveleer-cli live select --options '{"refs":["f1|f1:zmax"]}'   # point at something
 niveleer-cli live status                            # what is open, the selection
@@ -140,8 +143,8 @@ Exit codes: 0 ok, 1 usage, 2 the tool failed (the JSON says why).
 
 ### MCP tools
 
-`guide`, `types`, `status`, `inspect`, `apply`, `render`, `select`,
-`screenshot`, `export`. Each takes an optional `document` (a file path); without
+`guide`, `types`, `status`, `inspect`, `report`, `apply`, `render`, `select`,
+`view`, `screenshot`, `export`. Each takes an optional `document` (a file path); without
 it the tools work on the open window. `apply` creates the file when it does not
 exist yet.
 
@@ -159,12 +162,51 @@ exist yet.
 ```
 
 - Ops: `add`, `edit` (merges params), `remove`, `suppress`, `unsuppress`,
-  `rename`, `move`, `marker`, `parameter`, `remove_parameter`.
+  `rename`, `move`, `marker`, `sketch`, `parameter`, `rename_parameter`,
+  `remove_parameter`, and the property ops below.
 - `"as"` names a new feature; later ops write `${name}` for its id.
 - Missing params take the defaults from the feature's description (`types`).
 - **All or nothing.** When an op is malformed, or a feature that the batch
   touched fails to compute, nothing is changed; the answer gives `error` and
   `failedOp`. `"keepErrors": true` keeps such edits; `"dryRun": true` only reports.
+
+### Properties of existing objects
+
+The same `apply` changes everything else a design keeps, so *"name the bodies"*
+or *"make the lid red and put it on the second plate"* is one batch and one undo step:
+
+```json
+{"ops": [
+  {"op": "body", "body": "f1", "name": "Base", "color": "#2c3e50"},
+  {"op": "body", "body": "f3", "name": "Lid", "color": "#c0392b", "material": "steel"},
+  {"op": "place", "body": "Lid", "plate": 2, "face": "@face(Lid, +z)"}
+]}
+```
+
+| Op | Changes |
+|---|---|
+| `body` | `name` (null: the automatic one), `color` (3D view, 3MF), `material` (render pictures), `visible`; `"look": null` clears all looks |
+| `visibility` | `show`, `hide`, `only`: bodies, sketches, planes, or `"all"` |
+| `face` | `color` and `texture` {`pattern`, `scale`, `depth`, `rotation`, `seed`, `invert`, `image`} of `faces` |
+| `print` | `printer`, `material`, `process`, `spacing`, `margin`, `overhangAngle`, `defaultRest` |
+| `place` | one body on the bed: `plate` (from 1), `x`, `y`, `rest` or `face`, `rotation`, `pinned`, `excluded` |
+| `arrange` | spreads the parts over the plates (`unpin`, `rotate`) |
+| `check_settings` | thresholds and switches of the print check |
+| `render` | `scene`, `light`, `lightTurn`, `brightness`, `floor`, `references`, `edges`, `quality`, and how the model stands: `side`, `turn`, `shift` |
+| `publish` | the listing: `title`, `summary`, `description`, `tags`, `addTags`, `removeTags`, `category`, `license`, `author`, `print`, `variants`, `sources`, `target`, ... |
+| `customize` | which parameters the Customize window shows, their range and label |
+| `sketch` | `set` dimensions, points and radii by id, `add` and `remove` items |
+| `rename_parameter` | the name of a parameter and all its uses |
+
+- A body is given by id, `${alias}` (also one made earlier in the batch), name,
+  a list, or `"all"`; `null` clears a value.
+- A wrong name, colour or key is refused with the list of what is valid.
+- `inspect` shows names, colours, materials, hidden bodies and plates only where
+  they are set; `report` gives the details: `print`, `check`, `render`, `publish`
+  (`"choices": true` adds the valid names).
+- What is hidden is saved with the design, so files know it too. In the window
+  the eye in the browser is not an undo step, but an assistant's change is.
+- Print time is not estimated: it depends on the slicer's speeds.
 
 Selectors, resolved on the geometry as it is when the op runs:
 
@@ -186,7 +228,12 @@ good practice.
   (`builtin_descriptors.cpp` describes the built-in features; generators and
   plugins describe theirs with `CommandDescriptor`), batches and selectors
   (`ops.cpp`), reports (`inspect.cpp`), the software renderer (`render.cpp`),
-  the tools and MCP (`tools.cpp`) and the live link (`live.cpp`).
+  the tools and MCP (`tools.cpp`), names, visibility, sketch and parameter
+  edits (`properties.cpp`) and the live link (`live.cpp`).
+- `libs/assist_settings` adds the ops and reports that need the print, mesh,
+  analysis and publish libraries, through `Extension` (`extension.h`). A new
+  op: write a handler that takes an `OpContext`, check its keys with
+  `checkKeys`, and describe it in the guide (`catalog.cpp`) and here.
 - A new feature type needs a descriptor; the test
   *"every feature type an assistant can meet is described"* fails otherwise.
 - The window side is `app/src/main_window_assistant.cpp`: requests run on the

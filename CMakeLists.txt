@@ -30,7 +30,7 @@ foreach(dir libs/core libs/kernel libs/sketch libs/features libs/assist libs/io 
             libs/generators/fasteners libs/generators/joints libs/generators/shapes libs/generators/parts
             plugins/formats plugins/render
             plugins/fasteners plugins/joints plugins/shapes plugins/parts plugins/textures
-            libs/publish
+            libs/publish libs/assist_settings
             tools/cli)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${dir}/CMakeLists.txt)
     add_subdirectory(${dir})
