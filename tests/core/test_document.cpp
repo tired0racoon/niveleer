@@ -181,3 +181,29 @@ TEST_CASE("Undo marks only the changed tail dirty", "[document][undo]") {
     undo.undo();
     CHECK(d.firstDirty() == 2);
 }
+
+TEST_CASE("A step of the undo history can be found again by its number") {
+    Document d;
+    UndoStack undo(d);
+    auto add = [&](const char* label) {
+        UndoTransaction t(undo, label);
+        d.addFeature("box", {{"width", "10"}});
+    };
+    CHECK(undo.undoId() == 0);
+    add("one");
+    const auto one = undo.undoId();
+    CHECK(undo.stepsAfter(one) == 0);
+    add("two");
+    CHECK(undo.undoId() != one);
+    CHECK(undo.stepsAfter(one) == 1);
+    undo.undo();
+    undo.undo();
+    CHECK(undo.stepsAfter(one) == -1);
+    CHECK(undo.isUndone(one));
+    undo.redo();
+    CHECK(undo.undoId() == one);
+    undo.undo();
+    add("three");  // the undone steps are gone
+    CHECK(!undo.isUndone(one));
+    CHECK(undo.stepsAfter(one) == -1);
+}

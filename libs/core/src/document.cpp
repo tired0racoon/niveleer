@@ -266,7 +266,7 @@ void Document::setExtra(const std::string& key, const Json& value) {
 
 void UndoStack::begin(const std::string& label) {
     if (depth_++ > 0) return;
-    undo_.push_back({label, doc_.toJson()});
+    undo_.push_back({label, doc_.toJson(), ++lastId_});
 }
 
 void UndoStack::commitOrDiscard() {
@@ -292,11 +292,23 @@ void UndoStack::abort() {
     doc_.restore(Document::fromJson(e.state));
 }
 
+int UndoStack::stepsAfter(std::uint64_t id) const {
+    for (std::size_t i = undo_.size(); i-- > 0;)
+        if (undo_[i].id == id) return static_cast<int>(undo_.size() - 1 - i);
+    return -1;
+}
+
+bool UndoStack::isUndone(std::uint64_t id) const {
+    for (const Entry& e : redo_)
+        if (e.id == id) return true;
+    return false;
+}
+
 bool UndoStack::undo() {
     if (undo_.empty() || depth_ > 0) return false;
     Entry e = std::move(undo_.back());
     undo_.pop_back();
-    redo_.push_back({e.label, doc_.toJson()});
+    redo_.push_back({e.label, doc_.toJson(), e.id});
     doc_.restore(Document::fromJson(e.state));
     return true;
 }
@@ -305,7 +317,7 @@ bool UndoStack::redo() {
     if (redo_.empty() || depth_ > 0) return false;
     Entry e = std::move(redo_.back());
     redo_.pop_back();
-    undo_.push_back({e.label, doc_.toJson()});
+    undo_.push_back({e.label, doc_.toJson(), e.id});
     doc_.restore(Document::fromJson(e.state));
     return true;
 }

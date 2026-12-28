@@ -172,6 +172,12 @@ public:
     bool canRedo() const { return !redo_.empty(); }
     std::string undoLabel() const { return canUndo() ? undo_.back().label : std::string(); }
     std::string redoLabel() const { return canRedo() ? redo_.back().label : std::string(); }
+    // A number for the last step, kept through undo and redo: whoever made a
+    // step can later ask what became of it. 0: nothing to undo.
+    std::uint64_t undoId() const { return canUndo() ? undo_.back().id : 0; }
+    // Steps after this one that are still in effect; -1: undone, or forgotten.
+    int stepsAfter(std::uint64_t id) const;
+    bool isUndone(std::uint64_t id) const;  // redo can bring it back
     bool undo();
     bool redo();
     void clear() { undo_.clear(); redo_.clear(); }
@@ -180,8 +186,10 @@ private:
     struct Entry {
         std::string label;
         Json state;
+        std::uint64_t id = 0;
     };
     Document& doc_;
+    std::uint64_t lastId_ = 0;
     std::size_t limit_;
     int depth_ = 0;  // nested begin() calls collapse into the outermost one
     std::vector<Entry> undo_, redo_;
