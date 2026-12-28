@@ -21,6 +21,7 @@
 #include <QtMath>
 
 #include <algorithm>
+#include <cmath>
 
 namespace modeler::app::ui {
 

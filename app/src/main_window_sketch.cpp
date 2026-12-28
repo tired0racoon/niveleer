@@ -22,6 +22,9 @@
 #include <QStackedWidget>
 #include <QStatusBar>
 
+#include <algorithm>
+#include <cmath>
+
 namespace modeler::app {
 
 using core::Json;

@@ -154,7 +154,7 @@ jobs:
           key: vcpkg-linux-release-${{ hashFiles('vcpkg.json', 'triplets/*') }}-${{ github.sha }}
 
       - name: Build
-        run: set +e; cmake --build --preset linux-release 2>&1 | tee build.log; s=${PIPESTATUS[0]}; [ "$s" = 0 ] || touch build.failed; exit $s
+        run: set +e; cmake --build --preset linux-release -- -k 0 2>&1 | tee build.log; s=${PIPESTATUS[0]}; [ "$s" = 0 ] || touch build.failed; exit $s
 
       - name: Test
         run: set +e; ctest --preset linux-release 2>&1 | tee test.log; s=${PIPESTATUS[0]}; [ "$s" = 0 ] || touch test.failed; exit $s

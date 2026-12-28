@@ -36,6 +36,8 @@
 #include <Prs3d_LineAspect.hxx>
 #include <TopoDS_Compound.hxx>
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <map>
 
 #include <QAction>

@@ -37,6 +37,7 @@
 #include <gp_Ax1.hxx>
 #include <gp_Trsf.hxx>
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <stdexcept>

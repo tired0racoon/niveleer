@@ -23,6 +23,7 @@
 #include "modeler/publish/publish.h"
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <iostream>
 #include <memory>

@@ -328,7 +328,7 @@ bool LiveServer::start(std::string& error) {
     {
         Conn probe;
         if (openClient(endpoint_, probe, 0)) {
-            error = ? "Another Niveleer window already serves AI assistants";
+            error = "Another Niveleer window already serves AI assistants";
             return false;
         }
         ::unlink(endpoint_.c_str());

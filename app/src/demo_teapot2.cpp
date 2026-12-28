@@ -37,6 +37,7 @@
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 

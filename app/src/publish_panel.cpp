@@ -53,6 +53,8 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cctype>
+#include <cmath>
 #include <set>
 
 namespace modeler::app {
