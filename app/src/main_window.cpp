@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "main_window.h"
+#include "modeler/assist/extension.h"
 #include "modeler/assist/live.h"
 #include "packages.h"
 #include "theme.h"
@@ -733,6 +734,7 @@ void MainWindow::createDocks() {
         host.save = [this](const core::Json& j) {
             if (doc_.extra("render") == j) return;
             doc_.setExtra("render", j);
+            renderShown_ = j;
             setModified(true);
         };
         host.bodies = [this] {
@@ -774,6 +776,7 @@ void MainWindow::refresh() {
     QApplication::setOverrideCursor(Qt::WaitCursor);
     model_.recompute();
     QApplication::restoreOverrideCursor();
+    syncHidden();
     updatePrintPlan();
     viewport_->setBodies(model_.bodies(), hidden_);
     refreshSceneExtras();
@@ -781,7 +784,14 @@ void MainWindow::refresh() {
     rebuildTimeline();
     updateActions();
     updateTitle();
-    if (renderPanel_ && viewport_->renderMode()) renderPanel_->refreshBodies();
+    if (renderPanel_ && viewport_->renderMode()) {
+        // Settings an assistant or an undo changed: the panel and the picture take them.
+        if (const Json r = doc_.extra("render"); r != renderShown_) {
+            renderShown_ = r;
+            renderPanel_->activate();
+        }
+        renderPanel_->refreshBodies();
+    }
     analysisRefreshed();  // [U3b] print check, textured preview, colours
     publishRefreshed();
 }
@@ -1624,6 +1634,7 @@ void MainWindow::newDocument() {
     doc_.restore(core::Document());
     undo_.clear();
     hidden_.clear();
+    hiddenStep_ = -1;
     filePath_.clear();
     designId_.clear();
     designVersion_ = 0;
@@ -1661,6 +1672,7 @@ void MainWindow::loadDocument(const core::Document& loaded) {
     doc_.restore(loaded);
     undo_.clear();
     hidden_.clear();
+    hiddenStep_ = -1;  // refresh() takes what the design was saved with
     // recompute(), not recomputeAll(): results computed before (another version,
     // a design opened earlier) come from the cache, so going back is instant.
     model_.recompute();
@@ -1674,7 +1686,7 @@ bool MainWindow::saveDocument() {
     if (filePath_.isEmpty() && projectPanel_ && projectPanel_->project()) return addToProject();
     if (filePath_.isEmpty() || !filePath_.endsWith(".mdl", Qt::CaseInsensitive)) return saveDocumentAs();
     try {
-        io::saveDocument(doc_, filePath_.toStdWString());
+        io::saveDocument(documentToSave(), filePath_.toStdWString());
         setModified(false);
         statusBar()->showMessage(tr("Saved %1").arg(filePath_), 4000);
         return true;
@@ -1772,6 +1784,7 @@ void MainWindow::enterRender() {
     dockStack_->setCurrentWidget(renderPanel_);
     panelDock_->setWindowTitle(tr("Render"));
     DockLayout::open(panelDock_);
+    renderShown_ = doc_.extra("render");
     renderPanel_->activate();
     actions_["render"]->setChecked(true);
     statusBar()->showMessage(tr("Render mode: orbit and zoom as usual, the picture refines when the view is still. "

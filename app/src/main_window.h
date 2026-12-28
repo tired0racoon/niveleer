@@ -36,6 +36,7 @@ class QTreeWidget;
 
 namespace modeler::assist {
 class LiveServer;
+class Extension;
 }
 
 namespace modeler::app {
@@ -367,6 +368,14 @@ private:
     QDialog* createAssistantDialog();  // smoke test: shown without exec
     std::string assistantRequest(const std::string& line);  // GUI thread
     void smokeAssistant(SmokeKit& kit);
+    // The hidden set follows the design's "hidden" extra when it is opened and
+    // when an assistant's edit of it is made, undone or redone (called by refresh()).
+    void syncHidden();
+    // The design as it is saved: with what is hidden now.
+    core::Document documentToSave() const;
+    int hiddenStep_ = -1;               // HiddenState::step last taken; -1: take it anew
+    core::Json renderShown_;            // the "render" extra the render panel last read
+    std::unique_ptr<assist::Extension> assistSettings_;  // looks, print, render, publishing for assistants
     std::unique_ptr<assist::LiveServer> live_;
     std::shared_ptr<std::atomic<bool>> liveStopping_ = std::make_shared<std::atomic<bool>>(false);
     QString liveError_;

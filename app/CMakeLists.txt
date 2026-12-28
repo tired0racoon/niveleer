@@ -46,7 +46,7 @@ target_compile_definitions(modeler_app PRIVATE MODELER_VERSION="${PROJECT_VERSIO
 target_link_libraries(modeler_app PRIVATE
   Qt6::Widgets ads::qtadvanceddocking-qt6 Modeler::terminal
   $<$<PLATFORM_ID:Windows>:dbghelp>
-  Modeler::features Modeler::assist Modeler::io Modeler::pluginhost
+  Modeler::features Modeler::assist Modeler::assist_settings Modeler::io Modeler::pluginhost
   Modeler::print Modeler::analysis Modeler::mesh Modeler::gen_joints Modeler::gen_shapes Modeler::publish
   $<TARGET_NAME_IF_EXISTS:Modeler::gen_fasteners> $<TARGET_NAME_IF_EXISTS:Modeler::gen_parts>
   TKService TKV3d TKOpenGl TKTopAlgo TKPrim TKMesh)

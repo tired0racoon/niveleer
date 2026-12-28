@@ -358,6 +358,8 @@ public:
     // Looks at a plane head-on (from the side its normal points to).
     void lookAlong(const kernel::Frame& frame, bool animate);
     void fitBox(const gp_Pnt& lo, const gp_Pnt& hi);
+    // Like fitAll(), but in render mode only the model, not the wide floor and the scene.
+    void fitModel();
 
     void setWireframe(bool wireframe);
     void setGridVisible(bool visible);

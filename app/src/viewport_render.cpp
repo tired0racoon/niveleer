@@ -871,6 +871,12 @@ void Viewport::updateRenderScene() {
     }
 }
 
+void Viewport::fitModel() {
+    const auto [x0, y0, z0, x1, y1, z1] = render_.box;
+    if (!render_.on || x1 < x0) return fitAll();
+    fitBox(gp_Pnt(x0, y0, z0), gp_Pnt(x1, y1, z1));
+}
+
 void Viewport::aimRenderCamera(RenderShot shot, double aspect, double turn) {
     if (!view_) return;
     if (render_.savedCamera.IsNull()) render_.savedCamera = new Graphic3d_Camera(view_->Camera());

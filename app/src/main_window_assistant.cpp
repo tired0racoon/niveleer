@@ -5,10 +5,18 @@
 // SPDX-License-Identifier: MIT
 #include "main_window.h"
 #include "ai_console.h"
+#include "analysis_tools.h"
+#include "customize_dialog.h"
+#include "dock_layout.h"
+#include "print_workspace.h"
+#include "publish_panel.h"
+#include "render_panel.h"
+#include "render_scenes.h"
 #include "smoke_kit.h"
 #include "viewport.h"
 
 #include "modeler/assist/assist.h"
+#include "modeler/assist/design_settings.h"
 #include "modeler/assist/live.h"
 
 #include <QApplication>
@@ -28,6 +36,7 @@
 #include <QStatusBar>
 #include <QTextStream>
 #include <QToolButton>
+#include <QTreeWidget>
 #include <QVBoxLayout>
 
 #include <chrono>
@@ -60,6 +69,7 @@ public:
         return "open window: " + (w_.filePath_.isEmpty() ? std::string("unsaved design") : w_.filePath_.toStdString());
     }
     features::Model& model() override {
+        if (w_.publish_) w_.publish_->flush();  // listing text still being typed counts
         w_.model_.recompute();
         return w_.model_;
     }
@@ -68,8 +78,41 @@ public:
     void commit(const core::Document& next, const std::string& label) override {
         if (w_.commandActive() || w_.sketchActive())
             throw std::runtime_error("The user is in the middle of a command or a sketch; ask them to finish it first");
+        // Undoing an edit of the visibility goes back to what is hidden now.
+        if (assist::readHidden(next).step != assist::readHidden(w_.doc_).step)
+            assist::writeHidden(w_.doc_, {w_.hidden_, assist::readHidden(w_.doc_).step});
         w_.runCommand(qs(label), [&] { w_.doc_.restore(next); });
         w_.statusBar()->showMessage(MainWindow::tr("AI assistant: %1").arg(qs(label.rfind("AI: ", 0) == 0 ? label.substr(4) : label)), 8000);
+    }
+    std::vector<const assist::Extension*> extensions() const override {
+        if (!w_.assistSettings_) {
+            assist::DesignSettingsHost host;
+            host.profiles = [w = &w_] { return w->print_ ? w->print_->profiles() : print::ProfileLibrary::builtinPresets(); };
+            host.documentPath = [w = &w_] { return std::filesystem::path(w->filePath_.toStdWString()); };
+            w_.assistSettings_ = assist::makeDesignSettings(std::move(host));
+        }
+        return {w_.assistSettings_.get()};
+    }
+    std::set<std::string> hidden() override { return w_.hidden_; }
+    std::string setView(const std::string& view, const std::string& mode) override {
+        if (w_.commandActive() || w_.sketchActive()) return "The user is in the middle of a command or a sketch; ask them to finish it first";
+        static const std::vector<std::pair<std::string, V3d_TypeOfOrientation>> views = {
+            {"iso", V3d_XposYnegZpos}, {"front", V3d_Yneg}, {"back", V3d_Ypos},     {"left", V3d_Xneg},
+            {"right", V3d_Xpos},       {"top", V3d_Zpos},   {"bottom", V3d_Zneg}};
+        const auto it = std::find_if(views.begin(), views.end(), [&](const auto& v) { return v.first == view; });
+        if (view.empty() && mode.empty()) return "Give \"view\" or \"mode\"";
+        if (!view.empty() && view != "fit" && it == views.end())
+            return "Unknown view '" + view + "'; use iso, front, back, left, right, top, bottom or fit";
+        if (!mode.empty() && mode != "model" && mode != "print" && mode != "render")
+            return "Unknown mode '" + mode + "'; use model, print or render";
+        if (mode == "render" && w_.plugins_.renderers().empty()) return "The Render plugin is switched off";
+        if (!mode.empty()) {
+            if (w_.print_ && w_.print_->active() != (mode == "print")) w_.print_->setActive(mode == "print");
+            if (w_.viewport_->renderMode() != (mode == "render")) mode == "render" ? w_.enterRender() : w_.leaveRender();
+        }
+        if (it != views.end()) w_.viewport_->setStandardView(it->second, false);
+        if (!view.empty()) w_.viewport_->fitModel();
+        return {};
     }
     std::vector<std::string> selection() const override {
         std::vector<std::string> out;
@@ -110,7 +153,9 @@ public:
         sdk::IExporter* exporter = w_.plugins_.findExporter(key);
         if (!exporter) return "No exporter for '" + key + "'";
         std::vector<pluginhost::ExportMessage> messages;
-        const bool ok = pluginhost::exportBodies(*exporter, model().bodies(), w_.currentDesignName().toStdString(),
+        std::vector<kernel::Body> bodies = model().bodies();
+        for (auto& b : bodies) b.visible = !w_.hidden_.count(b.id);  // as File > Export does
+        const bool ok = pluginhost::exportBodies(*exporter, bodies, w_.currentDesignName().toStdString(),
                                                  std::filesystem::path(path), "{}", messages);
         std::string text;
         for (const auto& m : messages) text += (text.empty() ? "" : "; ") + m.text;
@@ -120,6 +165,23 @@ public:
 private:
     MainWindow& w_;
 };
+
+void MainWindow::syncHidden() {
+    const assist::HiddenState h = assist::readHidden(doc_);
+    if (h.step == hiddenStep_) return;
+    hiddenStep_ = h.step;
+    hidden_ = h.ids;
+}
+
+core::Document MainWindow::documentToSave() const {
+    core::Document copy = doc_;
+    // Only what still exists; ids of removed features are not worth keeping.
+    std::set<std::string> ids;
+    for (const auto& id : hidden_)
+        if (model_.body(id) || doc_.feature(id)) ids.insert(id);
+    assist::writeHidden(copy, {ids, assist::readHidden(doc_).step});
+    return copy;
+}
 
 std::string MainWindow::assistantRequest(const std::string& line) {
     assist::ToolResult r;
@@ -341,6 +403,145 @@ void MainWindow::smokeAssistant(SmokeKit& kit) {
         kit.pump();
         kit.shotWidget(dlg, "assistant-dialog");
         delete dlg;
+    });
+
+    const auto require = [](bool ok, const std::string& what) {
+        if (!ok) throw std::runtime_error(what);
+    };
+    const auto refused = [&](const char* ops) {
+        core::Json req = {{"tool", "apply"}, {"args", {{"ops", core::Json::parse(ops)}}}};
+        const auto r = assist::ToolResult::fromJson(core::Json::parse(assistantRequest(req.dump())));
+        require(!r.ok, std::string("accepted: ") + ops);
+        return r.error;
+    };
+    // "@1" and "@2" stand for the first and the second body.
+    const auto apply = [&](std::string ops) {
+        for (std::size_t i = 0; i < 2 && i < model_.bodies().size(); ++i)
+            for (std::size_t at; (at = ops.find("\"@" + std::to_string(i + 1) + "\"")) != std::string::npos;)
+                ops.replace(at + 1, 2, model_.bodies()[i].id);
+        return call("apply", {{"ops", core::Json::parse(ops)}});
+    };
+    const auto inTree = [&](const QString& text) {
+        return !browser_->findItems(text, Qt::MatchContains | Qt::MatchRecursive).isEmpty();
+    };
+    std::string box, pin;  // body ids: they go on counting in a new design
+    kit.step("an assistant names, hides and colours bodies; the window follows, also on undo", [&] {
+        // Both places that know the names of materials, lights and scenes agree.
+        QStringList materials, sceneIds;
+        for (const auto& m : assist::renderMaterials()) materials << qs(m);
+        require(materials == RenderPanel::presets(), "the render materials differ from the panel's: " + RenderPanel::presets().join(' ').toStdString());
+        for (const auto& s : assist::renderSceneNames()) {
+            const auto* info = scenes::find(qs(s.id));
+            require(info && info->environment == qs(s.light), "scene " + s.id + " differs from the panel's");
+            sceneIds << qs(s.id);
+        }
+        require(sceneIds.size() == int(scenes::all().size()), "a scene is missing: " + sceneIds.join(' ').toStdString());
+
+        modified_ = false;
+        newDocument();
+        apply(R"J([{"op": "parameter", "name": "size", "expression": "40 mm"},
+                   {"op": "add", "type": "box", "params": {"width": "size", "depth": "30 mm", "height": "10 mm"}},
+                   {"op": "add", "type": "cylinder", "params": {"center": ["70 mm", "0 mm", "0 mm"], "radius": "12 mm", "height": "20 mm"}}])J");
+        viewport_->fitAll();
+        require(model_.bodies().size() == 2, "the bodies were not made");
+        box = model_.bodies()[0].id;
+        pin = model_.bodies()[1].id;
+        const std::string automatic = model_.bodies()[0].name;
+        apply(R"J([{"op": "body", "body": "@1", "name": "Lid", "color": "#c0392b", "material": "steel"},
+                   {"op": "body", "body": "@2", "name": "Knob"},
+                   {"op": "face", "faces": "@face(Lid, +z)", "texture": {"pattern": "knurl", "scale": 4, "depth": 0.8}}])J");
+        kit.pump();
+        require(model_.body(box)->name == "Lid" && inTree("Lid") && inTree("Knob"), "the names are not in the tree");
+        require(!analysis_ || analysis_->waitIdle(20000), "the texture preview did not finish");
+        kit.pump();
+        kit.shot("assistant-names");
+        refused(R"J([{"op": "body", "body": "Knob", "name": "Button"}, {"op": "body", "body": "Cover", "name": "X"}])J");
+        require(inTree("Knob"), "a failing batch renamed a body");
+        undo_.undo();
+        refresh();
+        require(model_.body(box)->name == automatic && !inTree("Lid"), "undo did not take the name back");
+        require(doc_.extra("colors").is_null() && doc_.extra("textures").is_null() && doc_.extra("render").is_null(), "undo left looks behind");
+        undo_.redo();
+        refresh();
+        require(inTree("Lid"), "redo did not bring the name back");
+
+        // Visibility: the user's own hiding stays apart from the assistant's.
+        hidden_.insert(pin);
+        refresh();
+        apply(R"J([{"op": "visibility", "only": "Knob"}])J");
+        require(hidden_ == std::set<std::string>{box}, "show only did not reach the window");
+        const auto seen = call("inspect", core::Json::object());
+        require(seen.data["bodies"][0].value("hidden", false), "inspect does not tell what is hidden");
+        kit.shot("assistant-only-knob");
+        undo_.undo();
+        refresh();
+        require(hidden_ == std::set<std::string>{pin}, "undo did not bring the user's visibility back");
+        hidden_.clear();  // an eye click after an edit is not undone by a refresh
+        refresh();
+        require(hidden_.empty(), "a refresh brought the hidden body back");
+        apply(R"J([{"op": "body", "body": "Knob", "visible": false}, {"op": "rename_parameter", "name": "size", "to": "length"}])J");
+        require(inTree("length ="), "the parameter kept its name");
+        // Hidden bodies come back hidden when the design is opened again.
+        const core::Document saved = core::Document::fromJson(documentToSave().toJson());
+        loadDocument(saved);
+        require(hidden_ == std::set<std::string>{pin}, "the saved design forgot what was hidden");
+        apply(R"J([{"op": "visibility", "show": "all"}])J");
+        require(hidden_.empty(), "show all left something hidden");
+    });
+    kit.step("an assistant sets the print layout, the render scene and the listing", [&] {
+        call("view", {{"mode", "print"}});
+        kit.pump();
+        apply(R"J([{"op": "print", "material": "generic-petg"}, {"op": "place", "body": "Knob", "plate": 2},
+                   {"op": "place", "body": "Lid", "face": "@face(Lid, -x)"}])J");
+        kit.pump();
+        const print::PrintPlan plan = print_->plan();
+        int knob = -1;
+        double height = 0;
+        for (const auto& b : plan.bodies) {
+            if (b.id == pin) knob = b.plate;
+            if (b.id == box) height = b.orientation.score.height;
+        }
+        require(knob == 1, "the print view did not move the part to plate 2");
+        require(std::abs(height - 40) < 1.5, "the lid does not stand on its side: " + std::to_string(height));
+        const auto report = call("report", {{"about", "print"}});
+        require(report.data["plates"].size() == 2 && report.data["material"]["id"] == "generic-petg", "print report: " + report.data.dump());
+        kit.shot("assistant-print");
+        apply(R"J([{"op": "place", "body": "Knob", "plate": 1}, {"op": "arrange"}])J");
+        require(call("report", {{"about", "print"}}).data["plates"].size() == 1, "arrange did not use one plate");
+        call("report", {{"about", "check"}});
+
+        call("view", {{"mode", "render"}, {"view", "iso"}});
+        kit.pump();
+        require(viewport_->renderMode() && !print_->active(), "the render view did not open");
+        apply(R"J([{"op": "render", "scene": "workbench", "light": "soft"}, {"op": "body", "body": "Knob", "material": "brass"}])J");
+        kit.pump();
+        bool lit = false;
+        for (const auto* b : renderPanel_->findChildren<QAbstractButton*>())
+            if (b->property("scene").toString() == "workbench") lit = b->isChecked();
+        require(lit, "the render panel does not show the new scene");
+        kit.shot("assistant-render");
+        undo_.undo();
+        refresh();
+        kit.pump();
+        for (const auto* b : renderPanel_->findChildren<QAbstractButton*>())
+            if (b->property("scene").toString() == "workbench") lit = b->isChecked();
+        require(!lit, "undo did not reach the render panel");
+        call("view", {{"mode", "model"}});
+        require(!viewport_->renderMode(), "the model view did not come back");
+
+        showPublishPanel();
+        apply(R"J([{"op": "publish", "title": "Knob with a lid", "tags": ["knob", "lid"], "license": "CC0"}])J");
+        kit.pump();
+        bool shown = false;
+        for (const auto* f : publish_->findChildren<QLineEdit*>()) shown = shown || f->text() == "Knob with a lid";
+        require(shown, "the publication panel does not show the title");
+        require(call("report", {{"about", "publish"}}).data["listing"]["title"] == "Knob with a lid", "publish report");
+        kit.shot("assistant-publish");
+        DockLayout::close(publishDock_);
+        const std::string error = refused(R"J([{"op": "render", "scene": "moon"}])J");
+        out << "     assistant: " << QString::fromStdString(error) << "\n";
+        modified_ = false;
+        newDocument();
     });
 }
 
