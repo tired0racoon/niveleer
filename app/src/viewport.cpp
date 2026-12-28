@@ -1643,6 +1643,27 @@ QImage Viewport::snapshot(int width, int height) {
 
 namespace modeler::app {
 
+// The view exactly as the user sees it (camera, grid, selection highlight).
+QImage Viewport::viewImage(int width, int height) {
+    if (view_.IsNull() || width <= 0 || height <= 0) return {};
+    Image_PixMap pix;
+    V3d_ImageDumpOptions opt;
+    opt.Width = width;
+    opt.Height = height;
+    opt.BufferType = Graphic3d_BT_RGB;
+    opt.ToAdjustAspect = true;
+    if (!view_->ToPixMap(pix, opt) || pix.IsEmpty()) return {};
+    QImage img(int(pix.SizeX()), int(pix.SizeY()), QImage::Format_RGB888);
+    const std::size_t rowBytes = std::min<std::size_t>(pix.SizeRowBytes(), std::size_t(img.bytesPerLine()));
+    for (int y = 0; y < img.height(); ++y) std::memcpy(img.scanLine(y), pix.Row(std::size_t(y)), rowBytes);
+    if (pix.Format() == Image_Format_BGR) img = img.rgbSwapped();
+    return img;
+}
+
+}  // namespace modeler::app
+
+namespace modeler::app {
+
 // Model background: a soft vertical gradient; flat while a sketch is edited, so
 // every grid cell looks alike. Dark variants for the dark theme.
 void Viewport::applyBackground() {

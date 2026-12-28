@@ -197,14 +197,58 @@ public:
         float color[3] = {0.8f, 0.8f, 0.8f};  // linear RGB
         float metallic = 0, roughness = 0.4f, transmission = 0, clearcoat = 0;
     };
+    // Where the model stands in a demo scene (render_scenes.h), or on the
+    // studio floor with RenderLook::placed: the side that goes down onto the
+    // table (wall scenes: against the wall), a turn about the vertical (wall:
+    // about the wall's normal) and a shift over the table or up the wall.
+    struct ScenePlacement {
+        bool hasSide = false;           // false: chosen from the model (its largest flat side)
+        double side[3] = {0, 0, -1};    // outward direction of that side, design coordinates
+        double turn = 0;                // degrees
+        double shiftX = 0, shiftY = 0;  // mm: across and into the table, or across and up the wall
+    };
     struct RenderLook {
         QString environment = QStringLiteral("studio");  // studio, soft, contrast, sunset
         double lightTurn = 0;  // degrees around the vertical
         double exposure = 0;   // stops
         bool floor = true;
         int maxFrames = 1024;
+        QString scene;            // empty: the studio; else a scene id (render_scenes.h)
+        bool references = true;   // size references in the scene
+        bool placed = false;      // studio: the model stands on its placement side too
+        bool overhangs = false;   // marks in red what would need support when printed this way up
+        bool edges = false;       // render sets: thin dark outlines on the studio views
+        double overhangAngle = 45;  // degrees from vertical
+        ScenePlacement placement;
     };
     void setRenderMode(bool on);
+    // Camera shots for publication pictures; aspect 0 uses the view's.
+    // `turn` orbits the shot about the vertical through the model (turntable).
+    // Low: just above the floor, so the undersides (overhangs) show.
+    enum class RenderShot { Scene, Iso, Front, Top, Back, Low };
+    void aimRenderCamera(RenderShot shot, double aspect = 0, double turn = 0);
+    // The model's transform from design to view coordinates while rendering
+    // (identity in the plain studio) and its bounding box there (x0 y0 z0 x1 y1 z1).
+    gp_Trsf renderPlacement() const { return render_.placement; }
+    std::array<double, 6> renderModelBox() const { return render_.box; }
+    // The next click on a flat face of the model makes it the side that goes
+    // down onto the table (or against the wall). Esc or a click elsewhere cancels.
+    void startScenePick(bool on = true);
+    bool scenePicking() const { return render_.picking; }
+    // The flat face under a view position becomes the placement side; false when there is none.
+    bool pickSceneSide(const QPointF& pos);
+    // The placement changed with the mouse (side picked, dragged, turned); finished on release.
+    std::function<void(const ScenePlacement&, bool finished)> scenePlacementEdited;
+    std::size_t renderSceneObjects() const { return render_.scene.size(); }
+    // A copy of the camera, and putting one back (publication pictures restore the view).
+    occ::handle<Graphic3d_Camera> cameraCopy() const { return new Graphic3d_Camera(view_->Camera()); }
+    // `aimed` (from aimedCamera()) puts back what counts as the automatic framing,
+    // so leaving the render mode afterwards still knows whether the user orbited.
+    void restoreCamera(const occ::handle<Graphic3d_Camera>& camera, const occ::handle<Graphic3d_Camera>& aimed = {});
+    occ::handle<Graphic3d_Camera> aimedCamera() const { return render_.aimedCamera; }
+    // Thin outlines and sharp edges of the placed model as seen by the camera, in
+    // pixels of a picture of `size` (studio views with edge lines).
+    std::vector<QPolygonF> renderEdgeLines(const QSize& size) const;
     // ----- [U3b analyzer, textures, colours] (public; end with public:) -----
     // How a body looks besides its shape (viewport_overlays.cpp): its colour,
     // colours of single faces, and faces hidden because a decoration draws
@@ -256,6 +300,8 @@ public:
     std::string bodyAt(const QPoint& pos);
     // An off-screen picture of the current view (thumbnails); null when the view is not ready.
     QImage snapshot(int width, int height);
+    // The view as the user sees it now (camera, grid, highlights); null when not ready.
+    QImage viewImage(int width, int height);
     // Looks along a standard direction and fits the model; `animate` turns the
     // camera smoothly instead of jumping.
     void setStandardView(V3d_TypeOfOrientation orientation, bool animate = false);
@@ -444,7 +490,22 @@ private:
         int frames = 0;
         std::array<double, 12> cameraKey{};
         bool failed = false;
+        // Demo scene (render_scenes.cpp): display-only objects, never picked.
+        std::vector<occ::handle<AIS_InteractiveObject>> scene;
+        gp_Trsf placement;              // design -> view for the model
+        std::array<double, 6> box{};    // the placed model's bounding box
+        std::string sceneKey;           // what the scene objects were built for
+        bool frame = false;             // aim the camera at the next update
+        occ::handle<Graphic3d_Camera> savedCamera;  // the modelling camera, back on leaving
+        occ::handle<Graphic3d_Camera> aimedCamera;  // the last automatic framing: an orbit away from it is the user's
+        bool picking = false;
+        ViewportTool* tool = nullptr;   // drags the model over the table or the wall
     } render_;
+    friend class SceneDragTool;
+    ViewportTool* makeSceneTool();
+    void updateRenderScene();
+    float renderPartLuminance() const;  // linear, of the shown bodies' render colours
+    void applyScenePlacement();
     void applyRenderLook();
     void applySurfaces();
     void restoreSurfaces();

@@ -1,7 +1,10 @@
 // The render panel: turns the view into a live, photo-like picture (path tracing
 // on the graphics card) and sets it up by mouse: material swatches that are
 // clicked for the picked bodies or dragged onto a body, light presets, light
-// turn and brightness, floor, quality, and saving the picture.
+// turn and brightness, floor, quality, and saving the picture. A demo scene
+// (desk, workbench, kitchen table, walls) shows the part at its true size
+// with size references; the model is placed by picking its bottom face and
+// dragging it.
 // SPDX-License-Identifier: MIT
 #pragma once
 
@@ -25,6 +28,7 @@ class QLabel;
 class QListWidget;
 class QProgressBar;
 class QSlider;
+class QPushButton;
 class QToolButton;
 
 namespace modeler::app {
@@ -57,6 +61,18 @@ public:
     // Renders the view off screen and returns the picture (also used by --render).
     QImage renderPicture(const QSize& size, int frames);
 
+    // Demo scene: an id from render_scenes.h, or empty for the studio. Also
+    // picks the scene's light.
+    void setScene(const QString& id);
+    QString scene() const { return scene_; }
+    void setReferences(bool on);
+    // Where the model stands in the scene (kept with the design).
+    void setPlacement(const Viewport::ScenePlacement& p);
+    const Viewport::ScenePlacement& placement() const { return placement_; }
+    // The next click on a flat face of the model chooses its bottom (or back) side.
+    void pickSide();
+    Viewport* viewport() const { return viewport_; }
+
     static Viewport::SurfaceLook surface(const QString& preset, const QColor& color);
     static QStringList presets();
 
@@ -85,11 +101,21 @@ private:
     QLabel* target_ = nullptr;
     QButtonGroup* environments_ = nullptr;
     QSlider* turn_ = nullptr;
+    QCheckBox* edges_ = nullptr;
     QSlider* exposure_ = nullptr;
     QCheckBox* floor_ = nullptr;
     QButtonGroup* quality_ = nullptr;
     QComboBox* size_ = nullptr;
     std::map<QString, QToolButton*> swatches_;
+    QButtonGroup* scenes_ = nullptr;
+    QCheckBox* references_ = nullptr;
+    QPushButton* pick_ = nullptr;
+    QLabel* sceneHint_ = nullptr;
+    QSlider* placeTurn_ = nullptr;
+    QWidget* placeRow_ = nullptr;
+    QString scene_;
+    Viewport::ScenePlacement placement_;
+    void updateSceneControls();
     bool loading_ = false;
 };
 

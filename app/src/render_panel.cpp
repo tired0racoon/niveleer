@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "render_panel.h"
+#include "render_scenes.h"
 #include "theme.h"
 
 #include "icons.h"
@@ -36,6 +37,88 @@
 namespace modeler::app {
 
 namespace {
+
+// A top view of the light: the model in the middle, the camera below, the sun
+// on a ring around them. Dragging the sun turns the light (the Turn slider).
+// Turn 0 puts the sun to the camera's left, 43 degrees round (viewport_render.cpp).
+class LightDial : public QWidget {
+public:
+    LightDial(QSlider* turn, QWidget* parent) : QWidget(parent), turn_(turn) {
+        setFixedSize(96, 96);
+        setCursor(Qt::OpenHandCursor);
+        setToolTip(QCoreApplication::translate("RenderPanel", "Drag the sun around the model to turn the light; the camera looks from below"));
+        connect(turn, &QSlider::valueChanged, this, qOverload<>(&QWidget::update));
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const QPointF c(width() / 2.0, height() / 2.0);
+        const double r = width() / 2.0 - 12;
+        const QColor line = theme::color(theme::Role::Muted), accent = theme::color(theme::Role::Accent);
+        p.setPen(QPen(theme::color(theme::Role::Border), 1, Qt::DashLine));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(c, r, r);
+        const QPointF sun = sunAt();
+        // The shadow falls away from the sun.
+        const QPointF away = c + (c - sun) * 0.55;
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(0, 0, 0, theme::isDark() ? 110 : 45));
+        QPolygonF shadow;
+        const QPointF n(-(away - c).y(), (away - c).x());
+        const double nl = std::hypot(n.x(), n.y());
+        const QPointF side = nl > 0 ? n / nl * 9.0 : QPointF();
+        shadow << c + side << c - side << away - side * 0.6 << away + side * 0.6;
+        p.drawPolygon(shadow);
+        // The model.
+        p.setPen(QPen(theme::color(theme::Role::Text), 1.2));
+        p.setBrush(theme::color(theme::Role::Panel));
+        p.drawRoundedRect(QRectF(c.x() - 9, c.y() - 9, 18, 18), 2, 2);
+        // The camera, below, looking up.
+        p.setBrush(line);
+        p.setPen(Qt::NoPen);
+        const QPointF cam(c.x(), height() - 6.0);
+        p.drawRect(QRectF(cam.x() - 6, cam.y() - 4, 12, 8));
+        p.drawPolygon(QPolygonF{QPointF(cam.x() - 4, cam.y() - 4), QPointF(cam.x() + 4, cam.y() - 4), QPointF(cam.x() + 7, cam.y() - 9), QPointF(cam.x() - 7, cam.y() - 9)});
+        // Light rays to the model and the sun.
+        p.setPen(QPen(accent, 1.2, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(sun + (c - sun) * 0.25, c + (sun - c) * 0.35);
+        p.setBrush(QColor(255, 196, 40));
+        p.setPen(QPen(QColor(200, 140, 0), 1));
+        p.drawEllipse(sun, 6, 6);
+        for (int i = 0; i < 8; ++i) {
+            const double a = i * 3.14159265 / 4;
+            p.drawLine(sun + QPointF(std::cos(a), std::sin(a)) * 8, sun + QPointF(std::cos(a), std::sin(a)) * 10.5);
+        }
+    }
+    void mousePressEvent(QMouseEvent* e) override {
+        setCursor(Qt::ClosedHandCursor);
+        turnTo(e->position());
+    }
+    void mouseMoveEvent(QMouseEvent* e) override {
+        if (e->buttons() & Qt::LeftButton) turnTo(e->position());
+    }
+    void mouseReleaseEvent(QMouseEvent*) override { setCursor(Qt::OpenHandCursor); }
+
+private:
+    // Screen angle of the sun, counter-clockwise with y up: the camera is at -90.
+    QPointF sunAt() const {
+        const double a = (-90.0 - 43.0 + turn_->value()) * 3.14159265 / 180;
+        const QPointF c(width() / 2.0, height() / 2.0);
+        const double r = width() / 2.0 - 12;
+        return c + QPointF(std::cos(a) * r, -std::sin(a) * r);
+    }
+    void turnTo(const QPointF& pos) {
+        const QPointF d = pos - QPointF(width() / 2.0, height() / 2.0);
+        if (std::hypot(d.x(), d.y()) < 4) return;
+        double t = std::atan2(-d.y(), d.x()) * 180 / 3.14159265 + 90.0 + 43.0;
+        while (t > 180) t -= 360;
+        while (t < -180) t += 360;
+        turn_->setValue(int(std::lround(t)));
+    }
+    QSlider* turn_;
+};
 
 QString qs(const std::string& s) { return QString::fromUtf8(s.data(), qsizetype(s.size())); }
 
@@ -325,6 +408,99 @@ RenderPanel::RenderPanel(Viewport* viewport, Host host, QWidget* parent)
     targetRow->addWidget(colour);
     lay->addLayout(targetRow);
 
+    // Scene: the part at its true size on a table or a wall.
+    lay->addWidget(caption(tr("Scene: the part at its true size"), this));
+    scenes_ = new QButtonGroup(this);
+    {
+        auto* sceneGrid = new QGridLayout;
+        sceneGrid->setSpacing(2);
+        QStringList ids{QString()};
+        for (const auto& s : scenes::all()) ids << s.id;
+        int k = 0;
+        for (const QString& id : ids) {
+            const scenes::Info* info = scenes::find(id);
+            auto* b = new QToolButton(this);
+            b->setIcon(QIcon(scenes::thumbnail(id, QSize(56, 40))));
+            b->setIconSize(QSize(56, 40));
+            b->setText(info ? scenes::label(*info) : tr("Studio"));
+            b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+            b->setCheckable(true);
+            b->setAutoRaise(true);
+            b->setMinimumWidth(84);
+            b->setProperty("scene", id);
+            b->setObjectName(QStringLiteral("scene-%1").arg(id.isEmpty() ? QStringLiteral("studio") : id));
+            theme::style(b, "QToolButton { font-size: 7.5pt; } QToolButton:checked { background: {accentSoft}; border-radius: 4px; }");
+            if (!info) b->setToolTip(tr("Studio: the model alone on a soft floor"));
+            else if (info->wall)
+                b->setToolTip(tr("%1: the model hangs on the wall %2 mm above the floor, pressed with its back face to the wall")
+                                  .arg(b->text())
+                                  .arg(info->mountZ));
+            else
+                b->setToolTip(tr("%1: the model stands on a table top %2 mm above the floor, at its true size")
+                                  .arg(b->text())
+                                  .arg(info->surfaceZ));
+            scenes_->addButton(b);
+            sceneGrid->addWidget(b, k / 3, k % 3);
+            ++k;
+        }
+        lay->addLayout(sceneGrid);
+    }
+    connect(scenes_, &QButtonGroup::buttonClicked, this, [this](QAbstractButton* b) { setScene(b->property("scene").toString()); });
+    references_ = new QCheckBox(tr("Size references"), this);
+    references_->setToolTip(tr("A pencil, a mug, a ruler, a screwdriver or a wall switch at their true size beside the model, so the picture shows how big it is"));
+    connect(references_, &QCheckBox::toggled, this, [this] {
+        if (loading_) return;
+        pushLook();
+        writeSettings();
+    });
+    lay->addWidget(references_);
+    placeRow_ = new QWidget(this);
+    {
+        auto* pl = new QVBoxLayout(placeRow_);
+        pl->setContentsMargins(0, 0, 0, 0);
+        pl->setSpacing(4);
+        pick_ = new QPushButton(placeRow_);
+        pick_->setObjectName("scenePickSide");
+        pick_->setCheckable(true);
+        connect(pick_, &QPushButton::clicked, this, [this](bool on) {
+            if (on) pickSide();
+            else viewport_->startScenePick(false);
+        });
+        auto* reset = new QPushButton(tr("Reset"), placeRow_);
+        reset->setToolTip(tr("Back to the side the model stands on by itself, not turned, in the middle"));
+        connect(reset, &QPushButton::clicked, this, [this] { setPlacement(Viewport::ScenePlacement{}); });
+        auto* row = new QHBoxLayout;
+        row->addWidget(pick_, 1);
+        row->addWidget(reset);
+        pl->addLayout(row);
+        sceneHint_ = new QLabel(placeRow_);
+        sceneHint_->setWordWrap(true);
+        theme::style(sceneHint_, "color: {muted};");
+        pl->addWidget(sceneHint_);
+        placeTurn_ = new QSlider(Qt::Horizontal, placeRow_);
+        placeTurn_->setRange(-180, 180);
+        placeTurn_->setToolTip(tr("Turn the model where it stands (Shift+drag the model in the view does the same)"));
+        connect(placeTurn_, &QSlider::valueChanged, this, [this](int v) {
+            if (loading_) return;
+            placement_.turn = v;
+            pushLook();
+            writeSettings();
+        });
+        auto* turnRow = new QHBoxLayout;
+        turnRow->addWidget(new QLabel(tr("Turn model"), placeRow_));
+        turnRow->addWidget(placeTurn_, 1);
+        pl->addLayout(turnRow);
+    }
+    lay->addWidget(placeRow_);
+    viewport_->scenePlacementEdited = [this](const Viewport::ScenePlacement& p, bool finished) {
+        placement_ = p;
+        loading_ = true;
+        placeTurn_->setValue(int(std::lround(p.turn)));
+        loading_ = false;
+        pick_->setChecked(viewport_->scenePicking());
+        if (finished) writeSettings();
+    };
+
     // Light.
     lay->addWidget(caption(tr("Light"), this));
     environments_ = new QButtonGroup(this);
@@ -360,6 +536,13 @@ RenderPanel::RenderPanel(Viewport* viewport, Host host, QWidget* parent)
     form->addWidget(turn_, 0, 1);
     form->addWidget(new QLabel(tr("Brightness"), this), 1, 0);
     form->addWidget(exposure_, 1, 1);
+    auto* lightRow = new QHBoxLayout;
+    lightRow->addWidget(new LightDial(turn_, this));
+    auto* lightHint = new QLabel(tr("Drag the sun around the model, or use the Turn slider. Seen from above: the camera is at the bottom, the shadow falls away from the sun."), this);
+    lightHint->setWordWrap(true);
+    theme::style(lightHint, "color: {muted};");
+    lightRow->addWidget(lightHint, 1);
+    lay->addLayout(lightRow);
     lay->addLayout(form);
     for (QSlider* s : {turn_, exposure_})
         connect(s, &QSlider::valueChanged, this, [this] {
@@ -374,6 +557,14 @@ RenderPanel::RenderPanel(Viewport* viewport, Host host, QWidget* parent)
         writeSettings();
     });
     lay->addWidget(floor_);
+    edges_ = new QCheckBox(tr("Edge lines in studio views"), this);
+    edges_->setToolTip(tr("Render sets: thin dark outlines and sharp edges over the iso, front, top and back views, for an engineering look"));
+    connect(edges_, &QCheckBox::toggled, this, [this] {
+        if (loading_) return;
+        pushLook();
+        writeSettings();
+    });
+    lay->addWidget(edges_);
 
     // Quality and picture.
     lay->addWidget(caption(tr("Quality and picture"), this));
@@ -429,6 +620,30 @@ void RenderPanel::activate() {
     turn_->setValue(int(number("lightTurn", 0)));
     exposure_->setValue(int(std::lround(number("exposure", 0) * 10)));
     floor_->setChecked(fl.is_boolean() ? fl.get<bool>() : true);
+    const core::Json sc = settings_.value("scene", core::Json());
+    scene_ = sc.is_string() ? qs(sc.get<std::string>()) : QString();
+    if (!scenes::find(scene_)) scene_.clear();
+    for (QAbstractButton* b : scenes_->buttons()) b->setChecked(b->property("scene").toString() == scene_);
+    const core::Json rf = settings_.value("references", core::Json());
+    references_->setChecked(rf.is_boolean() ? rf.get<bool>() : true);
+    const core::Json ed = settings_.value("edges", core::Json());
+    edges_->setChecked(ed.is_boolean() && ed.get<bool>());
+    placement_ = Viewport::ScenePlacement{};
+    if (const core::Json pl = settings_.value("placement", core::Json()); pl.is_object()) {
+        const core::Json side = pl.value("side", core::Json());
+        if (side.is_array() && side.size() == 3 && side[0].is_number() && side[1].is_number() && side[2].is_number()) {
+            placement_.hasSide = true;
+            for (int i = 0; i < 3; ++i) placement_.side[i] = side[i].get<double>();
+        }
+        if (pl.contains("turn") && pl["turn"].is_number()) placement_.turn = pl["turn"].get<double>();
+        const core::Json shift = pl.value("shift", core::Json());
+        if (shift.is_array() && shift.size() == 2 && shift[0].is_number() && shift[1].is_number()) {
+            placement_.shiftX = shift[0].get<double>();
+            placement_.shiftY = shift[1].get<double>();
+        }
+    }
+    placeTurn_->setValue(int(std::lround(placement_.turn)));
+    updateSceneControls();
     const int frames = int(number("quality", 1024));
     if (QAbstractButton* b = quality_->button(frames)) b->setChecked(true);
     else quality_->button(1024)->setChecked(true);
@@ -447,6 +662,12 @@ void RenderPanel::writeSettings() {
     settings_["exposure"] = exposure_->value() / 10.0;
     settings_["floor"] = floor_->isChecked();
     settings_["quality"] = std::max(1, quality_->checkedId());
+    settings_["scene"] = scene_.toStdString();
+    settings_["references"] = references_->isChecked();
+    settings_["edges"] = edges_->isChecked();
+    core::Json pl{{"turn", placement_.turn}, {"shift", {placement_.shiftX, placement_.shiftY}}};
+    if (placement_.hasSide) pl["side"] = {placement_.side[0], placement_.side[1], placement_.side[2]};
+    settings_["placement"] = pl;
     if (host_.save) host_.save(settings_);
 }
 
@@ -458,7 +679,59 @@ void RenderPanel::pushLook() {
     look.exposure = exposure_->value() / 10.0;
     look.floor = floor_->isChecked();
     look.maxFrames = std::max(1, quality_->checkedId());
+    look.scene = scene_;
+    look.references = references_->isChecked();
+    look.edges = edges_->isChecked();
+    look.placement = placement_;
     viewport_->setRenderLook(look);
+}
+
+void RenderPanel::setScene(const QString& id) {
+    const scenes::Info* info = scenes::find(id);
+    scene_ = info ? id : QString();
+    for (QAbstractButton* b : scenes_->buttons()) b->setChecked(b->property("scene").toString() == scene_);
+    // A new table or wall: the model goes back to its middle.
+    placement_.shiftX = placement_.shiftY = 0;
+    viewport_->startScenePick(false);
+    updateSceneControls();
+    if (info) setEnvironment(info->environment);  // pushes the look and keeps the settings
+    else {
+        pushLook();
+        writeSettings();
+    }
+}
+
+void RenderPanel::setReferences(bool on) { references_->setChecked(on); }
+
+void RenderPanel::setPlacement(const Viewport::ScenePlacement& p) {
+    placement_ = p;
+    loading_ = true;
+    placeTurn_->setValue(int(std::lround(p.turn)));
+    loading_ = false;
+    pushLook();
+    writeSettings();
+}
+
+void RenderPanel::pickSide() {
+    if (scene_.isEmpty()) return;
+    viewport_->startScenePick(true);
+    pick_->setChecked(true);
+    const scenes::Info* info = scenes::find(scene_);
+    status_->setText(info && info->wall ? tr("Click the flat face of the model that goes against the wall (Esc cancels)")
+                                        : tr("Click the flat face of the model that goes down onto the table (Esc cancels)"));
+}
+
+void RenderPanel::updateSceneControls() {
+    const scenes::Info* info = scenes::find(scene_);
+    placeRow_->setVisible(info != nullptr);
+    references_->setEnabled(info != nullptr);
+    floor_->setEnabled(info == nullptr);
+    if (!info) return;
+    pick_->setText(info->wall ? tr("Pick Back Face") : tr("Pick Bottom Face"));
+    pick_->setToolTip(info->wall ? tr("Then click the flat face of the model that is pressed against the wall")
+                                 : tr("Then click the flat face of the model that stands on the table"));
+    sceneHint_->setText(info->wall ? tr("Drag the model to move it on the wall, Shift+drag to turn it.")
+                                   : tr("Drag the model to move it on the table, Shift+drag to turn it."));
 }
 
 void RenderPanel::pushSurfaces() {
