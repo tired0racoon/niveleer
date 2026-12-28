@@ -23,7 +23,7 @@ niveleer --write-brand app\resources
 ```
 
 This writes:
-- `niveleer.ico`: 16–256 px, linked into the Windows executable by `niveleer.rc`.
+- `niveleer.ico`: 16–256 px, linked into the Windows executable by `niveleer.rc.in`.
 - PNG files: 16–512 px.
 - The splash screen.
 - The lockups, for light and dark backgrounds.
