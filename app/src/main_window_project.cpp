@@ -96,7 +96,7 @@ bool MainWindow::saveProjectVersion() {
         png.assign(bytes.constData(), std::size_t(bytes.size()));
     }
     try {
-        designVersion_ = project->saveVersion(designId_.toStdString(), doc_, png);
+        designVersion_ = project->saveVersion(designId_.toStdString(), documentToSave(), png);
     } catch (const std::exception& e) {
         QMessageBox::critical(this, tr("Save failed"), qs(e.what()));
         return false;

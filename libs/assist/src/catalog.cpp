@@ -85,7 +85,8 @@ the geometry. Units: mm and deg. Lengths are expressions: "20 mm", "width/2",
 "2*wall + 1 mm" (document parameters by name); plain numbers are mm.
 
 ## Loop
-1. `inspect` - timeline health, bodies (id, volume, box), sketch profiles.
+1. `inspect` - timeline health, bodies (id, name, volume, box, looks), sketch
+   profiles; {"feature": "f2"} adds its params, "all" those of every feature.
 2. `types` - feature types; `types` with a type - its params.
 3. `apply` - one batch of edits (all or nothing). Read the report: every
    feature you touched must be "ok". On error nothing was changed: fix and retry.
@@ -93,7 +94,7 @@ the geometry. Units: mm and deg. Lengths are expressions: "20 mm", "width/2",
 Prefer one apply with many ops over many small calls.
 
 ## References
-- Body: its id, e.g. "f1"; a feature that makes several bodies: "f5.b1", ...
+- Body: its id, e.g. "f1", or in selectors and property ops its name ("Lid"); a feature that makes several bodies: "f5.b1", ...
   ("f5.*" = all of them, in body lists).
 - Face / edge: "<bodyId>|<name>", e.g. "f1|f1:zmax", "f1|f1:xmax|f1:ymax".
   Names stay stable across edits; get them from inspect {"body": "f1"} or
@@ -124,9 +125,39 @@ A selector may stand for a whole list param or be one item of a list.
 - {"op": "rename", "feature": ..., "name": "..."}
 - {"op": "move", "feature": ..., "index": 0}
 - {"op": "marker", "index": 3} roll back the timeline (features after it are off)
+- {"op": "sketch", "feature": "f2", "set": {"k5": "30 mm", "p1": [0, 5], "c1": 4},
+  "add": {"points": [], "curves": [], "constraints": []}, "remove": ["l3"]}
+  changes dimensions (by constraint id), points, radii without sending the sketch
 - {"op": "parameter", "name": "wall", "expression": "2 mm", "comment": "..."}
+- {"op": "rename_parameter", "name": "wall", "to": "thickness"} with all its uses
 - {"op": "remove_parameter", "name": "wall"}
 Options: "dryRun": true (report only), "keepErrors": true (keep failing edits).
+
+## Properties of what exists (ops of the same apply; mix them freely)
+"body" takes an id, "${alias}", a name, a list or "all". null clears a value.
+- {"op": "body", "body": "f1", "name": "Lid", "color": "#c0392b", "material": "steel", "visible": true}
+  color: the 3D view and 3MF; material (or {"preset", "color"}): render pictures,
+  in the material's own colour unless one is given in the same op;
+  "name": null gives the automatic name back; "look": null clears all looks
+- {"op": "visibility", "only": "f1"} or "hide" / "show": [...] or "all"
+- {"op": "face", "faces": "@face(f1, +z)", "color": "#fff", "texture": {"pattern": "knurl",
+  "scale": 2, "depth": 0.6, "rotation": 0, "invert": false}} (pattern "image" needs "image": path)
+- {"op": "print", "printer": "generic-256", "material": "generic-petg", "process": "fine-0.12", "spacing": 5}
+- {"op": "place", "body": "f1", "plate": 2, "rest": "auto-flat" | "auto-overhang" | "as-designed",
+  "rotation": 90, "x": 60, "y": 60, "pinned": true, "excluded": false}; "face": "@face(f1, -z)" lies on that face
+- {"op": "arrange", "unpin": true} spreads the parts over the plates
+- {"op": "render", "scene": "desk", "light": "soft", "lightTurn": 30, "brightness": 0.5, "quality": "best",
+  "floor": true, "references": true, "side": "@face(f1, -z)", "turn": 15, "shift": [0, 0]}
+- {"op": "publish", "title": "...", "summary": "...", "description": "...", "tags": [...], "addTags": [...],
+  "category": "tools", "license": "CC-BY-4.0", "print": {"infill": 20}, "variants": {"L": {"width": "80 mm"}}}
+- {"op": "check_settings", "minWall": 1.2, "checks": {"overhangs": {"enabled": false}}}
+- {"op": "customize", "parameter": "width", "min": 20, "max": 90, "step": 5, "label": "Width"} ("on": false removes)
+Wrong names are answered with the valid ones. `report` reads: "print" (plates,
+mass, filament; "choices": true lists profiles), "check" (printability problems,
+some with an "op" that fixes them), "render", "publish" (listing and its problems).
+
+"Name the bodies": inspect, look at `render` (labels are body ids), then
+{"ops": [{"op": "body", "body": "f1", "name": "Base"}, {"op": "body", "body": "f3", "name": "Lid"}]}
 
 ## Sketch params
 {"plane": "XY", "aligned": true, "sketch": {
@@ -170,7 +201,7 @@ std::string skillMarkdown(const std::string& cli) {
     const std::string q = cli.find(' ') != std::string::npos ? "\"" + cli + "\"" : cli;
     std::string s = R"(---
 name: niveleer-modeling
-description: Use when the user asks to create, change, check or export a 3D model, part or design in Niveleer (parametric CAD for 3D printing), or mentions a .mdl design. Drives niveleer-cli: batch edits, reports and pictures, on a design file or on the design open in the Niveleer window.
+description: Use when the user asks to create, change, check or export a 3D model, part or design in Niveleer (parametric CAD for 3D printing), to name, colour, hide, arrange for printing or describe its bodies, or mentions a .mdl design. Drives niveleer-cli: batch edits, reports and pictures, on a design file or on the design open in the Niveleer window.
 ---
 
 # Niveleer modeling
@@ -182,11 +213,14 @@ and "@selection" refers to what they picked.
     CLI=)" + q + R"(
     $CLI inspect live                      # what is open, health, bodies, profiles
     $CLI inspect live --options '{"body":"f1"}'   # faces and edges of one body
+    $CLI inspect live --options '{"feature":"f2"}' # params of one feature
+    $CLI report live print                 # plates and filament; also check, render, publish
     $CLI types / $CLI types fillet         # feature types / params of one type
     $CLI apply live ops.json --options '{"png":"check.png","render":"sheet"}'
     $CLI render live view.png --options '{"view":"iso"}'
     $CLI live screenshot shot.png          # the view as the user sees it
     $CLI live select --options '{"refs":["f1|f1:zmax"]}'   # point at something
+    $CLI live view --options '{"view":"iso","mode":"print"}'   # turn the camera, model/print/render
     $CLI new part.mdl; $CLI apply part.mdl ops.json        # work on a file instead
     $CLI export part.mdl part.stl
 
@@ -195,6 +229,10 @@ read "error" and "failedOp", fix the op and run it again. After an apply, look
 at the picture (Read the png) before saying the model is right.
 Write ops to a file in a temporary folder rather than inline, to avoid quoting
 trouble in the shell.
+
+apply also changes what exists: names, colours, materials and visibility of
+bodies, face textures, the print layout, render scene and publishing texts (see
+"Properties of what exists"). So "name the bodies" is one apply with "body" ops.
 
 )";
     return s + guide();

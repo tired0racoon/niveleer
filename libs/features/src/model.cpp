@@ -314,8 +314,8 @@ Model::Model(core::Document& doc, const FeatureRegistry& registry)
     : doc_(doc), registry_(registry), cache_(std::make_shared<Cache>()) {}
 
 Model::Model(core::Document& doc, const Model& seed)
-    : doc_(doc), registry_(seed.registry_), states_(seed.states_), status_(seed.status_), keys_(seed.keys_),
-      cache_(seed.cache_) {}
+    : doc_(doc), registry_(seed.registry_), states_(seed.states_), status_(seed.status_), automaticNames_(seed.automaticNames_),
+      keys_(seed.keys_), cache_(seed.cache_) {}
 
 void Model::recomputeAll() {
     states_.clear();
@@ -325,6 +325,12 @@ void Model::recomputeAll() {
 }
 
 void Model::recompute() {
+    // The names features gave come back first: a name the user took away again
+    // (or undid) must not stay, nor pass on to bodies made from this one.
+    if (!states_.empty())
+        for (const auto& [id, name] : automaticNames_)
+            if (kernel::Body* b = states_.back().find(id)) b->name = name;
+    automaticNames_.clear();
     const auto& features = doc_.features();
     const std::size_t marker = doc_.marker();
     const std::size_t start = std::min({doc_.firstDirty(), states_.size(), marker});
@@ -459,7 +465,10 @@ void Model::recompute() {
     // Names the user gave to bodies.
     if (!states_.empty())
         for (auto& b : states_.back().bodies)
-            if (auto it = doc_.bodyNames().find(b.id); it != doc_.bodyNames().end()) b.name = it->second;
+            if (auto it = doc_.bodyNames().find(b.id); it != doc_.bodyNames().end()) {
+                automaticNames_[b.id] = b.name;
+                b.name = it->second;
+            }
     doc_.clearDirty();
 }
 

@@ -257,6 +257,7 @@ private:
     const FeatureRegistry& registry_;
     std::vector<ModelState> states_;  // states_[i] = after feature i
     std::map<std::string, FeatureStatus> status_;
+    std::map<std::string, std::string> automaticNames_;  // bodies of states_.back() the user renamed
     ModelState empty_;
     std::size_t lastCount_ = 0;
     std::size_t lastCached_ = 0;

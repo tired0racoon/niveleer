@@ -5,7 +5,7 @@ set_target_properties(modeler_cli PROPERTIES OUTPUT_NAME niveleer-cli)
 target_link_libraries(modeler_cli PRIVATE Modeler::features Modeler::assist Modeler::io Modeler::pluginhost)
 target_compile_definitions(modeler_cli PRIVATE NIVELEER_VERSION_STRING="${PROJECT_VERSION}")
 # Optional libraries of the 3D-printing packages, linked when they exist.
-foreach(lib modeler_print modeler_analysis modeler_mesh modeler_gen_fasteners modeler_gen_joints modeler_gen_shapes modeler_gen_parts modeler_publish)
+foreach(lib modeler_print modeler_analysis modeler_mesh modeler_gen_fasteners modeler_gen_joints modeler_gen_shapes modeler_gen_parts modeler_publish modeler_assist_settings)
   if(TARGET ${lib})
     target_link_libraries(modeler_cli PRIVATE ${lib})
   endif()

@@ -122,6 +122,18 @@ std::vector<const kernel::Body*> bodiesFor(const features::ModelState& state, co
     if (prefix.size() > 2 && prefix.ends_with(".*")) prefix.resize(prefix.size() - 2);
     for (const auto& b : state.bodies)
         if (b.id.rfind(prefix + ".", 0) == 0) out.push_back(&b);
+    if (out.empty())
+        for (const auto& b : state.bodies)
+            if (b.name == arg) out.push_back(&b);
+    return out;
+}
+
+std::string bodyList(const features::ModelState& state) {
+    if (state.bodies.empty()) return "none";
+    std::string out;
+    for (std::size_t i = 0; i < state.bodies.size() && i < 20; ++i)
+        out += (i ? ", " : "") + state.bodies[i].id + " (" + state.bodies[i].name + ")";
+    if (state.bodies.size() > 20) out += " and " + std::to_string(state.bodies.size() - 20) + " more";
     return out;
 }
 

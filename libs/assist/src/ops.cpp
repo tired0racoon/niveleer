@@ -223,11 +223,106 @@ std::vector<std::string> expandSelector(const std::string& s, const features::Mo
 
 namespace {
 
-struct Batch {
+struct Batch final : OpContext {
     core::Document& doc;
-    features::Model& model;
+    features::Model& scratch;
     const features::FeatureRegistry& registry;
     const ApplyOptions& options;
+    std::set<std::string> hidden;
+    bool geometry = false;                       // an op may have changed shapes
+    Json notes = Json::array();
+
+    Batch(core::Document& d, features::Model& m, const features::FeatureRegistry& r, const ApplyOptions& o)
+        : doc(d), scratch(m), registry(r), options(o), hidden(o.hidden ? *o.hidden : readHidden(d).ids) {}
+
+    // ----- OpContext -----
+    core::Document& document() override { return doc; }
+    const features::Model& model() override {
+        scratch.recompute();
+        return scratch;
+    }
+    void note(const std::string& text) override { notes.push_back(text); }
+
+    static std::vector<std::string> list(const Json& refs) {
+        if (refs.is_string()) return {refs.get<std::string>()};
+        if (refs.is_array() && !refs.empty() && std::all_of(refs.begin(), refs.end(), [](const Json& r) { return r.is_string(); }))
+            return refs.get<std::vector<std::string>>();
+        throw std::runtime_error("Expected a reference or a list of references, not " + refs.dump());
+    }
+
+    std::vector<std::string> bodies(const Json& refs) override {
+        const features::ModelState& st = stateAtMarker();
+        std::vector<std::string> out;
+        auto add = [&](const std::string& id) {
+            if (std::find(out.begin(), out.end(), id) == out.end()) out.push_back(id);
+        };
+        for (const auto& raw : list(refs)) {
+            const std::string r = substitute(raw);
+            if (r == "all" || r == "*") {
+                for (const auto& b : st.bodies) add(b.id);
+                continue;
+            }
+            if (isSelector(r)) {  // the owners of what it gives
+                std::size_t taken = 0;
+                for (const auto& ref : expandSelector(r, st, options.selection))
+                    if (const auto id = ref.substr(0, ref.find('|')); st.find(id)) add(id), ++taken;
+                if (!taken) throw std::runtime_error(r + " gives no body. Bodies: " + detail::bodyList(st));
+                continue;
+            }
+            auto found = bodiesFor(st, r);
+            const bool byName = !found.empty() && found.front()->name == r && found.front()->id != r;
+            if (byName && found.size() > 1)
+                throw std::runtime_error("Several bodies are called '" + r + "'; give an id. Bodies: " + detail::bodyList(st));
+            if (found.empty()) {  // a bare alias or the name of a feature
+                std::string id;
+                if (auto it = aliases.find(r); it != aliases.end()) id = it->second;
+                for (const auto& f : doc.features())
+                    if (id.empty() && f.name == r) id = f.id;
+                if (!id.empty()) found = bodiesFor(st, id);
+            }
+            if (found.empty()) {
+                const std::string id = doc.feature(r) ? r : std::string();
+                throw std::runtime_error((id.empty() ? "There is no body '" + r + "'"
+                                                     : "Feature " + id + " makes no body of its own") +
+                                         ". Bodies: " + detail::bodyList(st));
+            }
+            for (const auto* b : found) add(b->id);
+        }
+        if (out.empty()) throw std::runtime_error("The design has no bodies yet");
+        return out;
+    }
+
+    std::vector<std::string> faces(const Json& refs) override {
+        const features::ModelState& st = stateAtMarker();
+        std::vector<std::string> out;
+        auto add = [&](const std::string& ref) {
+            if (std::find(out.begin(), out.end(), ref) == out.end()) out.push_back(ref);
+        };
+        for (const auto& raw : list(refs)) {
+            const std::string r = substitute(raw);
+            std::vector<std::string> given = isSelector(r) ? expandSelector(r, st, options.selection) : std::vector<std::string>{r};
+            for (const auto& ref : given) {
+                const auto bar = ref.find('|');
+                if (bar == std::string::npos)
+                    throw std::runtime_error("'" + ref + "' is not a face: give \"<body>|<face>\" or a selector such as @face(" + ref + ", +z)");
+                const auto owners = bodiesFor(st, ref.substr(0, bar));
+                if (owners.size() != 1)
+                    throw std::runtime_error("There is no body '" + ref.substr(0, bar) + "'. Bodies: " + detail::bodyList(st));
+                const std::string face = ref.substr(bar + 1);
+                const auto& names = owners.front()->faceNames;
+                if (std::find(names.begin(), names.end(), face) == names.end()) {
+                    std::string some;
+                    for (std::size_t i = 0; i < names.size() && i < 12; ++i) some += (i ? ", " : "") + names[i];
+                    if (names.size() > 12) some += ", ...";
+                    throw std::runtime_error("Body " + owners.front()->id + " has no face '" + face + "'. Faces: " + some);
+                }
+                add(owners.front()->id + "|" + face);
+            }
+        }
+        return out;
+    }
+
+    // ----- Edits -----
     std::map<std::string, std::string> aliases;  // alias -> feature id
     Json added = Json::object();
     std::vector<std::string> touched;            // feature ids, in order
@@ -340,14 +435,40 @@ struct Batch {
     }
 
     const features::ModelState& stateAtMarker() {
-        model.recompute();
-        return model.current();
+        scratch.recompute();
+        return scratch.current();
     }
 
     void run(const Json& op, int index) {
         if (!op.is_object() || !op.contains("op")) throw std::runtime_error("Each op is an object with \"op\"");
+        if (!op["op"].is_string()) throw std::runtime_error("\"op\" must be text, one of: " + joined(kinds()));
         const std::string kind = op["op"].get<std::string>();
-        if (kind == "add") {
+        for (const Extension* e : options.extensions) {
+            const auto mine = e->ops();
+            if (std::find(mine.begin(), mine.end(), kind) == mine.end()) continue;
+            labels.push_back(e->run(kind, op, *this));
+            return;
+        }
+        if (kind == "body") {
+            labels.push_back(detail::runBody(op, *this, hidden, options.extensions));
+            return;
+        }
+        if (kind == "visibility") {
+            labels.push_back(detail::runVisibility(op, *this, hidden));
+            return;
+        }
+        if (kind == "customize") {
+            labels.push_back(detail::runCustomize(op, *this));
+            return;
+        }
+        geometry = true;
+        if (kind == "sketch") {
+            const std::string id = feature(op);
+            labels.push_back(detail::runSketch(op, id, *this));
+            touch(id, index);
+        } else if (kind == "rename_parameter") {
+            labels.push_back(detail::runRenameParameter(op, *this, [this](const std::string& t) { return descriptor(t); }));
+        } else if (kind == "add") {
             const std::string type = op.value("type", "");
             if (type.empty()) throw std::runtime_error("\"add\" needs a \"type\"");
             if (!registry.find(type)) throw std::runtime_error("Unknown feature type '" + type + "' (see the types tool)");
@@ -376,9 +497,9 @@ struct Batch {
             const core::FeatureRecord* r = doc.feature(id);
             Json delta = substituteAll(op.value("params", Json::object()));
             if (!delta.is_object()) throw std::runtime_error("\"params\" must be an object");
-            model.recompute();
-            const features::ModelState* before = model.stateBefore(id);
-            if (!before) before = &model.current();
+            scratch.recompute();
+            const features::ModelState* before = scratch.stateBefore(id);
+            if (!before) before = &scratch.current();
             delta = resolveSelectors(delta, *before, descriptor(r->type));
             Json params = r->params;
             for (auto it = delta.begin(); it != delta.end(); ++it) {
@@ -421,15 +542,15 @@ struct Batch {
         } else if (kind == "parameter") {
             core::Parameter p;
             p.name = op.value("name", "");
-            p.expression = op.contains("expression") && op["expression"].is_number() ? op["expression"].dump()
-                                                                                       : op.value("expression", "");
-            p.comment = op.value("comment", "");
+            const core::Parameter* old = doc.parameters().find(p.name);
+            if (old) p = *old;  // what the op leaves out stays
+            if (op.contains("expression")) p.expression = op["expression"].is_number() ? op["expression"].dump() : textIn(op, "expression");
+            if (op.contains("comment")) p.comment = textIn(op, "comment");
             const std::string k = op.value("kind", "");
             if (k == "angle" || (k.empty() && p.expression.find("deg") != std::string::npos)) p.kind = core::ValueKind::Angle;
             else if (k == "number" || k == "unitless") p.kind = core::ValueKind::Unitless;
-            else p.kind = core::ValueKind::Length;
+            else if (!old || k == "length") p.kind = core::ValueKind::Length;
             if (p.name.empty() || p.expression.empty()) throw std::runtime_error("\"parameter\" needs \"name\" and \"expression\"");
-            if (const core::Parameter* old = doc.parameters().find(p.name); old && p.comment.empty()) p.comment = old->comment;
             doc.setParameter(p);
             labels.push_back("set " + p.name);
         } else if (kind == "remove_parameter") {
@@ -439,8 +560,16 @@ struct Batch {
             if (!doc.removeParameter(name)) throw std::runtime_error("There is no parameter '" + name + "'");
             labels.push_back("remove " + name);
         } else {
-            throw std::runtime_error("Unknown op '" + kind + "' (add, edit, remove, suppress, unsuppress, rename, move, marker, parameter, remove_parameter)");
+            throw std::runtime_error("Unknown op '" + kind + "'. Ops: " + joined(kinds()));
         }
+    }
+
+    std::vector<std::string> kinds() const {
+        std::vector<std::string> out = {"add", "edit", "sketch", "remove", "suppress", "unsuppress", "rename", "move", "marker",
+                                        "parameter", "rename_parameter", "remove_parameter", "body", "visibility", "customize"};
+        for (const Extension* e : options.extensions)
+            for (auto& k : e->ops()) out.push_back(k);
+        return out;
     }
 };
 
@@ -485,7 +614,8 @@ ApplyResult applyOps(const core::Document& base, const features::FeatureRegistry
     for (const auto& r : doc.features())
         if (model.status(r.id).health == features::FeatureHealth::Error) errorsBefore.insert(r.id);
 
-    Batch batch{doc, model, registry, options};
+    Batch batch(doc, model, registry, options);
+    const std::set<std::string> hiddenBefore = batch.hidden;
     for (std::size_t i = 0; i < ops.size(); ++i) {
         try {
             batch.run(ops[i], static_cast<int>(i));
@@ -496,6 +626,7 @@ ApplyResult applyOps(const core::Document& base, const features::FeatureRegistry
             return res;
         }
     }
+    if (batch.hidden != hiddenBefore) writeHidden(doc, {batch.hidden, readHidden(base).step + 1});
     model.recompute();
 
     // Features that fail now and did not before: the batch broke them.
@@ -516,11 +647,19 @@ ApplyResult applyOps(const core::Document& base, const features::FeatureRegistry
         if (const core::FeatureRecord* r = doc.feature(id)) touched.push_back(featureJson(model, *r));
     // Short: what the batch touched, the bodies, and other features that are
     // not fine (the whole timeline is in inspect).
-    const Json all = summary(model);
+    const Json all = summary(model, options.extensions, batch.hidden);
     Json problems = Json::array();
     for (const auto& f : all["features"])
         if (f["status"] != "ok" && !batch.touchedBy.count(f["id"].get<std::string>())) problems.push_back(f);
-    res.report = {{"added", batch.added}, {"touched", touched}, {"bodies", all["bodies"]}};
+    if (batch.geometry) {
+        res.report = {{"added", batch.added}, {"touched", touched}, {"bodies", all["bodies"]}};
+    } else {  // only properties: sizes did not change
+        res.report = {{"bodies", detail::shortBodies(model, options.extensions, batch.hidden)}};
+        Json setup = Json::object();
+        for (const Extension* e : options.extensions) e->describeDesign(doc, setup);
+        if (!setup.empty()) res.report["setup"] = setup;
+    }
+    if (!batch.notes.empty()) res.report["notes"] = batch.notes;
     if (!problems.empty()) res.report["otherProblems"] = problems;
     if (all.contains("marker")) res.report["marker"] = all["marker"];
     if (!failed.empty()) res.report["failed"] = failed;

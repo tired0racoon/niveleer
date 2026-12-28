@@ -46,7 +46,8 @@ using RGB = std::array<double, 3>;  // 0..255
 struct Tri {
     V3 p[3], n[3];
     int body = 0;
-    bool hot = false;
+    bool hot = false, painted = false;
+    RGB paint{};
 };
 struct Polyline {
     std::vector<V3> pts;
@@ -74,6 +75,17 @@ const RGB kEdge{38, 46, 58}, kHot{255, 128, 24}, kSketch{40, 110, 220}, kConstru
 const RGB kPalette[] = {{150, 172, 198}, {205, 180, 140}, {150, 190, 160}, {200, 160, 170},
                         {170, 160, 205}, {140, 190, 200}, {210, 200, 140}, {180, 180, 180}};
 
+// A colour the user gave ("#rrggbb", extra "colors"), a little softened so the shading still shows.
+bool paintOf(const Json& colors, const std::string& key, RGB& out) {
+    if (!colors.is_object()) return false;
+    const auto it = colors.find(key);
+    if (it == colors.end() || !it->is_string()) return false;
+    const std::string s = it->get<std::string>();
+    if (s.size() < 7 || s[0] != '#' || s.find_first_not_of("0123456789abcdefABCDEF", 1) != std::string::npos) return false;
+    for (int i = 0; i < 3; ++i) out[static_cast<std::size_t>(i)] = 20 + 0.9 * std::stoi(s.substr(static_cast<std::size_t>(1 + 2 * i), 2), nullptr, 16);
+    return true;
+}
+
 std::vector<V3> discretize(const TopoDS_Edge& e, double deflection) {
     std::vector<V3> pts;
     try {
@@ -97,7 +109,7 @@ Scene buildScene(const features::Model& model, const RenderOptions& o) {
     // Size of the scene first, for the mesh fineness.
     std::vector<const kernel::Body*> bodies;
     for (const auto& b : model.bodies())
-        if (b.visible && !b.shape.IsNull()) {
+        if (b.visible && !o.hidden.count(b.id) && !b.shape.IsNull()) {
             bodies.push_back(&b);
             try {
                 const auto [lo, hi] = kernel::boundingBox(b);
@@ -109,6 +121,7 @@ Scene buildScene(const features::Model& model, const RenderOptions& o) {
     const double diag = sc.empty() ? 100.0 : std::max(1e-3, std::sqrt(dot(sc.hi - sc.lo, sc.hi - sc.lo)));
     const double deflection = diag * 0.0015;
 
+    const Json colors = model.document().extra("colors");
     int index = 0;
     for (const kernel::Body* orig : bodies) {
         const int bodyIndex = index++;
@@ -131,6 +144,8 @@ Scene buildScene(const features::Model& model, const RenderOptions& o) {
             const bool reversed = f.Orientation() == TopAbs_REVERSED;
             const std::string name = i <= static_cast<int>(orig->faceNames.size()) ? orig->faceNames[static_cast<std::size_t>(i - 1)] : "";
             const bool hot = wholeHot || hotRefs.count(orig->id + "|" + name) > 0;
+            RGB paint{};
+            const bool painted = paintOf(colors, orig->id + "|" + name, paint) || paintOf(colors, orig->id, paint);
             for (int k = 1; k <= tri->NbTriangles(); ++k) {
                 int n1, n2, n3;
                 tri->Triangle(k).Get(n1, n2, n3);
@@ -146,6 +161,8 @@ Scene buildScene(const features::Model& model, const RenderOptions& o) {
                 }
                 out.body = bodyIndex;
                 out.hot = hot;
+                out.painted = painted;
+                out.paint = paint;
                 sc.tris.push_back(out);
             }
         }
@@ -190,7 +207,7 @@ Scene buildScene(const features::Model& model, const RenderOptions& o) {
     }
     if (o.sketches)
         for (const auto& s : model.sketches()) {
-            if (used.count(s.id)) continue;
+            if (used.count(s.id) || o.hidden.count(s.id)) continue;
             for (const auto& [id, edge] : s.shapes.edges) {
                 if (edge.IsNull() || edge.ShapeType() != TopAbs_EDGE) continue;
                 const sketch::Curve* c = s.sketch.curve(id);
@@ -336,7 +353,7 @@ void drawTriangles(Canvas& c, const Scene& sc, const Camera& cam, int x0, int y0
         const int bx1 = std::min(x1 - 1, static_cast<int>(std::ceil(std::max({px[0], px[1], px[2]}))));
         const int by0 = std::max(y0, static_cast<int>(std::floor(std::min({py[0], py[1], py[2]}))));
         const int by1 = std::min(y1 - 1, static_cast<int>(std::ceil(std::max({py[0], py[1], py[2]}))));
-        const RGB base = t.hot ? RGB{255, 150, 60} : kPalette[t.body % 8];
+        const RGB base = t.hot ? RGB{255, 150, 60} : t.painted ? t.paint : kPalette[t.body % 8];
         for (int y = by0; y <= by1; ++y)
             for (int x = bx0; x <= bx1; ++x) {
                 const double qx = x + 0.5, qy = y + 0.5;

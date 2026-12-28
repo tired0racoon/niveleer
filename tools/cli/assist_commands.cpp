@@ -6,6 +6,7 @@
 //   niveleer-cli new <doc>                     an empty design (.mdl or .json)
 //   niveleer-cli inspect <doc|live> [--options '{"body":"f1"}']
 //   niveleer-cli apply <doc|live> <ops.json|-|'{"ops":[...]}'> [--options '{"dryRun":true,"render":"iso","png":"out.png"}']
+//   niveleer-cli report <doc|live> <print|check|render|publish> [--options '{"choices":true}']
 //   niveleer-cli render <doc|live> <out.png> [--options '{"view":"sheet"}']
 //   niveleer-cli live <tool> [out.png] [--options <json args>]   any tool on the open window
 //   niveleer-cli mcp [doc]                     MCP server on stdin/stdout
@@ -16,6 +17,7 @@
 #include "cli_command.h"
 
 #include "modeler/assist/assist.h"
+#include "modeler/assist/design_settings.h"
 #include "modeler/assist/live.h"
 #include "modeler/io/mdl.h"
 
@@ -59,6 +61,23 @@ void saveAny(const core::Document& doc, const fs::path& path) {
     }
 }
 
+// The print profiles the user made in the program (where the window keeps them).
+fs::path userProfileDir() {
+#if defined(_WIN32)
+    const char* base = std::getenv("APPDATA");
+    return base && *base ? fs::path(base) / "Niveleer" / "Niveleer" / "profiles" : fs::path();
+#else
+    const char* home = std::getenv("HOME");
+    if (!home || !*home) return {};
+#  if defined(__APPLE__)
+    return fs::path(home) / "Library" / "Application Support" / "Niveleer" / "Niveleer" / "profiles";
+#  else
+    const char* data = std::getenv("XDG_DATA_HOME");
+    return (data && *data ? fs::path(data) : fs::path(home) / ".local" / "share") / "Niveleer" / "Niveleer" / "profiles";
+#  endif
+#endif
+}
+
 class FileWorkspace final : public assist::Workspace {
 public:
     // An empty path: a scratch design that is never saved (types without a document).
@@ -72,6 +91,10 @@ public:
             stamp();
         }
         model_ = std::make_unique<features::Model>(doc_, registry_);
+        assist::DesignSettingsHost host;
+        host.profiles = [] { return print::ProfileLibrary::load({}, userProfileDir()); };
+        host.documentPath = [this] { return path_; };
+        settings_ = assist::makeDesignSettings(std::move(host));
     }
 
     std::string label() const override { return path_.empty() ? "(no document)" : path_.string(); }
@@ -88,13 +111,16 @@ public:
         saveAny(doc_, path_);
         stamp();
     }
+    std::vector<const assist::Extension*> extensions() const override { return {settings_.get()}; }
     std::string exportTo(const std::string& path, const std::string& format) override {
         const fs::path out = path;
         const std::string key = format.empty() ? out.extension().string() : format;
         sdk::IExporter* exporter = plugins_.findExporter(key);
         if (!exporter) return "No exporter for '" + key + "'";
         std::vector<pluginhost::ExportMessage> messages;
-        const bool ok = pluginhost::exportBodies(*exporter, model().bodies(), path_.stem().string(), out, "{}", messages);
+        std::vector<kernel::Body> bodies = model().bodies();
+        for (auto& b : bodies) b.visible = !hidden().count(b.id);  // as in the window
+        const bool ok = pluginhost::exportBodies(*exporter, bodies, path_.stem().string(), out, "{}", messages);
         std::string text;
         for (const auto& m : messages) text += (text.empty() ? "" : "; ") + m.text;
         return ok ? std::string() : (text.empty() ? "Export failed" : text);
@@ -116,6 +142,7 @@ private:
     std::vector<features::CommandDescriptor> commands_;
     core::Document doc_;
     std::unique_ptr<features::Model> model_;
+    std::unique_ptr<assist::Extension> settings_;
     fs::file_time_type stamp_{};
 };
 
@@ -230,6 +257,13 @@ int runRender(cli::CliContext& ctx) {
     return emit(runOn(ctx.args[1], "render", options(ctx), ctx, false), ctx, ctx.args[2]);
 }
 
+int runReport(cli::CliContext& ctx) {
+    if (ctx.args.size() < 3) return 1;
+    Json args = options(ctx);
+    args["about"] = ctx.args[2];
+    return emit(runOn(ctx.args[1], "report", args, ctx, false), ctx, {});
+}
+
 int runLive(cli::CliContext& ctx) {
     if (ctx.args.size() < 2) return 1;
     const std::string png = ctx.args.size() > 2 ? ctx.args[2] : std::string();
@@ -293,6 +327,7 @@ const cli::CliRegistrar regNew{{"new", "new <document>", &runNew, false}};
 const cli::CliRegistrar regInspect{{"inspect", "inspect <document|live> [--options <json>]", &runInspect, false}};
 const cli::CliRegistrar regApply{{"apply", "apply <document|live> <ops.json|-|json> [--options <json>]", &runApply, false}};
 const cli::CliRegistrar regRender{{"render", "render <document|live> <out.png> [--options <json>]", &runRender, false}};
+const cli::CliRegistrar regReport{{"report", "report <document|live> <print|check|render|publish> [--options <json>]", &runReport, false}};
 const cli::CliRegistrar regLive{{"live", "live <tool> [out.png] [--options <json>]", &runLive, false}};
 const cli::CliRegistrar regMcp{{"mcp", "mcp [document]", &runMcp, false}};
 const cli::CliRegistrar regSkill{{"skill", "skill [folder]   (default: ~/.claude/skills)", &runSkill, false}};
