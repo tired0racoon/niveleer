@@ -178,12 +178,12 @@ it and choose *Open* (or allow it in *System Settings > Privacy & Security*).
 
 ## AI assistants
 
-Open **Settings → AI Assistant…** and click **Install the skill** (Claude Code) or copy the MCP
-command. Then ask the assistant for a part, or select edges and ask it to round them. It edits the
-open design as undoable steps, checks its work with pictures and never opens a network port.
-Or skip the setup: the **AI** button beside the command search runs Claude Code, Codex or opencode in a tab inside the
-window, already set up for the open design; **Ask About Selection** pastes what you picked.
-Details and the edit format: [docs/ai.md](docs/ai.md).
+The **AI** button beside the command search talks to your own Claude Code, opencode or Codex (Codex is untested) beside
+the 3D view: write what you want, paste a picture, or select edges and ask to round them. Every
+edit is a card with a picture and an Undo button, and nothing outside the model is touched
+without asking. Other programs connect through MCP or a skill:
+**Settings → AI Assistant… → Use from another program**.
+See [docs/ai.md](docs/ai.md).
 
 ```sh
 niveleer-cli apply live '{"ops":[{"op":"add","type":"box","params":{"width":"40 mm"}}]}'

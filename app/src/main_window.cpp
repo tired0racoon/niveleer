@@ -2,6 +2,7 @@
 #include "main_window.h"
 #include "modeler/assist/extension.h"
 #include "modeler/assist/live.h"
+#include "ai_chat.h"
 #include "packages.h"
 #include "theme.h"
 
@@ -285,7 +286,7 @@ MainWindow::MainWindow(QWidget* parent)
     initAnalysisTools();
     initAssistant();
     initPublish();
-    initAiConsole();
+    initAiChat();
     rebuildCommandBars();  // every command is there now
 
     previewTimer_ = new QTimer(this);
@@ -331,6 +332,7 @@ MainWindow::MainWindow(QWidget* parent)
 }
 
 MainWindow::~MainWindow() {
+    if (aiChat_) aiChat_->shutdown();
     stopAssistant();  // before anything the requests use goes away
     // Plugin features and commands leave the registries while both still exist.
     plugins_.detach();
@@ -743,6 +745,7 @@ void MainWindow::refresh() {
     }
     analysisRefreshed();  // [U3b] print check, textured preview, colours
     publishRefreshed();
+    if (aiChat_) aiChat_->modelChanged();
 }
 
 void MainWindow::rebuildBrowser() {

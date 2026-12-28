@@ -234,8 +234,9 @@ bool LiveServer::start(std::string& error) {
                                      PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1,
                                      1 << 16, 1 << 16, 0, &sa);
     if (native_->pipe == INVALID_HANDLE_VALUE) {
-        error = GetLastError() == ERROR_ACCESS_DENIED ? "Another Niveleer window already serves AI assistants"
-                                                      : "Cannot open the live link (error " + std::to_string(GetLastError()) + ")";
+        const DWORD why = GetLastError();
+        error = why == ERROR_ACCESS_DENIED || why == ERROR_PIPE_BUSY ? "Another Niveleer window already serves AI assistants"
+                                                      : "Cannot open the live link (error " + std::to_string(why) + ")";
         return false;
     }
     stopping_ = false;
@@ -327,7 +328,7 @@ bool LiveServer::start(std::string& error) {
     {
         Conn probe;
         if (openClient(endpoint_, probe, 0)) {
-            error = "Another Niveleer window already serves AI assistants";
+            error = ? "Another Niveleer window already serves AI assistants";
             return false;
         }
         ::unlink(endpoint_.c_str());

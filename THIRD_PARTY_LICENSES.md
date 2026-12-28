@@ -14,7 +14,6 @@ licenses. LGPL components are linked dynamically, so users can replace them.
 | libzip | BSD-3-Clause | The `.mdl` archive format |
 | Qt Advanced Docking System | LGPL-2.1 | Panels that dock, split, tab and float; linked dynamically |
 | Manifold | Apache-2.0 | Booleans on meshes (`libs/mesh`) |
-| libvterm 0.3.3 (Paul Evans) | MIT | Terminal emulation in the terminal widget; vendored unchanged from the official release in `third_party/libvterm` (licence in `third_party/libvterm/LICENSE`) |
 
 ## Shipped as dependencies of the above
 
