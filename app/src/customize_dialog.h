@@ -23,6 +23,9 @@ class QSlider;
 namespace modeler::app {
 
 class Viewport;
+namespace ui {
+class FigureField;
+}
 
 class CustomizeDialog : public QDialog {
     Q_OBJECT
@@ -72,10 +75,9 @@ private:
     Host host_;
     bool simple_ = false;
     Viewport* view_ = nullptr;
-    QGridLayout* grid_ = nullptr;
     QCheckBox* ranges_ = nullptr;
     struct Row {
-        QLabel* label = nullptr;
+        ui::FigureField* field = nullptr;
         QSlider* slider = nullptr;
         QDoubleSpinBox* spin = nullptr;
         QLineEdit* labelEdit = nullptr;

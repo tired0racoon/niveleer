@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "plugin_dialog.h"
+#include "descriptor_ui.h"
+#include "icons.h"
+#include "panel_kit.h"
 #include "theme.h"
 
 #include <QCoreApplication>
@@ -55,6 +58,15 @@ QStringList formats(const std::vector<T*>& items) {
     return out;
 }
 
+// The picture of what a plugin brings: its first command, a renderer or file formats.
+QIcon pluginIcon(const pluginhost::PluginRecord& r) {
+    for (const auto& c : r.commands)
+        if (!c.icon.empty()) return descriptors::svgIcon(c.icon);
+    if (!r.renderers.empty()) return icons::icon("render");
+    if (!r.importers.empty() || !r.exporters.empty()) return icons::icon("import");
+    return icons::icon("plugins");
+}
+
 }  // namespace
 
 QString PluginDialog::provides(const pluginhost::PluginRecord& r) {
@@ -80,6 +92,8 @@ PluginDialog::PluginDialog(pluginhost::PluginManager& plugins, QString installDi
     list_->setColumnCount(4);
     list_->setHeaderLabels({tr("Plugin"), tr("Version"), tr("Kind"), tr("Adds")});
     list_->setRootIsDecorated(false);
+    list_->setIconSize({26, 26});
+    theme::style(list_, "QTreeView::item { padding: 4px 2px; }");
     list_->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     list_->header()->setSectionResizeMode(3, QHeaderView::Stretch);
     connect(list_, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* item, int column) {
@@ -101,19 +115,17 @@ PluginDialog::PluginDialog(pluginhost::PluginManager& plugins, QString installDi
     details_->setTextFormat(Qt::RichText);
     details_->setMinimumHeight(90);
     details_->setAlignment(Qt::AlignTop | Qt::AlignLeft);
-    theme::style(details_, "background: {panel}; border: 1px solid {border}; padding: 8px;");
+    theme::style(details_, "background: {panel}; border: 1px solid {border}; border-radius: 6px; padding: 8px;");
 
-    auto* hint = new QLabel(tr("Tick a plugin to switch it on, untick to switch it off; this takes effect at once. "
-                               "Built-in plugins can be switched off but not removed."),
-                            this);
-    hint->setWordWrap(true);
-    theme::style(hint, "color: {muted};");
+    auto* hint = new ui::HelpText(this);
+    hint->setText(tr("Tick a plugin to switch it on, untick to switch it off; this takes effect at once. "
+                               "Built-in plugins can be switched off but not removed."));
 
-    auto* installButton = new QPushButton(tr("Install from File..."), this);
+    auto* installButton = new QPushButton(icons::icon("import"), tr("Install from File..."), this);
     connect(installButton, &QPushButton::clicked, this, &PluginDialog::install);
-    removeButton_ = new QPushButton(tr("Remove"), this);
+    removeButton_ = new QPushButton(icons::icon("delete"), tr("Remove"), this);
     connect(removeButton_, &QPushButton::clicked, this, &PluginDialog::remove);
-    auto* folder = new QPushButton(tr("Open Plugin Folder"), this);
+    auto* folder = new QPushButton(icons::icon("folder"), tr("Open Plugin Folder"), this);
     connect(folder, &QPushButton::clicked, this, [this] {
         QDir().mkpath(installDir_);
         QDesktopServices::openUrl(QUrl::fromLocalFile(installDir_));
@@ -142,6 +154,7 @@ void PluginDialog::fill() {
     for (const auto& r : plugins_.plugins()) {
         auto* item = new QTreeWidgetItem(list_);
         item->setText(0, text(r.name));
+        item->setIcon(0, pluginIcon(r));
         item->setData(0, Qt::UserRole, qs(r.id));
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(0, r.enabled ? Qt::Checked : Qt::Unchecked);
