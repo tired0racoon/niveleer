@@ -241,7 +241,6 @@ void Viewport::setRenderMode(bool on) {
         viewer_->DeactivateGrid();
         for (auto& a : scenery_) context_->Erase(a, false);
         context_->SetAutomaticHilight(false);  // a highlight would show up in the picture
-        setAcceptDrops(true);
         if (!render_.timer) {
             render_.timer = new QTimer(this);
             render_.timer->setInterval(0);

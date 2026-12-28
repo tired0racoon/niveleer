@@ -7,12 +7,16 @@
 
 #include "command_panel.h"
 #include "command_search.h"
+#include "dock_layout.h"
+#include <DockWidgetTab.h>
+#include "timeline_list.h"
 #include "icons.h"
 #include "render_panel.h"
 #include "sketch_editor.h"
 #include "sketch_panel.h"
 #include "smoke_kit.h"
 #include "theme.h"
+#include "panel_kit.h"
 #include "interface_icons.h"
 #include "viewport.h"
 
@@ -20,12 +24,12 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QCoreApplication>
-#include <QDockWidget>
 #include <QElapsedTimer>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QPainter>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -636,7 +640,7 @@ void MainWindow::updateModeBar() {
 
 // ----- Browser -----
 
-QDockWidget* MainWindow::createBrowserDock() {
+QWidget* MainWindow::createBrowser() {
     browser_ = new QTreeWidget(this);
     browser_->setObjectName("browserTree");
     browser_->setHeaderHidden(true);
@@ -706,11 +710,7 @@ QDockWidget* MainWindow::createBrowserDock() {
     v->addWidget(ui_->browserFilter);
     v->addWidget(browser_, 1);
 
-    auto* dock = new QDockWidget(tr("Browser"), this);
-    dock->setObjectName("browser");
-    dock->setWidget(box);
-    addDockWidget(Qt::LeftDockWidgetArea, dock);
-    return dock;
+    return box;
 }
 
 void MainWindow::applyBrowserFilter() {
@@ -770,6 +770,106 @@ void MainWindow::smokeInterface(SmokeKit& kit) {
         kit.pump();
         if (!sketchActive()) throw std::runtime_error("the sketch did not start");
     };
+
+    kit.step("the building blocks of panels: cards, fields with drawings, states", [&] {
+        QWidget w;
+        w.resize(360, 420);
+        QVBoxLayout* v = ui::column(&w);
+        v->addWidget(ui::sectionTitle("Bed", &w));
+        auto* cards = new ui::ChoiceCards(&w);
+        auto shape = [](bool round) {
+            return [round](QPainter& p, const QRectF& r, bool active) {
+                p.setPen(active ? ui::draw::accent() : ui::draw::outline());
+                p.setBrush(active ? ui::draw::highlight() : ui::draw::body());
+                const QRectF b(r.center() - QPointF(20, 20), QSizeF(40, 40));
+                if (round) p.drawEllipse(b);
+                else p.drawRect(b);
+            };
+        };
+        cards->add("rect", "Rectangle", shape(false));
+        cards->add("round", "Round", shape(true));
+        v->addWidget(cards);
+        QString chosen;
+        connect(cards, &ui::ChoiceCards::chosen, &w, [&](const QString& id) { chosen = id; });
+        auto* edit = new QLineEdit("220", &w);
+        v->addWidget(new ui::FigureField("Width", [](QPainter& p, const QRectF& r, bool active) {
+            p.setPen(ui::draw::outline());
+            p.setBrush(ui::draw::body());
+            p.drawRect(r.adjusted(8, 0, -8, -14));
+            ui::draw::arrow(p, {r.left() + 8, r.bottom() - 6}, {r.right() - 8, r.bottom() - 6}, active ? ui::draw::accent() : ui::draw::faint());
+        }, edit, &w));
+        auto* card = new ui::StatusCard(icons::icon("box"), "Printer", &w);
+        card->setState(ui::StatusCard::State::Ready, "Ready");
+        card->setButton("Open", true);
+        v->addWidget(card);
+        v->addWidget(ui::note("A short note that explains the group and wraps in a narrow panel.", &w));
+        v->addStretch(1);
+        w.show();
+        settle(80);
+        cards->findChild<ui::ChoiceCard*>("round")->click();
+        if (chosen != "round" || cards->current() != "round") throw std::runtime_error("a click on a card chose nothing");
+        kit.shotWidget(&w, "ui-kit");
+    });
+
+    kit.step("panels dock to any side, float, come back, and the layout is saved and reset", [&] {
+        auto* m = docks_->manager();
+        ads::CDockWidget* history = m->findDockWidget("timeline");
+        ads::CDockWidget* tree = m->findDockWidget("browser");
+        if (!history || !tree) throw std::runtime_error("a panel is missing");
+        auto side = [&] {
+            const QPoint h = history->mapTo(m, history->rect().center()), v = viewport_->mapTo(m, viewport_->rect().center());
+            const QRect vr(viewport_->mapTo(m, QPoint()), viewport_->size());
+            return h.x() < vr.left() ? 'L' : h.x() > vr.right() ? 'R' : h.y() > v.y() ? 'B' : 'T';
+        };
+        auto expect = [&](char at, QListView::Flow flow, const char* what) {
+            settle(150);
+            if (side() != at) throw std::runtime_error(std::string("the history is not at the ") + what);
+            if (timeline_->flow() != flow) throw std::runtime_error(std::string("the history runs the wrong way at the ") + what);
+        };
+        expect('B', QListView::LeftToRight, "bottom");
+        const QByteArray before = m->saveState();
+        const int viewWidth = viewport_->width();
+        for (auto [area, at, flow, what] : {std::tuple{ads::RightDockWidgetArea, 'R', QListView::TopToBottom, "right"},
+                                            std::tuple{ads::LeftDockWidgetArea, 'L', QListView::TopToBottom, "left"},
+                                            std::tuple{ads::BottomDockWidgetArea, 'B', QListView::LeftToRight, "bottom"}}) {
+            history->setFloating();
+            settle(80);
+            if (!history->isFloating()) throw std::runtime_error("the history does not float");
+            m->addDockWidget(area, history);
+            expect(at, flow, what);
+            if (at == 'L') kit.shot("dock-history-left");
+        }
+        // A side splits in two: the history under the command panel.
+        m->addDockWidget(ads::BottomDockWidgetArea, history, panelDock_->dockAreaWidget());
+        settle(150);
+        if (side() != 'R' || history->mapTo(m, QPoint()).y() <= panelDock_->mapTo(m, QPoint()).y())
+            throw std::runtime_error("the right side did not split");
+        kit.shot("dock-right-split");
+        const QByteArray split = m->saveState();
+        docks_->reset();
+        expect('B', QListView::LeftToRight, "bottom after the reset");
+        if (std::abs(viewport_->width() - viewWidth) > 40) throw std::runtime_error("the reset changed the width of the view");
+        if (!m->restoreState(split) || side() != 'R') throw std::runtime_error("a saved layout does not come back");
+        if (!m->restoreState(before)) throw std::runtime_error("the first layout does not come back");
+        DockLayout::close(tree);
+        settle(80);
+        if (DockLayout::isShown(tree)) throw std::runtime_error("the tree did not close");
+        DockLayout::open(tree);
+        settle(80);
+        if (!DockLayout::isShown(tree)) throw std::runtime_error("the tree did not open again");
+        expect('B', QListView::LeftToRight, "bottom");
+        kit.shot("dock-standard");
+        if (auto* x = tree->tabWidget()->findChild<QAbstractButton*>("tabCloseButton")) {
+            const QImage img = x->grab().toImage();
+            QSet<QRgb> colours;
+            for (int i = 0; i < img.width(); ++i)
+                for (int j = 0; j < img.height(); ++j) colours << img.pixel(i, j);
+            out << "     close button: visible " << x->isVisible() << ", " << x->width() << "x" << x->height() << " at " << x->x()
+                << " of " << tree->tabWidget()->width() << ", icon " << x->iconSize().width() << " null " << x->icon().isNull()
+                << ", colours " << colours.size() << "\n";
+            if (!x->isVisible() || colours.size() < 3) throw std::runtime_error("the close button of a tab does not show");
+        }
+    });
 
     kit.step("toolbar tabs are Model, Sketch, Print, View in this order", [&] {
         const QStringList ids = tabIds();
@@ -1021,10 +1121,10 @@ void MainWindow::smokeInterface(SmokeKit& kit) {
         if (!ui_->cursorLabel->isVisible()) throw std::runtime_error("no coordinates shown while sketching");
         kit.hover(sketchEditor_->screenPos(0, 0));
         const QString a = ui_->cursorLabel->text();
-        kit.hover(sketchEditor_->screenPos(25, 10));
+        kit.hover(sketchEditor_->screenPos(20, 10));
         const QString b = ui_->cursorLabel->text();
         out << "     " << a << "  |  " << b << "\n";
-        if (a == b || !b.contains("mm") || !b.contains("25")) throw std::runtime_error("the coordinates did not follow the cursor");
+        if (a == b || !b.contains("mm") || !b.contains("20")) throw std::runtime_error("the coordinates did not follow the cursor");
     });
 
     kit.step("Look At turns the camera to the sketch plane; Section cuts there until the sketch ends", [&] {

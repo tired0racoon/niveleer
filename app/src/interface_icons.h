@@ -12,7 +12,8 @@ class QTreeWidgetItem;
 namespace modeler::app {
 
 // "show-constraints", "show-dimensions", "show-points", "snap", "look-at",
-// "section-plane", "search", "eye", "eye-off", "finish", "cancel".
+// "section-plane", "search", "eye", "eye-off", "finish", "cancel",
+// "dock-close", "dock-float", "dock-menu".
 QIcon uiIcon(const QString& name);
 
 // The eye in the second column of a browser row, and the row's text faded

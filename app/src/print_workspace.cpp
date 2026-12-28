@@ -33,7 +33,7 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
-#include <QDockWidget>
+#include "dock_layout.h"
 #include <QEasingCurve>
 #include <QIconEngine>
 #include <QMenu>
@@ -631,7 +631,7 @@ void PrintWorkspace::setActive(bool on) {
         connect(v, &Viewport::contextMenuRequested, this, &PrintWorkspace::showContextMenu, Qt::UniqueConnection);
         w_->dockStack_->setCurrentWidget(panel_);
         w_->panelDock_->setWindowTitle(pt("Print"));
-        w_->panelDock_->show();
+        DockLayout::open(w_->panelDock_);
         // The Print tab of the toolbar comes forward with the print view.
         for (int i = 0; w_->ribbon_ && i < w_->ribbon_->count(); ++i)
             if (w_->ribbon_->widget(i)->property("tabId").toString() == "Print" && w_->ribbon_->isTabVisible(i))

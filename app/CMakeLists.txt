@@ -1,4 +1,5 @@
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
+find_package(qtadvanceddocking-qt6 CONFIG REQUIRED)
 find_package(OpenCASCADE CONFIG REQUIRED)  # visualization toolkits
 qt_standard_project_setup()
 
@@ -7,7 +8,7 @@ add_subdirectory(src/terminal)
 
 qt_add_executable(modeler_app WIN32
   src/main.cpp
-  src/main_window.cpp src/main_window.h
+  src/main_window.cpp src/main_window.h src/dock_layout.cpp src/dock_layout.h src/timeline_list.cpp src/timeline_list.h src/panel_kit.cpp src/panel_kit.h
   src/viewport.cpp src/viewport.h src/viewport_sketch.cpp
   src/main_window_sketch.cpp src/main_window_project.cpp src/project_panel.cpp src/project_panel.h  src/main_window_handles.cpp src/main_window_selection.cpp src/sketch_editor.cpp src/sketch_editor.h src/sketch_panel.cpp src/sketch_panel.h
   src/command_panel.cpp src/command_panel.h src/param_diagram.cpp src/param_diagram.h
@@ -43,7 +44,7 @@ if(COMMAND modeler_enable_native_plugins)
 endif()
 target_compile_definitions(modeler_app PRIVATE MODELER_VERSION="${PROJECT_VERSION}")
 target_link_libraries(modeler_app PRIVATE
-  Qt6::Widgets Modeler::terminal
+  Qt6::Widgets ads::qtadvanceddocking-qt6 Modeler::terminal
   $<$<PLATFORM_ID:Windows>:dbghelp>
   Modeler::features Modeler::assist Modeler::io Modeler::pluginhost
   Modeler::print Modeler::analysis Modeler::mesh Modeler::gen_joints Modeler::gen_shapes Modeler::publish

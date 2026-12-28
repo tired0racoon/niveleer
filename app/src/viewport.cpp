@@ -130,6 +130,7 @@ Viewport::Viewport(QWidget* parent) : QWidget(parent) {
     setAttribute(Qt::WA_NoSystemBackground);
     setAttribute(Qt::WA_NativeWindow);
     setMouseTracking(true);
+    setAcceptDrops(true);  // textures, colours and materials dragged onto the model
     setFocusPolicy(Qt::StrongFocus);
     setMinimumSize(200, 200);
 

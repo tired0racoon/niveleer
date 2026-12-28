@@ -34,7 +34,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QColorDialog>
-#include <QDockWidget>
+#include "dock_layout.h"
 #include <QDoubleSpinBox>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -299,7 +299,7 @@ void AnalysisTools::init() {
     check->setCheckable(true);
     connect(check, &QAction::triggered, this, [this](bool on) {
         if (on) showCheck(true);
-        else checkDock_->hide();
+        else DockLayout::close(checkDock_);
     });
     QAction* heat = make("analysis:heatmap", tr("Heat Map"), "Heat Map",
                          tr("Colour the model where the print check finds problems"));
@@ -310,7 +310,7 @@ void AnalysisTools::init() {
     textures->setCheckable(true);
     connect(textures, &QAction::triggered, this, [this](bool on) {
         if (on) showTextures();
-        else texDock_->hide();
+        else DockLayout::close(texDock_);
     });
     QAction* colour = make("texture:color", tr("Colour..."), "Colour...",
                            tr("Colour the picked faces or bodies (exported to 3MF)"));
@@ -343,15 +343,11 @@ void AnalysisTools::init() {
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setWidget(panel_);
-    checkDock_ = new QDockWidget(tr("Print Check"), w_);
-    checkDock_->setObjectName("printCheck");
-    checkDock_->setWidget(scroll);
-    checkDock_->setMinimumWidth(320);
-    w_->addDockWidget(Qt::RightDockWidgetArea, checkDock_);
-    w_->tabifyDockWidget(w_->panelDock_, checkDock_);
-    checkDock_->hide();
-    connect(checkDock_, &QDockWidget::visibilityChanged, this, [this](bool visible) {
-        actions_["analysis:check"]->setChecked(checkDock_->isVisible());
+    scroll->setMinimumWidth(320);
+    checkDock_ = w_->docks_->add(scroll, "printCheck", tr("Print Check"), DockLayout::Place::Tab, w_->panelDock_);
+    DockLayout::close(checkDock_);
+    connect(checkDock_, &ads::CDockWidget::visibilityChanged, this, [this](bool visible) {
+        actions_["analysis:check"]->setChecked(DockLayout::isOpen(checkDock_));
         if (visible && reportStale_) scheduleCheck(50);
         if (!visible) clearFocus();
     });
@@ -375,7 +371,7 @@ void AnalysisTools::init() {
         panel_->setChecks(checks);
     }
     connect(panel_, &AnalysisPanel::runRequested, this, &AnalysisTools::runCheckNow);
-    connect(panel_, &AnalysisPanel::closeRequested, checkDock_, &QDockWidget::hide);
+    connect(panel_, &AnalysisPanel::closeRequested, this, [this] { DockLayout::close(checkDock_); });
     connect(panel_, &AnalysisPanel::checkToggled, this, [this](const std::string& id, bool on) {
         Json extra = analysisExtra();
         Json& checks = extra["checks"];
@@ -407,7 +403,7 @@ void AnalysisTools::init() {
     connect(panel_, &AnalysisPanel::heatMapChanged, this, &AnalysisTools::setHeatMap);
     // A command or a sketch needs the command panel in front.
     connect(w_->dockStack_, &QStackedWidget::currentChanged, this, [this](int) {
-        if (w_->commandActive() || w_->sketchActive()) w_->panelDock_->raise();
+        if (w_->commandActive() || w_->sketchActive()) DockLayout::open(w_->panelDock_);
         updateDepthHandle();
     });
 
@@ -418,15 +414,11 @@ void AnalysisTools::init() {
     texScroll->setFrameShape(QFrame::NoFrame);
     texScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     texScroll->setWidget(texPanel_);
-    texDock_ = new QDockWidget(tr("Textures"), w_);
-    texDock_->setObjectName("textures");
-    texDock_->setWidget(texScroll);
-    texDock_->setMinimumWidth(320);
-    w_->addDockWidget(Qt::RightDockWidgetArea, texDock_);
-    w_->tabifyDockWidget(w_->panelDock_, texDock_);
-    texDock_->hide();
-    connect(texDock_, &QDockWidget::visibilityChanged, this, [this] {
-        actions_["texture:panel"]->setChecked(texDock_->isVisible());
+    texScroll->setMinimumWidth(320);
+    texDock_ = w_->docks_->add(texScroll, "textures", tr("Textures"), DockLayout::Place::Tab, w_->panelDock_);
+    DockLayout::close(texDock_);
+    connect(texDock_, &ads::CDockWidget::visibilityChanged, this, [this] {
+        actions_["texture:panel"]->setChecked(DockLayout::isOpen(texDock_));
         updateDepthHandle();
     });
     texturer_ = new BackgroundTask(this);
@@ -469,7 +461,7 @@ void AnalysisTools::init() {
         w_->viewport_->setSelectionFilter(SelectionFilter::Auto);
         w_->viewport_->setSelection({PickedItem{bodyId, face, kernel::findByName(*b, face), PickKind::Face}});
     });
-    connect(texPanel_, &TexturePanel::closeRequested, texDock_, &QDockWidget::hide);
+    connect(texPanel_, &TexturePanel::closeRequested, this, [this] { DockLayout::close(texDock_); });
 
     connect(w_->viewport_, &Viewport::selectionChanged, this, &AnalysisTools::selectionChanged);
     connect(w_->viewport_, &Viewport::handleDragged, this, [this](const QString& key, double value) {
@@ -575,13 +567,12 @@ AnalysisTools::Effective AnalysisTools::effectiveSettings() const {
     return e;
 }
 
-bool AnalysisTools::checkWanted() const { return (checkDock_ && checkDock_->isVisible()) || heatOn_; }
+bool AnalysisTools::checkWanted() const { return DockLayout::isOpen(checkDock_) || heatOn_; }
 
 void AnalysisTools::scheduleCheck(int delayMs) { debounce_->start(delayMs); }
 
 void AnalysisTools::showCheck(bool run) {
-    checkDock_->show();
-    checkDock_->raise();
+    DockLayout::open(checkDock_);
     if (run && (reportStale_ || !haveReport_)) scheduleCheck(0);
 }
 
@@ -921,8 +912,7 @@ std::vector<std::string> AnalysisTools::pickedBodies() const {
 }
 
 void AnalysisTools::showTextures() {
-    texDock_->show();
-    texDock_->raise();
+    DockLayout::open(texDock_);
     selectionChanged();
 }
 
@@ -1170,7 +1160,7 @@ void AnalysisTools::updateDepthHandle() {
         return;
     }
     std::optional<Viewport::DragHandle> handle;
-    if (texDock_ && texDock_->isVisible()) {
+    if (texDock_ && DockLayout::isOpen(texDock_)) {
         const auto textures = mesh::readTextures(w_->doc_);
         for (const auto& [b, f] : pickedFaces()) {
             auto t = textures.find(b + "|" + f);
@@ -1574,7 +1564,7 @@ void MainWindow::smokeAnalysis(SmokeKit& kit) {
         });
         if (model_.hasErrors()) throw std::runtime_error("the shell failed");
         actions_["analysis:check"]->trigger();
-        if (!tools.checkDock()->isVisible()) throw std::runtime_error("the check panel did not open");
+        if (!DockLayout::isOpen(tools.checkDock())) throw std::runtime_error("the check panel did not open");
         wait("the print check");
         if (!tools.hasReport()) throw std::runtime_error("no report");
         out << "     issues: " << tools.report().issues.size() << ", thin walls: " << issuesOf("thin_walls") << "\n";
@@ -1690,10 +1680,10 @@ void MainWindow::smokeAnalysis(SmokeKit& kit) {
         modified_ = false;
         newDocument();
         actions_["analysis:check"]->setChecked(false);
-        tools.checkDock()->hide();
+        DockLayout::close(tools.checkDock());
         runCommand("Box", [&] { doc_.addFeature("box", {{"width", "30"}, {"depth", "30"}, {"height", "10"}}); });
         actions_["texture:panel"]->trigger();
-        if (!tools.textureDock()->isVisible()) throw std::runtime_error("the textures panel did not open");
+        if (!DockLayout::isOpen(tools.textureDock())) throw std::runtime_error("the textures panel did not open");
         viewport_->setStandardView(V3d_XposYnegZpos);
         viewport_->fitAll();
         kit.pump();
@@ -1766,7 +1756,7 @@ void MainWindow::smokeAnalysis(SmokeKit& kit) {
         if (!mesh::bodyColor(doc_.extra(mesh::kColorsExtra), body.id)) throw std::runtime_error("no body colour");
         tools.applyColor({{body.id, side}}, {body.id}, QColor());
         if (mesh::bodyColor(doc_.extra(mesh::kColorsExtra), body.id)) throw std::runtime_error("the colour did not clear");
-        tools.textureDock()->hide();
+        DockLayout::close(tools.textureDock());
         wait("idle");
     });
 

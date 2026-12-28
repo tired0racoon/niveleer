@@ -48,6 +48,16 @@ command-line tool links them directly.
 - **Fit clearance**: every fit reads the feature's `clearance`, else the document
   parameter `fit_clearance`, else 0.2 mm per side. The tolerance test piece sets it.
 
+## Window
+
+- **Panels** dock through `DockLayout` (`app/src/dock_layout.h`, Qt Advanced Docking
+  System). The 3D view is the centre; every panel can go to any side, split it, share tabs
+  or float. The arrangement is saved when the window closes; *View > Panels > Reset the
+  Layout* brings back the standard one. Raise `kLayoutVersion` when a panel is added.
+- **Building blocks** of panels and dialogs are in `app/src/panel_kit.h`.
+- **Self-test**: `scripts/smoke.sh both <dir>` runs the window through its paces in parts,
+  side by side, and saves pictures.
+
 ## Document model
 
 - **Feature**: `{ id, type, params (JSON), references (stable names), suppressed }`. It

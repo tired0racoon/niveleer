@@ -23,7 +23,7 @@
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
-#include <QDockWidget>
+#include "dock_layout.h"
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QHBoxLayout>
@@ -757,19 +757,13 @@ void MainWindow::initAiConsole() {
 #endif
     };
     host.raise = [this] {
-        aiConsoleDock_->show();
-        aiConsoleDock_->raise();
+        DockLayout::open(aiConsoleDock_);
     };
     host.message = [this](const QString& m) { statusBar()->showMessage(m, 8000); };
     aiConsole_ = new AiConsole(std::move(host), this);
-    aiConsoleDock_ = new QDockWidget(tr("AI Console"), this);
-    aiConsoleDock_->setObjectName("aiConsoleDock");
-    aiConsoleDock_->setWidget(aiConsole_);
-    aiConsoleDock_->setMinimumHeight(180);
-    aiConsole_->setMinimumWidth(460);  // a terminal narrower than ~60 columns wraps every line
-    addDockWidget(Qt::BottomDockWidgetArea, aiConsoleDock_);
-    aiConsoleDock_->hide();
-    connect(aiConsoleDock_, &QDockWidget::visibilityChanged, this, [this](bool visible) {
+    aiConsoleDock_ = docks_->add(aiConsole_, "assistant", tr("AI Console"), DockLayout::Place::Right, nullptr, 420);
+    DockLayout::close(aiConsoleDock_);
+    connect(aiConsoleDock_, &ads::CDockWidget::visibilityChanged, this, [this](bool visible) {
         if (visible) aiConsole_->refreshState();
     });
 
@@ -796,8 +790,7 @@ void MainWindow::initAiConsole() {
 
 void MainWindow::showAiConsole() {
     if (!aiConsoleDock_) return;
-    aiConsoleDock_->show();
-    aiConsoleDock_->raise();
+    DockLayout::open(aiConsoleDock_);
     aiConsole_->refreshState();
 }
 
@@ -810,7 +803,7 @@ void MainWindow::smokeAiConsole(SmokeKit& kit) {
         viewport_->fitAll();
         showAiConsole();
         kit.pump();
-        if (!aiConsoleDock_->isVisible()) throw std::runtime_error("the dock did not open");
+        if (!DockLayout::isOpen(aiConsoleDock_)) throw std::runtime_error("the dock did not open");
         for (AiClient c : kClients)
             out << "     " << clientName(c) << ": "
                 << (AiConsole::programFor(c).isEmpty() ? QString("not installed") : AiConsole::programFor(c)) << "\n";
@@ -911,7 +904,7 @@ void MainWindow::smokeAiConsole(SmokeKit& kit) {
             AiConsole::setDefaultClient(keepDefault);
         }
         kit.pump();
-        aiConsoleDock_->hide();
+        DockLayout::close(aiConsoleDock_);
         viewport_->clearSelection();
     });
 }

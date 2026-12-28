@@ -1,6 +1,6 @@
 ---
 name: niveleer-visual-guidance
-description: "Use when adding or changing a Niveleer command, parameter, generator or panel, so that building a model is understandable without reading a manual. Requires a schematic drawing beside every size field, a live preview, a hint with the mouse workflow, a picture-based icon and plain-language errors. Covers app/src/param_diagram.cpp, command hints, icons drawn in code and how to check them in screenshots."
+description: "Use when adding or changing any part of the Niveleer interface: a command, parameter, generator, panel, dialog, settings page or toolbar group. The picture says it first, the text confirms it. Requires picture cards for choices, a state card for connections and devices, and a schematic drawing beside every size field, a live preview, a hint with the mouse workflow, a picture-based icon and plain-language errors. Covers app/src/panel_kit.h, app/src/param_diagram.cpp, command hints, icons drawn in code and how to check them in screenshots."
 ---
 
 # Graphics that explain the model
@@ -43,6 +43,30 @@ parameter brings its graphics with it, in the same change.
    the face beside the edge is only 10 mm wide". Not a kernel message. Add the wording in
    `app/src/error_text.cpp`.
 
+## Panels, dialogs and settings: the picture first
+
+The same rule holds outside commands. In any window the user should recognise every
+parameter and every operation by looking, and read only to confirm.
+
+- **Build from `app/src/panel_kit.h`**, never from bare forms:
+  - `ui::FigureField` for a value: a drawing of what it measures, caption, editor;
+  - `ui::ChoiceCards` for a choice of up to about six: a picture per option instead of a
+    combo box or radio buttons;
+  - `ui::StatusCard` for a connection, program or device: icon, name, coloured state, one
+    button. The user sees what works and what to press, not a command line to copy;
+  - `ui::sectionTitle`, `ui::note`, `ui::makePrimary` (one per panel), `ui::column`.
+- **Fields are as wide as their content**: numbers `kNumberWidth`, a form at most
+  `kColumnWidth`, however wide the panel. A panel works from 300 px without cutting text.
+- **Text is short**: one sentence at the top at most. Explanations go to the tooltip.
+  Technical strings (paths, JSON, commands) stay behind "More" or a Copy button.
+- **One icon style**: solid two-tone shapes. The grey part is the material, the accent
+  shows what the command does. No thin line icons for commands.
+- **One place per command**: tabs and menus follow the stages Model, Parts, Print, Show,
+  View. A command does not appear twice on the same screen.
+- **Panels** are added through `DockLayout` (`app/src/dock_layout.h`), so they dock, split,
+  tab, float and are remembered.
+- **An empty panel says what to do next**, with the button that does it.
+
 ## Style
 
 - Colours come from the theme (`theme::color(Role::...)`, or tokens such as `{accent}`
@@ -61,9 +85,9 @@ its Russian translation in `app/i18n/*_ru.ts` in the same change
 ## How to check
 
 - Run the smoke test with screenshots and look at them:
-  `MODELER_SMOKE_SHOTS=<dir> build/windows-msvc/bin/niveleer.exe --smoke-test`.
+  `scripts/smoke.sh both <dir>` (or one part: `scripts/smoke.sh both <dir> interface`).
   - It writes `param-diagrams.png`, a sheet of every drawing, and `hole-diagrams.png`.
   - Add a `shotWidget(panel_, "...")` for a new command's panel.
-- Check both themes: run again with `NIVELEER_THEME=dark`.
+- Check both themes, the Russian texts, and a panel 300 px wide.
 - Read the drawing at its real size (92×58 px). If the highlighted dimension is not the
   first thing the eye finds, simplify the drawing.

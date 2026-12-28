@@ -16,7 +16,6 @@
 #include <QAction>
 #include <QApplication>
 #include <QCoreApplication>
-#include <QDockWidget>
 #include <QFrame>
 #include <QLayout>
 #include <QStatusBar>

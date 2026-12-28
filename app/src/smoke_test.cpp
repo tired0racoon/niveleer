@@ -104,7 +104,15 @@ int MainWindow::runSmokeTest() {
         QDir().mkpath(shotDir);
         w->grab().save(shotDir + "/" + name + ".png");
     };
+    // NIVELEER_SMOKE_PARTS=interface,print runs only those parts; each part starts
+    // on its own, so several copies can run side by side (scripts/smoke.sh).
+    const QStringList parts = qEnvironmentVariable("NIVELEER_SMOKE_PARTS").split(',', Qt::SkipEmptyParts);
+    QString part = "core";
+    auto wanted = [&](const char* name) { return parts.isEmpty() || parts.contains(QLatin1String(name)); };
+    int ran = 0;
     auto step = [&](const QString& name, const std::function<void()>& fn) {
+        if (!parts.isEmpty() && !parts.contains(part)) return;
+        ++ran;
         const int before = unhandledErrorCount();
         try {
             fn();
@@ -1624,6 +1632,7 @@ int MainWindow::runSmokeTest() {
         newDocument();
     });
 
+    part = "render";
     step("render mode draws the model in the view on the graphics card, and gives it materials", [&] {
         runCommand("Box", [&] { doc_.addFeature("box", {{"width", "40"}, {"depth", "30"}, {"height", "20"}}); });
         runCommand("Cylinder", [&] { doc_.addFeature("cylinder", {{"radius", "8"}, {"height", "40"}}); });
@@ -1866,6 +1875,7 @@ int MainWindow::runSmokeTest() {
         newDocument();
     });
 
+    part = "core2";
     step("command fields show what they measure", [&] {
         // Every drawing paints, in both themes' colours, without throwing.
         const auto all = diagrams::all();
@@ -1937,16 +1947,25 @@ int MainWindow::runSmokeTest() {
         kit.drag = [&](Qt::MouseButton b, QPointF from, QPointF to, Qt::KeyboardModifiers m) { drag(b, from, to, m); };
         kit.center = center;
         kit.out = &out;
-        smokeInterface(kit);
-        smokePrint(kit);
-        smokeCommands(kit);
-        smokeAnalysis(kit);
-        smokeAssistant(kit);
-        smokePublish(kit);
-        smokeAiConsole(kit);
-        smokeTerminal(kit);
+        part = "interface";
+        if (wanted("interface")) smokeInterface(kit);
+        part = "print";
+        if (wanted("print")) smokePrint(kit);
+        part = "commands";
+        if (wanted("commands")) smokeCommands(kit);
+        part = "analysis";
+        if (wanted("analysis")) smokeAnalysis(kit);
+        part = "assistant";
+        if (wanted("assistant")) smokeAssistant(kit);
+        part = "publish";
+        if (wanted("publish")) smokePublish(kit);
+        part = "ai";
+        if (wanted("ai")) smokeAiConsole(kit);
+        part = "terminal";
+        if (wanted("terminal")) smokeTerminal(kit);
     }
 
+    part = "parts";
     step("purchased parts: a screw on the picked face and a T-slot profile, named for the parts list", [&] {
         modified_ = false;
         newDocument();
@@ -2068,6 +2087,11 @@ int MainWindow::runSmokeTest() {
         newDocument();
     });
 
+    if (!ran) {
+        ++failures;
+        out << "FAIL no step matches NIVELEER_SMOKE_PARTS\n";
+    }
+    out << "     " << ran << " steps\n";
     out << (failures ? "SMOKE TEST FAILED: " + QString::number(failures) + " failure(s)\n" : "SMOKE TEST PASSED\n");
     out.flush();
     return failures;

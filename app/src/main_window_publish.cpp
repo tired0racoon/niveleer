@@ -10,7 +10,7 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDir>
-#include <QDockWidget>
+#include "dock_layout.h"
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -43,14 +43,9 @@ namespace modeler::app {
 
 void MainWindow::initPublish() {
     publish_ = new PublishPanel(this);
-    publishDock_ = new QDockWidget(tr("Publish"), this);
-    publishDock_->setObjectName("publishDock");
-    publishDock_->setWidget(publish_);
-    publishDock_->setMinimumWidth(420);
-    addDockWidget(Qt::RightDockWidgetArea, publishDock_);
-    tabifyDockWidget(panelDock_, publishDock_);
-    publishDock_->hide();
-    connect(publishDock_, &QDockWidget::visibilityChanged, this, [this](bool visible) {
+    publishDock_ = docks_->add(publish_, "publishDock", tr("Publish"), DockLayout::Place::Tab, panelDock_);
+    DockLayout::close(publishDock_);
+    connect(publishDock_, &ads::CDockWidget::visibilityChanged, this, [this](bool visible) {
         if (visible) publish_->activate();
         else publish_->flush();
     });
@@ -63,8 +58,7 @@ void MainWindow::showPublishPanel() {
     if (!publishDock_) return;
     if (sketchActive()) finishSketch();
     endCommand();
-    publishDock_->show();
-    publishDock_->raise();
+    DockLayout::open(publishDock_);
     publish_->activate();
 }
 
@@ -107,7 +101,7 @@ void MainWindow::smokePublish(SmokeKit& kit) {
         });
         showPublishPanel();
         kit.pump();
-        if (!publishDock_->isVisible()) throw std::runtime_error("the publication panel did not open");
+        if (!DockLayout::isOpen(publishDock_)) throw std::runtime_error("the publication panel did not open");
         PublishPanel& p = *publish_;
         p.setTarget("printables");
         p.setFieldText("title", "Smoke Test Bracket");
@@ -280,7 +274,7 @@ void MainWindow::smokePublish(SmokeKit& kit) {
         undo_.undo();
         refresh();
         modified_ = false;
-        publishDock_->hide();
+        DockLayout::close(publishDock_);
         newDocument();
     });
 }

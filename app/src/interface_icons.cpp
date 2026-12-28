@@ -60,6 +60,7 @@ public:
         const int s = std::min(size.width(), size.height());
         return {s, s};
     }
+    bool isNull() override { return false; }  // without it buttons that ask treat the icon as missing
     QIconEngine* clone() const override { return new LineEngine(draw_); }
 
 private:
@@ -103,6 +104,24 @@ const QHash<QString, Draw>& drawings() {
          [](QPainter& p) {
              p.setPen(line(theme::color(theme::Role::Success), 7));
              p.drawPolyline(QPolygonF({QPointF(12, 34), QPointF(26, 48), QPointF(52, 18)}));
+         }},
+        {"dock-close",
+         [](QPainter& p) {
+             p.setPen(line(soft(), 6));
+             p.drawLine(QPointF(14, 14), QPointF(50, 50));
+             p.drawLine(QPointF(50, 14), QPointF(14, 50));
+         }},
+        {"dock-float",
+         [](QPainter& p) {
+             p.setPen(line(soft(), 5));
+             p.setBrush(Qt::NoBrush);
+             p.drawRect(QRectF(8, 22, 34, 34));
+             p.drawPolyline(QPolygonF({QPointF(24, 22), QPointF(24, 8), QPointF(56, 8), QPointF(56, 40), QPointF(42, 40)}));
+         }},
+        {"dock-menu",
+         [](QPainter& p) {
+             p.setPen(line(soft(), 7));
+             p.drawPolyline(QPolygonF({QPointF(12, 24), QPointF(32, 44), QPointF(52, 24)}));
          }},
         {"cancel",
          [](QPainter& p) {

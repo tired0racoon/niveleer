@@ -6,6 +6,8 @@
 
 #include "brand.h"
 #include "command_panel.h"
+#include "dock_layout.h"
+#include "timeline_list.h"
 #include "descriptor_ui.h"
 #include "sketch_editor.h"
 #include "sketch_panel.h"
@@ -39,7 +41,7 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QCoreApplication>
-#include <QDockWidget>
+#include <QShowEvent>
 #include <QFileDialog>
 #include <QElapsedTimer>
 #include <QFileInfo>
@@ -249,7 +251,7 @@ MainWindow::MainWindow(QWidget* parent)
           if (level >= sdk::LogLevel::Warning) statusBar()->showMessage(qs(msg), 8000);
       }) {
     viewport_ = new Viewport(this);
-    setCentralWidget(viewport_);
+    docks_ = new DockLayout(this, viewport_);
     viewport_->setEmptyHint(tr("Start by creating a body: Box, Cylinder or Sphere on the toolbar above"));
     setIconSize(QSize(24, 24));
 
@@ -283,6 +285,17 @@ MainWindow::MainWindow(QWidget* parent)
     initAssistant();
     initPublish();
     initAiConsole();
+    for (QAction* a : menuBar()->actions())
+        if (a->menu() && a->text() == tr("&View")) {
+            // Filled when opened: panels may come later.
+            auto* panels = new QMenu(tr("&Panels"), a->menu());
+            connect(panels, &QMenu::aboutToShow, this, [this, panels] {
+                panels->clear();
+                docks_->fillMenu(panels);
+            });
+            a->menu()->addSeparator();
+            a->menu()->addMenu(panels);
+        }
 
     previewTimer_ = new QTimer(this);
     previewTimer_->setSingleShot(true);
@@ -322,6 +335,7 @@ MainWindow::MainWindow(QWidget* parent)
     statusBar()->addPermanentWidget(navHint_);
 
     resize(1400, 900);
+    docks_->restoreWindow();
     refresh();
 }
 
@@ -612,8 +626,7 @@ void MainWindow::createActions() {
 // createToolbar(), toolbarTabTitle() and addToolbarGroup() are in main_window_ui.cpp.
 
 void MainWindow::createDocks() {
-    QDockWidget* browserDock = createBrowserDock();  // main_window_ui.cpp
-
+    using Place = DockLayout::Place;
     projectPanel_ = new ProjectPanel(this);
     connect(projectPanel_, &ProjectPanel::openRequested, this, &MainWindow::openDesign);
     connect(projectPanel_, &ProjectPanel::newDesignRequested, this, &MainWindow::newProjectDesign);
@@ -638,22 +651,12 @@ void MainWindow::createDocks() {
         designVersion_ = 0;
         setModified(true);
     });
-    auto* projectDock = new QDockWidget(tr("Project"), this);
-    projectDock->setObjectName("project");
-    projectDock->setWidget(projectPanel_);
-    addDockWidget(Qt::LeftDockWidgetArea, projectDock);
-    splitDockWidget(projectDock, browserDock, Qt::Vertical);
+    auto* projectDock = docks_->add(projectPanel_, "project", tr("Project"), Place::Left, nullptr, 290);
+    docks_->add(createBrowser(), "browser", tr("Browser"), Place::Below, projectDock);
     projectPanel_->setCurrent({}, 0, false);
 
-    timeline_ = new QListWidget(this);
-    timeline_->setViewMode(QListView::IconMode);
-    timeline_->setFlow(QListView::LeftToRight);
-    timeline_->setWrapping(false);
-    timeline_->setMovement(QListView::Static);
-    timeline_->setIconSize(QSize(30, 30));
-    timeline_->setGridSize(QSize(86, 60));
-    timeline_->setFixedHeight(84);
-    timeline_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    timeline_ = new TimelineList(this);
+    timeline_->setEmptyHint(tr("Every operation appears here. Double-click one to change it."));
     timeline_->setContextMenuPolicy(Qt::CustomContextMenu);
     theme::style(timeline_, "QListWidget { background: {panel}; }");
     connect(timeline_, &QListWidget::customContextMenuRequested, this, &MainWindow::showTimelineMenu);
@@ -661,10 +664,6 @@ void MainWindow::createDocks() {
         const std::string fid = item->data(kFeatureIdRole).toString().toStdString();
         if (!fid.empty()) editFeature(fid);
     });
-    auto* timelineDock = new QDockWidget(tr("Timeline"), this);
-    timelineDock->setObjectName("timeline");
-    timelineDock->setWidget(timeline_);
-    addDockWidget(Qt::BottomDockWidgetArea, timelineDock);
 
     panel_ = new CommandPanel(this);
     panel_->setBodyNamer([this](const std::string& id) { return objectName(id); });
@@ -759,15 +758,13 @@ void MainWindow::createDocks() {
         });
         dockStack_->addWidget(renderPanel_);
     }
-    // The panel stays open with a fixed width: starting or ending a command
-    // swaps its page and never resizes the view (which shifted the model).
-    panelDock_ = new QDockWidget(tr("Command"), this);
-    panelDock_->setObjectName("command");
-    panelDock_->setWidget(dockStack_);
-    panelDock_->setFeatures(QDockWidget::DockWidgetMovable);
+    // The panel stays open and keeps the width the user gave it: starting or
+    // ending a command swaps its page and never resizes the view (which
+    // shifted the model).
     dockStack_->setMinimumWidth(300);
-    dockStack_->setMaximumWidth(340);
-    addDockWidget(Qt::RightDockWidgetArea, panelDock_);
+    panelDock_ = docks_->add(dockStack_, "command", tr("Command"), Place::Right, nullptr, 340);
+    DockLayout::setPermanent(panelDock_);
+    docks_->add(timeline_, "timeline", tr("Timeline"), Place::Bottom, nullptr, 116);
     showIdlePanel();
 }
 
@@ -1120,8 +1117,7 @@ void MainWindow::startCommand(const std::string& type, const Json& params, const
     }
     dockStack_->setCurrentWidget(panel_);
     panelDock_->setWindowTitle(tr("Command"));
-    panelDock_->show();
-    panelDock_->raise();
+    DockLayout::open(panelDock_);
     panel_->start(title, icons::featureIcon(type), commandHint(type), params);
     updatePreview();  // handles and preview right away, not after the typing delay
 }
@@ -1775,7 +1771,7 @@ void MainWindow::enterRender() {
     refreshSceneExtras();  // sketches and helpers are not part of the picture
     dockStack_->setCurrentWidget(renderPanel_);
     panelDock_->setWindowTitle(tr("Render"));
-    panelDock_->show();
+    DockLayout::open(panelDock_);
     renderPanel_->activate();
     actions_["render"]->setChecked(true);
     statusBar()->showMessage(tr("Render mode: orbit and zoom as usual, the picture refines when the view is still. "
@@ -1874,8 +1870,25 @@ int MainWindow::renderSetToFiles(const QString& design, const QString& outDir, c
 }
 
 void MainWindow::closeEvent(QCloseEvent* e) {
-    if (confirmDiscard()) e->accept();
-    else e->ignore();
+    if (!confirmDiscard()) {
+        e->ignore();
+        return;
+    }
+    if (layoutReady_) docks_->save();
+    e->accept();
+}
+
+void MainWindow::showEvent(QShowEvent* e) {
+    QMainWindow::showEvent(e);
+    if (layoutReady_) return;
+    layoutReady_ = true;
+    docks_->finish();  // needs the real sizes, known once the window shows
+}
+
+QMenu* MainWindow::createPopupMenu() {
+    auto* menu = new QMenu(this);
+    docks_->fillMenu(menu);
+    return menu;
 }
 
 void MainWindow::setLanguage(const QString& code) {

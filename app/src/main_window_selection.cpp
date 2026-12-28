@@ -13,7 +13,7 @@
 #include <TopExp_Explorer.hxx>
 
 #include <QAction>
-#include <QDockWidget>
+#include "dock_layout.h"
 #include <QGridLayout>
 #include <QLabel>
 #include <QStackedWidget>
@@ -60,7 +60,7 @@ void MainWindow::showIdlePanel() {
     if (!selectionPanel_) return;
     dockStack_->setCurrentWidget(selectionPanel_);
     panelDock_->setWindowTitle(tr("Selection"));
-    panelDock_->show();
+    if (panelDock_->isClosed()) DockLayout::open(panelDock_);
     updateSelectionPanel();
 }
 

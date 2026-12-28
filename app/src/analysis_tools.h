@@ -23,7 +23,9 @@
 #include <vector>
 
 class QAction;
-class QDockWidget;
+namespace ads {
+class CDockWidget;
+}
 class QMenu;
 class QTimer;
 
@@ -58,7 +60,7 @@ public:
     void setHeatMap(bool on, const std::string& checkId);
     void highlightIssue(int issue, bool go);
     AnalysisPanel* checkPanel() const { return panel_; }
-    QDockWidget* checkDock() const { return checkDock_; }
+    ads::CDockWidget* checkDock() const { return checkDock_; }
 
     // ----- Textures and colours -----
     void showTextures();
@@ -67,7 +69,7 @@ public:
     // An invalid colour removes the colour.
     void applyColor(const std::vector<FaceRef>& faces, const std::vector<std::string>& bodies, const QColor& color);
     TexturePanel* texturePanel() const { return texPanel_; }
-    QDockWidget* textureDock() const { return texDock_; }
+    ads::CDockWidget* textureDock() const { return texDock_; }
 
     // ----- Customize -----
     CustomizeDialog* openCustomize(bool simple);
@@ -119,7 +121,7 @@ private:
 
     // Print check.
     AnalysisPanel* panel_ = nullptr;
-    QDockWidget* checkDock_ = nullptr;
+    ads::CDockWidget* checkDock_ = nullptr;
     BackgroundTask* checker_ = nullptr;
     QTimer* debounce_ = nullptr;
     QTimer* busyTick_ = nullptr;
@@ -134,7 +136,7 @@ private:
 
     // Textures and colours.
     TexturePanel* texPanel_ = nullptr;
-    QDockWidget* texDock_ = nullptr;
+    ads::CDockWidget* texDock_ = nullptr;
     BackgroundTask* texturer_ = nullptr;
     struct TexturedBody {
         TopoDS_Shape shape;

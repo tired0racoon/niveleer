@@ -22,9 +22,12 @@ class QAction;
 class QActionGroup;
 class QTabWidget;
 class QDialog;
-class QDockWidget;
+namespace ads {
+class CDockWidget;
+}
 class QLabel;
-class QListWidget;
+class QMenu;
+
 class QStackedWidget;
 class QTimer;
 class QToolBar;
@@ -38,6 +41,8 @@ class LiveServer;
 namespace modeler::app {
 
 class CommandPanel;
+class DockLayout;
+class TimelineList;
 class SketchEditor;
 class RenderPanel;
 class ProjectPanel;
@@ -78,6 +83,8 @@ public:
 
 protected:
     void closeEvent(QCloseEvent* e) override;
+    void showEvent(QShowEvent* e) override;
+    QMenu* createPopupMenu() override;  // the panels, never the toolbar
 
 private:
     // UI construction
@@ -97,7 +104,7 @@ private:
     enum class GroupStyle { Big, Icons, Rows };
     QWidget* addToolbarItems(const QString& tab, const QString& title, const QList<QList<QAction*>>& items,
                              GroupStyle style);
-    QDockWidget* createBrowserDock();   // filter field and tree with an eye on every row
+    QWidget* createBrowser();   // filter field and tree with an eye on every row
     void applyBrowserFilter();
     void sketchSessionChanged(bool active);
     // Hides groups whose commands are all hidden, the separators next to
@@ -279,6 +286,8 @@ private:
     } sketchSession_;
     SketchEditor* sketchEditor_ = nullptr;
     SketchPanel* sketchPanel_ = nullptr;
+    DockLayout* docks_ = nullptr;        // every panel around the view (dock_layout.h)
+    bool layoutReady_ = false;
     QStackedWidget* dockStack_ = nullptr;
     bool sectionFlip_ = false;
 
@@ -322,10 +331,10 @@ private:
     bool genCuts_ = false;                 // the running command removes material from the face's body
     std::shared_ptr<class ViewportTool> genTool_;  // clicks and drags on the face (position)
     // ----- end [U3a] -----
-    QDockWidget* panelDock_ = nullptr;
+    ads::CDockWidget* panelDock_ = nullptr;
     QTimer* previewTimer_ = nullptr;
     QTreeWidget* browser_ = nullptr;
-    QListWidget* timeline_ = nullptr;
+    TimelineList* timeline_ = nullptr;
     QLabel* navHint_ = nullptr;
     QActionGroup* filterGroup_ = nullptr;
     std::map<QString, QAction*> actions_;
@@ -376,7 +385,7 @@ private:
     QString consoleLiveEndpoint();
     void smokeAiConsole(SmokeKit& kit);
     class AiConsole* aiConsole_ = nullptr;
-    QDockWidget* aiConsoleDock_ = nullptr;
+    ads::CDockWidget* aiConsoleDock_ = nullptr;
     std::unique_ptr<assist::LiveServer> consoleLive_;
     // ----- end [U3b] -----
 
@@ -389,7 +398,7 @@ private:
                        const std::vector<std::string>& names);
     void smokePublish(SmokeKit& kit);
     class PublishPanel* publish_ = nullptr;
-    QDockWidget* publishDock_ = nullptr;
+    ads::CDockWidget* publishDock_ = nullptr;
     friend class PublishPanel;
     // ----- end publishing -----
 };

@@ -185,7 +185,9 @@ int main(int argc, char** argv) {
         // screenshots do not show them.
         const QStringList a = QCoreApplication::arguments();
         if (a.contains("--smoke-test") || !a.filter(QStringLiteral("--demo-")).isEmpty()) {
-            QCoreApplication::setApplicationName("Niveleer-scripted");
+            // Copies running side by side keep apart: NIVELEER_SCRIPTED_ID=a, b...
+            const QString id = qEnvironmentVariable("NIVELEER_SCRIPTED_ID");
+            QCoreApplication::setApplicationName("Niveleer-scripted" + (id.isEmpty() ? QString() : "-" + id));
             QSettings().clear();
         } else {
             migrateOldSettings();

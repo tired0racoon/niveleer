@@ -17,6 +17,7 @@
       "dependencies": [
         { "name": "opencascade", "default-features": false, "features": ["freetype"] },
         { "name": "qtbase", "default-features": false, "features": ["widgets", "opengl", "gui", "png", "freetype"] },
+        "qt-advanced-docking-system",
         { "name": "qtbase", "default-features": false, "features": ["xcb", "xkb", "xkbcommon-x11", "fontconfig"], "platform": "linux" }
       ]
     },

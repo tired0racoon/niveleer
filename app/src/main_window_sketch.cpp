@@ -14,7 +14,7 @@
 #include <TopoDS_Compound.hxx>
 
 #include <QApplication>
-#include <QDockWidget>
+#include "dock_layout.h"
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QInputDialog>
@@ -371,8 +371,7 @@ void MainWindow::startSketchEditing(const std::string& featureId, const std::str
     sketchEditor_->begin(frame, sk);
     dockStack_->setCurrentIndex(1);
     panelDock_->setWindowTitle(tr("Sketch"));
-    panelDock_->show();
-    panelDock_->raise();
+    DockLayout::open(panelDock_);
     sketchPanel_->start(name);
     updateActions();  // undo and redo now work on the sketch
     refreshSceneExtras();
