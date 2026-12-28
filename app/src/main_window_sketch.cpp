@@ -376,7 +376,7 @@ void MainWindow::startSketchEditing(const std::string& featureId, const std::str
     updateActions();  // undo and redo now work on the sketch
     refreshSceneExtras();
     viewport_->lookAlong(frame, interactive_);
-    statusBar()->showMessage(tr("Sketching on a plane: draw with the tools on the right, then press Finish Sketch"), 8000);
+    statusBar()->showMessage(tr("Sketching on a plane: draw with the tools on the toolbar, then press Finish Sketch"), 8000);
 }
 
 void MainWindow::finishSketch() {

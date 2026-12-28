@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Runs the window's self-test in parts, side by side, and prints the failures.
 #   scripts/smoke.sh [light|dark|both] [shots-dir] [part...]
-# Parts: core core2 render interface print commands analysis assistant publish ai terminal parts.
+# Parts: core core2 render interface panels print commands analysis assistant publish ai terminal parts.
 # Without parts the whole test runs, split into groups of about the same length.
 set -u
 cd "$(dirname "$0")/.."
 theme=${1:-light}; shots=${2:-}; shift; shift 2>/dev/null
 exe=${NIVELEER_EXE:-build/windows-msvc/bin/niveleer.exe}
 if [ $# -gt 0 ]; then groups=("$(IFS=,; echo "$*")"); else
-  groups=(core render interface,commands print,publish,terminal analysis,core2 assistant,ai,parts); fi
+  groups=(core render interface,commands panels,print,publish,terminal analysis,core2 assistant,ai,parts); fi
 [ "$theme" = both ] && themes="light dark" || themes=$theme
 out=$(mktemp -d); rc=0
 for t in $themes; do

@@ -4,21 +4,19 @@
 
 #include "icons.h"
 #include "interface_icons.h"
+#include "panel_kit.h"
+#include "param_diagram_ctx.h"
 
 #include <QAction>
 #include <QActionGroup>
 #include <QLayout>
 #include <QResizeEvent>
 #include <QTimer>
-#include <QCheckBox>
 #include <QCoreApplication>
-#include <QGridLayout>
-#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
 #include <QListWidget>
-#include <QPushButton>
 #include <QSettings>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -27,19 +25,153 @@ namespace modeler::app {
 
 namespace {
 
-QToolButton* makeButton(QWidget* parent, bool big) {
-    auto* b = new QToolButton(parent);
-    b->setAutoRaise(true);
-    if (big) {
-        b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-        b->setIconSize(QSize(24, 24));
-        b->setMinimumSize(54, 46);
-        b->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    } else {
-        b->setToolButtonStyle(Qt::ToolButtonIconOnly);
-        b->setIconSize(QSize(22, 22));
-    }
-    return b;
+using Tool = SketchEditor::Tool;
+
+// What to click, in order: the shape in grey, the clicks as numbered dots, the
+// result in the accent colour.
+void paintTool(QPainter& p, const QRectF& r, Tool tool) {
+    static const std::string none;
+    diagrams::onSheet(p, r, none, {}, [&](diagrams::Ctx& c) {
+        using diagrams::Ctx;
+        auto pen = [&](bool accent, double w = 1.8) {
+            c.p.setPen(Ctx::pen(accent ? c.accent : c.outline, w));
+            c.p.setBrush(Qt::NoBrush);
+        };
+        auto line = [&](QPointF a, QPointF b, bool accent = true, double w = 1.8) {
+            pen(accent, w);
+            c.p.drawLine(a, b);
+        };
+        auto click = [&](int n, QPointF at) {
+            c.p.setPen(Qt::NoPen);
+            c.p.setBrush(c.accent);
+            c.p.drawEllipse(at, 6, 6);
+            QFont f = QApplication::font();
+            f.setPointSizeF(6.5);
+            f.setBold(true);
+            const QPointF q = c.p.transform().map(at);
+            c.p.save();
+            c.p.resetTransform();
+            f.setPixelSize(10);
+            c.p.setFont(f);
+            c.p.setPen(theme::color(theme::Role::Base));
+            c.p.drawText(QRectF(q.x() - 8, q.y() - 8, 16, 16), Qt::AlignCenter, QString::number(n));
+            c.p.restore();
+        };
+        auto drag = [&](QPointF a, QPointF b) {
+            line(a, b, true, 1.4);
+            c.arrow(b, b - a, c.accent);
+        };
+        QPainterPath path;
+        switch (tool) {
+            case Tool::Select:
+                line({14, 50}, {56, 14}, false);
+                c.p.setBrush(theme::color(theme::Role::Base));
+                c.p.setPen(Ctx::pen(c.accent, 1.8));
+                c.p.drawEllipse(QPointF(56, 14), 4, 4);
+                drag({62, 20}, {84, 42});
+                break;
+            case Tool::Line:
+                line({14, 50}, {44, 14}), line({44, 14}, {86, 30});
+                click(1, {14, 50}), click(2, {44, 14}), click(3, {86, 30});
+                break;
+            case Tool::Rectangle:
+                pen(true);
+                c.p.drawRect(QRectF(16, 12, 68, 40));
+                click(1, {16, 52}), click(2, {84, 12});
+                break;
+            case Tool::Circle:
+                pen(true);
+                c.p.drawEllipse(QPointF(46, 32), 25, 25);
+                c.dashed({46, 32}, {71, 32});
+                click(1, {46, 32}), click(2, {71, 32});
+                break;
+            case Tool::Arc:
+                path.moveTo(14, 48);
+                path.quadTo(50, -16, 86, 48);
+                pen(true);
+                c.p.drawPath(path);
+                click(1, {14, 48}), click(2, {86, 48}), click(3, {50, 16});
+                break;
+            case Tool::Spline:
+                path.moveTo(10, 46);
+                path.cubicTo(24, -4, 36, 10, 46, 32);
+                path.cubicTo(56, 58, 70, 62, 90, 18);
+                pen(true);
+                c.p.drawPath(path);
+                click(1, {10, 46}), click(2, {46, 32}), click(3, {90, 18});
+                break;
+            case Tool::Point: click(1, {30, 40}), click(2, {64, 22}); break;
+            case Tool::Dimension: {
+                line({16, 46}, {84, 46}, false, 2.2);
+                const std::string key = "length";
+                Ctx d{c.p, key, c.values, {}, c.fill, c.fill2, c.outline, c.faint, c.accent};
+                d.linear("length", {16, 46}, {84, 46}, {0, -20});
+                d.flush();
+                click(1, {50, 46});
+                break;
+            }
+            case Tool::Trim:
+                line({34, 6}, {34, 58}, false), line({66, 6}, {66, 58}, false);
+                line({8, 32}, {34, 32}, false), line({66, 32}, {92, 32}, false);
+                c.dashed({34, 32}, {66, 32}, true);
+                click(1, {50, 32});
+                break;
+            case Tool::Extend:
+                line({78, 6}, {78, 58}, false), line({8, 32}, {44, 32}, false);
+                drag({44, 32}, {76, 32});
+                click(1, {38, 32});
+                break;
+            case Tool::Offset:
+                pen(false);
+                c.p.drawRoundedRect(QRectF(26, 18, 48, 28), 5, 5);
+                pen(true);
+                c.p.drawRoundedRect(QRectF(16, 8, 68, 48), 12, 12);
+                click(1, {26, 32});
+                break;
+            case Tool::Project:
+                c.body(QPolygonF{{26, 4}, {58, 4}, {66, 16}, {34, 16}}, true);
+                c.body(QPolygonF{{34, 16}, {66, 16}, {66, 30}, {34, 30}});
+                c.dashed({34, 30}, {34, 56}, true), c.dashed({66, 30}, {66, 56}, true);
+                line({34, 56}, {66, 56}, true, 2.4);
+                line({8, 56}, {92, 56}, false, 0.8);
+                click(1, {50, 23});
+                break;
+            case Tool::Fillet:
+                line({16, 54}, {16, 34}, false), line({44, 10}, {86, 10}, false);
+                c.dashed({16, 34}, {16, 10}), c.dashed({16, 10}, {44, 10});
+                path.moveTo(16, 36);
+                path.quadTo(16, 10, 44, 10);
+                pen(true, 2.2);
+                c.p.drawPath(path);
+                drag({17, 11}, {40, 34});
+                break;
+        }
+    });
+}
+
+ui::Figure snapFigure() {
+    return [](QPainter& p, const QRectF& r, bool) {
+        static const std::string none;
+        diagrams::onSheet(p, r, none, {}, [](diagrams::Ctx& c) {
+            for (double x = 20; x <= 80; x += 15) c.p.setPen(diagrams::Ctx::pen(c.faint, 1.0)), c.p.drawLine(QPointF(x, 6), QPointF(x, 58));
+            for (double y = 9; y <= 56; y += 15) c.p.setPen(diagrams::Ctx::pen(c.faint, 1.0)), c.p.drawLine(QPointF(14, y), QPointF(86, y));
+            c.p.setPen(diagrams::Ctx::pen(c.accent, 2.0));
+            c.p.drawLine(QPointF(74, 58), QPointF(54, 30));
+            c.arrow({52, 27}, {-20, -28}, c.accent);
+            c.p.setBrush(theme::color(theme::Role::Base));
+            c.p.drawEllipse(QPointF(50, 24), 4.5, 4.5);
+        });
+    };
+}
+
+ui::Figure constructionFigure() {
+    return [](QPainter& p, const QRectF& r, bool) {
+        static const std::string none;
+        diagrams::onSheet(p, r, none, {}, [](diagrams::Ctx& c) {
+            c.body(QPolygonF{{16, 14}, {84, 14}, {84, 50}, {16, 50}});
+            c.dashed({8, 56}, {92, 8}, true), c.dashed({8, 8}, {92, 56}, true);
+        });
+    };
 }
 
 // Names of the constraint types (context "SketchPanel").
@@ -80,12 +212,12 @@ const char* settingsKey(const QString& option) {
 
 }  // namespace
 
-QString SketchPanel::constraintText(const sketch::Constraint& k) {
+QString SketchPanel::constraintText(const sketch::Constraint& k, bool items) {
     const char* source = constraintSource(k.type);
     QString text = source ? QCoreApplication::translate("SketchPanel", source) : QString::fromStdString(k.type);
     QStringList refs;
     for (const auto& r : k.refs) refs << QString::fromStdString(r);
-    text += " (" + refs.join(", ") + ")";
+    if (items) text += " (" + refs.join(", ") + ")";
     if (k.isDimension()) text += " = " + QString::fromStdString(k.value);
     return text;
 }
@@ -139,7 +271,7 @@ void SketchPanel::createActions() {
             if (tool == SketchEditor::Tool::Dimension && !editor_->selection().empty() &&
                 editor_->tool() == SketchEditor::Tool::Select) {
                 const QString err = editor_->dimensionSelection();
-                if (!err.isEmpty()) hint_->setText("<span style='color:" + theme::hex(theme::Role::Error) + "'>" + err + "</span>");
+                if (!err.isEmpty()) showMessage(err, true);
                 refresh();
                 syncOptions();  // the tool stays Select
                 return;
@@ -175,7 +307,7 @@ void SketchPanel::createActions() {
         constraintActs_.emplace_back(c.type, a);
         connect(a, &QAction::triggered, this, [this, type = std::string(c.type)] {
             const QString err = editor_->applyConstraint(type);
-            if (!err.isEmpty()) hint_->setText("<span style='color:" + theme::hex(theme::Role::Error) + "'>" + err + "</span>");
+            if (!err.isEmpty()) showMessage(err, true);
             refresh();
         });
     }
@@ -266,144 +398,81 @@ SketchPanel::SketchPanel(SketchEditor* editor, QWidget* parent) : QWidget(parent
     header->addWidget(ic);
     header->addWidget(title_, 1);
     layout->addLayout(header);
-    // Big buttons that end the sketch, always in sight at the top.
-    auto* buttons = new QHBoxLayout();
-    buttons->setSpacing(8);
-    auto* finish = new QPushButton(finishAct_->icon(), finishAct_->text(), this);
-    finish->setObjectName("sketchFinish");
-    finish->setToolTip(finishAct_->toolTip());
-    finish->setDefault(true);
-    finish->setIconSize(QSize(22, 22));
-    finish->setMinimumHeight(38);
-    theme::style(finish, "QPushButton#sketchFinish { background: {accent}; color: {base}; font-weight: bold; border: none; "
-                         "border-radius: 5px; padding: 6px 14px; } QPushButton#sketchFinish:hover { background: {info}; }");
-    finish_ = finish;
-    auto* cancel = new QPushButton(cancelAct_->icon(), tr("Cancel"), this);
-    cancel->setToolTip(cancelAct_->toolTip());
-    cancel->setIconSize(QSize(18, 18));
-    cancel->setMinimumHeight(38);
-    cancel_ = cancel;
-    buttons->addWidget(finish, 3);
-    buttons->addWidget(cancel, 2);
-    layout->addLayout(buttons);
-    connect(finish, &QPushButton::clicked, this, &SketchPanel::finished);
-    connect(cancel, &QPushButton::clicked, this, &SketchPanel::cancelled);
+    // Finish and Cancel are at the right end of the toolbar, like for every mode.
 
-    hint_ = new QLabel(this);
-    hint_->setWordWrap(true);
-    hint_->setMinimumHeight(52);
-    theme::style(hint_, "color: {strong}; background: {hintBg}; border: 1px solid {hintBorder}; border-radius: 4px; padding: 6px;");
-    layout->addWidget(hint_);
+    state_ = new ui::StatusCard(icons::icon("finish-sketch"), {}, this);
+    layout->addWidget(state_);
+    message_ = new QLabel(this);
+    message_->setWordWrap(true);
+    message_->hide();
+    layout->addWidget(message_);
 
-    // Options: what the sketch shows, snapping, construction, the view.
-    auto* opts = new QGroupBox(tr("Options"), this);
-    auto* og = new QGridLayout(opts);
-    og->setContentsMargins(8, 6, 8, 6);
-    og->setHorizontalSpacing(12);
-    og->setVerticalSpacing(4);
-    const char* boxes[] = {"constraints", "snap", "dimensions", "construction", "points", "section"};
-    int i = 0;
-    for (const char* key : boxes) {
+    // The tool in use: its name, what to click, the rest behind "?".
+    toolName_ = ui::sectionTitle({}, this);
+    layout->addWidget(toolName_);
+    auto* toolRow = new QHBoxLayout();
+    toolRow->setSpacing(10);
+    toolPicture_ = new ui::FigureView({}, nullptr, this, QSize(116, 74));
+    toolRow->addWidget(toolPicture_, 0, Qt::AlignTop);
+    hint_ = new ui::HelpText(this);
+    toolRow->addWidget(hint_, 1);
+    layout->addLayout(toolRow);
+
+    // How the tool draws. What is shown is switched on the toolbar.
+    auto* cards = new QHBoxLayout();
+    cards->setSpacing(ui::kGap);
+    for (const auto& [key, figure] : {std::pair{"snap", snapFigure()}, std::pair{"construction", constructionFigure()}}) {
         QAction* a = optionAction(key);
-        auto* box = new QCheckBox(a->iconText(), opts);
-        box->setToolTip(a->toolTip());
-        box->setChecked(a->isChecked());
-        box->setEnabled(a->isEnabled());
-        og->addWidget(box, i / 2, i % 2);
-        optionBoxes_[key] = box;
-        connect(box, &QCheckBox::clicked, a, [a, box] {
-            if (a->isChecked() != box->isChecked()) a->trigger();
+        auto* card = new ui::ChoiceCard(a->iconText(), figure, this);
+        card->setCompact(true);
+        card->setMaximumWidth(120);
+        card->setToolTip(a->toolTip());
+        card->setChecked(a->isChecked());
+        cards->addWidget(card, 1);
+        optionBoxes_[key] = card;
+        connect(card, &QAbstractButton::clicked, a, [a, card] {
+            if (a->isChecked() != card->isChecked()) a->trigger();
         });
-        connect(a, &QAction::toggled, box, [box](bool on) {
-            QSignalBlocker b(box);
-            box->setChecked(on);
-        });
-        connect(a, &QAction::changed, box, [a, box] { box->setEnabled(a->isEnabled()); });
-        ++i;
+        connect(a, &QAction::toggled, card, [card](bool on) { card->setChecked(on); });
+        connect(a, &QAction::changed, card, [a, card] { card->setEnabled(a->isEnabled()); });
     }
-    auto* look = new QToolButton(opts);
-    look->setDefaultAction(optionAction("look-at"));
-    look->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    look->setIconSize(QSize(20, 20));
-    og->addWidget(look, i / 2, 0, 1, 2, Qt::AlignLeft);
-    opts->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    layout->addWidget(opts);
-
-    // Drawing and modifying tools (also on the Sketch tab of the toolbar).
-    auto* draw = new QGroupBox(tr("Draw"), this);
-    auto* dg = new QGridLayout(draw);
-    dg->setSpacing(0);
-    i = 0;
-    for (auto tool : {SketchEditor::Tool::Select, SketchEditor::Tool::Line, SketchEditor::Tool::Rectangle,
-                      SketchEditor::Tool::Circle, SketchEditor::Tool::Arc, SketchEditor::Tool::Spline,
-                      SketchEditor::Tool::Point, SketchEditor::Tool::Dimension, SketchEditor::Tool::Trim,
-                      SketchEditor::Tool::Extend, SketchEditor::Tool::Offset, SketchEditor::Tool::Project,
-                      SketchEditor::Tool::Fillet}) {
-        auto* b = makeButton(draw, false);
-        b->setDefaultAction(toolActs_[tool]);
-        dg->addWidget(b, i / 7, i % 7);
-        tools_[tool] = b;
-        ++i;
-    }
-    construction_ = makeButton(draw, false);
-    construction_->setDefaultAction(optionAction("construction"));
-    dg->addWidget(construction_, i / 7, i % 7);
-    draw->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    layout->addWidget(draw);
-
-    // Constraints.
-    auto* cons = new QGroupBox(tr("Constrain (select items first)"), this);
-    auto* cg = new QGridLayout(cons);
-    cg->setSpacing(0);
-    i = 0;
-    for (const auto& [type, a] : constraintActs_) {
-        auto* b = makeButton(cons, false);
-        b->setDefaultAction(a);
-        cg->addWidget(b, i / 6, i % 6);
-        constraints_[type] = b;
-        ++i;
-    }
-    cons->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    layout->addWidget(cons);
-
-    status_ = new QLabel(this);
-    status_->setWordWrap(true);
-    layout->addWidget(status_);
+    cards->addStretch(1);
+    layout->addLayout(cards);
 
     auto* listRow = new QHBoxLayout();
-    auto* listLabel = new QLabel(tr("Constraints and dimensions:"), this);
-    listLabel->setToolTip(tr("Double-click a dimension to change it"));
-    listLabel->setWordWrap(true);
-    theme::style(listLabel, "color: {muted};");
-    listRow->addWidget(listLabel, 1);
+    listTitle_ = ui::sectionTitle(tr("Dimensions and constraints"), this);
+    listTitle_->setToolTip(tr("Double-click a dimension to change it"));
+    listRow->addWidget(listTitle_, 1);
     layout->addLayout(listRow);
     list_ = new QListWidget(this);
     list_->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    list_->setMinimumHeight(70);  // grows with the dock; Finish stays visible on small screens
+    list_->setIconSize({20, 20});
+    list_->setMinimumHeight(70);
     list_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
     layout->addWidget(list_, 1);
+    empty_ = ui::note(tr("Nothing yet. Click Dimension on the toolbar, then a line, to give it a size."), this);
+    layout->addWidget(empty_);
+    layout->addStretch(0);
     connect(list_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
         const std::string id = item->data(Qt::UserRole).toString().toStdString();
         for (const auto& k : editor_->sketch().constraints) {
             if (k.id != id || !k.isDimension()) continue;
             bool ok = false;
-            const QString v = QInputDialog::getText(this, tr("Dimension"), constraintText(k), QLineEdit::Normal,
+            const QString v = QInputDialog::getText(this, tr("Dimension"), constraintText(k, false), QLineEdit::Normal,
                                                     QString::fromStdString(k.value), &ok);
             if (ok && !v.trimmed().isEmpty()) editor_->setDimensionValue(id, v.trimmed());
             refresh();
             return;
         }
     });
-    auto* del = new QToolButton(this);
-    del->setIcon(icons::icon("delete"));
-    del->setAutoRaise(true);
-    del->setToolTip(tr("Delete the selected constraints"));
-    connect(del, &QToolButton::clicked, this, [this] {
+    del_ = ui::iconButton(icons::icon("delete"), tr("Delete the selected constraints"), this);
+    connect(del_, &QToolButton::clicked, this, [this] {
         for (auto* item : list_->selectedItems()) editor_->removeConstraint(item->data(Qt::UserRole).toString().toStdString());
         refresh();
     });
-    listRow->addWidget(del);
-
+    connect(list_, &QListWidget::itemSelectionChanged, this, [this] { del_->setEnabled(!list_->selectedItems().isEmpty()); });
+    del_->setEnabled(false);
+    listRow->addWidget(del_);
 
     // Keyboard shortcuts while sketching.
     auto shortcut = [this](const QKeySequence& key, std::function<void()> fn) {
@@ -437,8 +506,8 @@ SketchPanel::SketchPanel(SketchEditor* editor, QWidget* parent) : QWidget(parent
     });
     connect(editor_, &SketchEditor::activeChanged, this, &SketchPanel::sessionChanged);
     connect(editor_, &SketchEditor::message, this,
-            [this](const QString& m) { hint_->setText("<span style='color:" + theme::hex(theme::Role::Warning) + "'>" + m + "</span>"); });
-    setMinimumWidth(320);
+            [this](const QString& m) { showMessage(m, false); });
+    setMinimumWidth(280);
 }
 
 QAction* SketchPanel::toolAction(SketchEditor::Tool tool) const {
@@ -458,9 +527,16 @@ QAction* SketchPanel::optionAction(const QString& name) const {
     return nullptr;
 }
 
-QCheckBox* SketchPanel::optionBox(const QString& name) const {
+QAbstractButton* SketchPanel::optionBox(const QString& name) const {
     auto it = optionBoxes_.find(name);
     return it == optionBoxes_.end() ? nullptr : it->second;
+}
+
+void SketchPanel::showMessage(const QString& text, bool error) {
+    theme::style(message_, error ? "color: {error};" : "color: {warning};");
+    message_->setText(text);
+    message_->setVisible(!text.isEmpty());
+    QTimer::singleShot(0, this, &SketchPanel::fitHeight);
 }
 
 std::vector<std::pair<QString, QAction*>> SketchPanel::actions() const {
@@ -478,10 +554,7 @@ void SketchPanel::syncOptions() {
     if (QAction* c = optionAction("construction")) {
         QSignalBlocker b(c);
         c->setChecked(editor_->constructionMode());
-        if (QCheckBox* box = optionBox("construction")) {
-            QSignalBlocker bb(box);
-            box->setChecked(editor_->constructionMode());
-        }
+        if (QAbstractButton* box = optionBox("construction")) box->setChecked(editor_->constructionMode());
     }
 }
 
@@ -501,16 +574,6 @@ void SketchPanel::setSection(bool on) {
     } else {
         v->setSectionPlane(nullptr);
     }
-}
-
-QToolButton* SketchPanel::toolButton(SketchEditor::Tool tool) const {
-    auto it = tools_.find(tool);
-    return it == tools_.end() ? nullptr : it->second;
-}
-
-QToolButton* SketchPanel::constraintButton(const std::string& type) const {
-    auto it = constraints_.find(type);
-    return it == constraints_.end() ? nullptr : it->second;
 }
 
 void SketchPanel::start(const QString& title) {
@@ -567,38 +630,50 @@ void SketchPanel::updateHint() {
     if (t != SketchEditor::Tool::Select && t != SketchEditor::Tool::Dimension && t != SketchEditor::Tool::Trim &&
         t != SketchEditor::Tool::Extend && t != SketchEditor::Tool::Offset && t != SketchEditor::Tool::Project &&
         t != SketchEditor::Tool::Fillet)
-        h += "<br><i>" + tr("Points snap to points, the middles of lines (star), curves (cross), lines up with other points (dotted guide) and the grid; Ctrl: free.") + "</i>";
+        h += " " + tr("Points snap to points, the middles of lines (star), curves (cross), lines up with other points (dotted guide) and the grid; Ctrl: free.");
     hint_->setText(h);
+    if (QAction* a = toolAction(t)) toolName_->setText(a->text());
+    toolPicture_->setFigure([t](QPainter& p, const QRectF& r, bool) { paintTool(p, r, t); });
+    showMessage({}, false);
     QTimer::singleShot(0, this, &SketchPanel::fitHeight);
 }
 
 void SketchPanel::refresh() {
     QTimer::singleShot(0, this, &SketchPanel::fitHeight);
     const auto& r = editor_->solveResult();
-    QString text;
-    if (!editor_->lastError().isEmpty())
-        text = "<span style='color:" + theme::hex(theme::Role::Error) + "'>&#9888; " + editor_->lastError() + "</span>";
-    else if (r.degreesOfFreedom == 0)
-        text = "<span style='color:" + theme::hex(theme::Role::Success) + "'>&#10004; " + tr("Fully constrained: the sketch keeps its shape") + "</span>";
-    else
-        text = "<span style='color:" + theme::hex(theme::Role::Info) + "'>" +
-               tr("Free to move: %1 degrees of freedom (blue items). Add dimensions or constraints to fix them.")
-                   .arg(r.degreesOfFreedom) +
-               "</span>";
-    text += "<br>" + tr("Closed profiles: %1").arg(sketch::buildShapes(editor_->sketch(), editor_->frame()).profiles.size());
-    status_->setText(text);
+    const int profiles = static_cast<int>(sketch::buildShapes(editor_->sketch(), editor_->frame()).profiles.size());
+    using State = ui::StatusCard::State;
+    if (!editor_->lastError().isEmpty()) {
+        state_->setTitle(tr("The constraints contradict each other"));
+        state_->setState(State::Problem, editor_->lastError());
+    } else if (editor_->sketch().curves.empty()) {
+        state_->setTitle(tr("An empty sketch"));
+        state_->setState(State::Off, tr("Pick a tool on the toolbar and draw in the view"));
+    } else {
+        const bool fixed = r.degreesOfFreedom == 0;
+        state_->setTitle(fixed ? tr("The shape is fixed") : tr("Can still move: %1").arg(r.degreesOfFreedom));
+        state_->setState(fixed ? State::Ready : State::Busy, tr("Closed profiles: %1").arg(profiles));
+        state_->setToolTip(fixed ? tr("Fully constrained: the sketch keeps its shape")
+                                 : tr("Free to move: %1 degrees of freedom (blue items). Add dimensions or constraints to fix them.")
+                                       .arg(r.degreesOfFreedom));
+    }
 
     list_->clear();
-    for (const auto& k : editor_->sketch().constraints) {
-        if (k.type == "fix" && !editor_->sketch().points.empty() && k.refs.front() == editor_->sketch().points.front().id)
-            continue;  // the origin
-        auto* item = new QListWidgetItem(constraintText(k), list_);
-        item->setData(Qt::UserRole, QString::fromStdString(k.id));
-        QString iconName = k.isDimension() ? "dimension" : "c-" + QString::fromStdString(k.type);
-        if (k.type == "pointOnCurve") iconName = "c-pointOnCurve";
-        item->setIcon(icons::icon(iconName));
-        if (std::find(r.failing.begin(), r.failing.end(), k.id) != r.failing.end()) item->setForeground(theme::color(theme::Role::Error));
-    }
+    for (bool dimensions : {true, false})  // the sizes first
+        for (const auto& k : editor_->sketch().constraints) {
+            if (k.isDimension() != dimensions) continue;
+            if (k.type == "fix" && !editor_->sketch().points.empty() && k.refs.front() == editor_->sketch().points.front().id)
+                continue;  // the origin
+            auto* item = new QListWidgetItem(constraintText(k, false), list_);
+            item->setToolTip(constraintText(k));
+            item->setData(Qt::UserRole, QString::fromStdString(k.id));
+            item->setIcon(icons::icon(k.isDimension() ? "dimension" : "c-" + QString::fromStdString(k.type)));
+            if (std::find(r.failing.begin(), r.failing.end(), k.id) != r.failing.end())
+                item->setForeground(theme::color(theme::Role::Error));
+        }
+    list_->setVisible(list_->count() > 0);
+    del_->setVisible(list_->count() > 0);
+    empty_->setVisible(list_->count() == 0);
     syncOptions();
 }
 

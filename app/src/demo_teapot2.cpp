@@ -190,15 +190,22 @@ int MainWindow::runTeapot2Demo(const QString& outDir) {
         hold(0.35);
         return true;
     };
-    auto tool = [&](SketchEditor::Tool t) { pressButton(sketchPanel_->toolButton(t)); };
+    // The button of an action on the toolbar, or the action itself when it sits in a menu.
+    auto press = [&](QAction* a) {
+        for (QToolButton* b : findChildren<QToolButton*>())
+            if (b->isVisible() && b->defaultAction() == a) return void(pressButton(b));
+        a->trigger();
+        hold(0.35);
+    };
+    auto tool = [&](SketchEditor::Tool t) { press(sketchPanel_->toolAction(t)); };
     auto panelButton = [&](const QString& text) -> QToolButton* {
         for (QToolButton* b : panel_->findChildren<QToolButton*>())
             if (b->isVisible() && b->text() == text) return b;
         return nullptr;
     };
     auto choose = [&](const char* value) {
-        for (QToolButton* b : panel_->findChildren<QToolButton*>())
-            if (b->isVisible() && b->property("choice").toString() == value) {
+        for (QAbstractButton* b : panel_->findChildren<QAbstractButton*>())
+            if (b->isVisible() && (b->objectName() == value || b->property("choice").toString() == value)) {
                 pressButton(b);
                 return;
             }
@@ -272,7 +279,7 @@ int MainWindow::runTeapot2Demo(const QString& outDir) {
     };
     auto finish = [&](const QString& what) -> std::string {
         hold(0.6);
-        pressButton(sketchPanel_->finishButton());
+        if (!pressButton(findChild<QToolButton*>("modeFinish"))) sketchPanel_->finishAction()->trigger();
         if (sketchActive()) fail(what + ": sketch did not finish");
         const std::string id = lastId();
         if (model_.status(id).health == features::FeatureHealth::Error)
