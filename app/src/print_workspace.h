@@ -27,13 +27,17 @@ class QComboBox;
 class QLabel;
 class QMenu;
 class QPushButton;
-class QCheckBox;
 class QToolButton;
 class QTreeWidget;
 class QVariantAnimation;
 class QWidget;
 
 namespace modeler::app {
+
+namespace ui {
+class ChoiceCards;
+class FigureView;
+}  // namespace ui
 
 class MainWindow;
 struct SmokeKit;
@@ -170,7 +174,9 @@ private:
     QLabel* plateLabel_ = nullptr;
     QToolButton* platePrev_ = nullptr;
     QToolButton* plateNext_ = nullptr;
-    QCheckBox* sideBySideBox_ = nullptr;
+    ui::ChoiceCards* plateView_ = nullptr;
+    std::vector<ui::FigureView*> profilePictures_;
+    QLabel* totals_[3] = {nullptr, nullptr, nullptr};  // mass, length, cost, each under its picture
     QTreeWidget* parts_ = nullptr;
     QLabel* estimate_ = nullptr;
     QLabel* warnings_ = nullptr;

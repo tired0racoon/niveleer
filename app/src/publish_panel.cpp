@@ -6,7 +6,9 @@
 #include "publish_panel.h"
 
 #include "background_task.h"
+#include "icons.h"
 #include "main_window.h"
+#include "panel_figures.h"
 #include "publish_text.h"
 #include "render_panel.h"
 #include "render_scenes.h"
@@ -42,6 +44,7 @@
 #include <QSpinBox>
 #include <QStandardPaths>
 #include <QStatusBar>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTimer>
 #include <QToolButton>
@@ -64,28 +67,29 @@ constexpr int kKindRole = Qt::UserRole + 2;
 constexpr int kCaptionRole = Qt::UserRole + 3;
 constexpr int kIssueRole = Qt::UserRole + 4;
 
-QLabel* heading(const QString& text, QWidget* parent) {
+QLabel* heading(const QString& text, QWidget* parent) { return ui::sectionTitle(text, parent); }
+
+// The first sentence; the rest opens with the question mark.
+QWidget* hint(const QString& text, QWidget* parent) {
+    auto* h = new ui::HelpText(parent);
+    h->setText(text);
+    return h;
+}
+
+QLabel* label(const QString& text, QWidget* parent) {
     auto* l = new QLabel(text, parent);
     l->setWordWrap(true);
-    theme::style(l, "color: {muted}; font-weight: bold; border-bottom: 1px solid {border}; padding-top: 8px;");
+    theme::style(l, "color: {strong};");
     return l;
 }
 
-QLabel* hint(const QString& text, QWidget* parent) {
-    auto* l = new QLabel(text, parent);
-    l->setWordWrap(true);
-    theme::style(l, "color: {muted}; font-size: 8pt;");
-    return l;
+// A name above its field, across the page.
+void addField(QVBoxLayout* v, const QString& name, QWidget* field, QWidget* page) {
+    v->addWidget(label(name, page));
+    v->addWidget(field);
 }
 
-QScrollArea* scrolled(QWidget* page) {
-    auto* s = new QScrollArea;
-    s->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    s->setWidgetResizable(true);
-    s->setFrameShape(QFrame::NoFrame);
-    s->setWidget(page);
-    return s;
-}
+QScrollArea* scrolled(QWidget* page) { return ui::scrolling(page); }
 
 QString kindLabel(const QString& kind) {
     if (kind == "cover") return pub("Cover");
@@ -118,24 +122,6 @@ QString categoryText(const std::string& id, const std::string& english) {
     return it != names.end() ? pub(it->second) : qs(english);
 }
 
-// What a licence lets others do, in plain words.
-QString licenseExplanation(const publish::License& l) {
-    if (l.id == "ARR")
-        return pub("Others may download and print it for themselves, but not share, change or sell the files.");
-    auto line = [](bool ok, const QString& yes, const QString& no) {
-        return QStringLiteral("<span style='color:%1'>%2</span> %3")
-            .arg(theme::hex(ok ? theme::Role::Success : theme::Role::Error), ok ? QString::fromUtf8("✔") : QString::fromUtf8("✖"),
-                 ok ? yes : no);
-    };
-    QStringList lines;
-    lines << line(l.redistribution, pub("Others may share the files"), pub("Others may not share the files"));
-    lines << line(l.derivatives, pub("may publish changed versions (remixes)"), pub("may not publish changed versions"));
-    lines << line(l.commercial, pub("may sell prints or the files"), pub("may not sell prints or the files"));
-    if (l.shareAlike) lines << QString::fromUtf8("↻ ") + pub("changed versions must use the same licence");
-    if (l.attribution) lines << QString::fromUtf8("★ ") + pub("they must credit you as the author");
-    return lines.join("<br>");
-}
-
 QIcon severityIcon(publish::Severity s) {
     QPixmap pm(14, 14);
     pm.fill(Qt::transparent);
@@ -163,7 +149,6 @@ const char* kTabs[] = {"listing", "pictures", "sources", "check"};
 
 PublishPanel::PublishPanel(MainWindow* w, QWidget* parent) : QWidget(parent), w_(w) {
     setObjectName("publishPanel");
-    setMinimumWidth(400);
     commitTimer_ = new QTimer(this);
     commitTimer_->setSingleShot(true);
     commitTimer_->setInterval(700);
@@ -175,14 +160,9 @@ PublishPanel::PublishPanel(MainWindow* w, QWidget* parent) : QWidget(parent), w_
     builder_ = new BackgroundTask(this);
 
     auto* v = new QVBoxLayout(this);
-    v->setContentsMargins(8, 8, 8, 8);
-    v->setSpacing(6);
-    auto* title = new QLabel(pub("Publish on a model catalogue"), this);
-    QFont f = title->font();
-    f.setPointSizeF(f.pointSizeF() * 1.15);
-    f.setBold(true);
-    title->setFont(f);
-    v->addWidget(title);
+    v->setContentsMargins(ui::kMargin, ui::kMargin, ui::kMargin, ui::kMargin);
+    v->setSpacing(ui::kGap);
+    v->addLayout(ui::panelHeader(icons::icon("publish"), pub("Publish on a model catalogue"), this));
     v->addWidget(hint(pub("Prepare the files, pictures and text a catalogue's upload form asks for. Niveleer does not "
                           "upload anything: you fill the site's form in your browser with the upload helper."),
                       this));
@@ -198,7 +178,7 @@ PublishPanel::PublishPanel(MainWindow* w, QWidget* parent) : QWidget(parent), w_
     rules_ = new QLabel(this);
     rules_->setWordWrap(true);
     rules_->setTextFormat(Qt::RichText);
-    theme::style(rules_, "background: {hintBg}; border: 1px solid {hintBorder}; border-radius: 4px; padding: 6px; font-size: 8pt;");
+    theme::style(rules_, "color: {muted};");
     v->addWidget(rules_);
     status_ = new QPushButton(this);
     status_->setFlat(true);
@@ -206,13 +186,17 @@ PublishPanel::PublishPanel(MainWindow* w, QWidget* parent) : QWidget(parent), w_
     status_->setToolTip(pub("Show what the check found"));
     theme::style(status_, "QPushButton { text-align: left; padding: 2px 4px; }");
     connect(status_, &QPushButton::clicked, this, [this] { showTab("check"); });
+    status_->hide();  // until the first check
     v->addWidget(status_);
 
     tabs_ = new QTabWidget(this);
+    tabs_->setDocumentMode(true);
+    theme::style(tabs_->tabBar(), "QTabBar::tab { padding: 5px 7px; border: none; border-bottom: 2px solid transparent; color: {strong}; } "
+                                  "QTabBar::tab:selected { border-bottom-color: {accent}; color: {text}; font-weight: bold; } QTabBar::tab:hover { color: {accent}; }");
     tabs_->addTab(scrolled(createListingPage()), pub("Listing"));
     tabs_->addTab(scrolled(createPicturesPage()), pub("Pictures"));
     tabs_->addTab(scrolled(createSourcesPage()), pub("Sources"));
-    tabs_->addTab(scrolled(createCheckPage()), pub("Check && Build"));
+    tabs_->addTab(scrolled(createCheckPage()), pub("Package"));
     v->addWidget(tabs_, 1);
 
     connect(targetBox_, &QComboBox::activated, this, [this] {
@@ -253,8 +237,8 @@ QString PublishPanel::baseFolder() const {
 QWidget* PublishPanel::createListingPage() {
     auto* page = new QWidget;
     auto* v = new QVBoxLayout(page);
-    v->setContentsMargins(6, 6, 6, 6);
-    v->setSpacing(4);
+    v->setContentsMargins(0, 0, 4, 6);
+    v->setSpacing(ui::kGap);
     auto edited = [this] {
         if (loading_) return;
         readWidgets();
@@ -268,7 +252,7 @@ QWidget* PublishPanel::createListingPage() {
     title_ = new QLineEdit(page);
     title_->setPlaceholderText(pub("What it is, in a few words: \"Wall hook for bikes\""));
     titleCount_ = new QLabel(page);
-    theme::style(titleCount_, "color: {subtle}; font-size: 8pt;");
+    theme::style(titleCount_, "color: {subtle};");
     titleRow->addWidget(title_, 1);
     titleRow->addWidget(titleCount_);
     v->addWidget(new QLabel(pub("Title"), page));
@@ -279,7 +263,7 @@ QWidget* PublishPanel::createListingPage() {
     sumHead->addWidget(new QLabel(pub("Summary"), page));
     sumHead->addStretch(1);
     summaryCount_ = new QLabel(page);
-    theme::style(summaryCount_, "color: {subtle}; font-size: 8pt;");
+    theme::style(summaryCount_, "color: {subtle};");
     sumHead->addWidget(summaryCount_);
     v->addLayout(sumHead);
     summary_ = new QPlainTextEdit(page);
@@ -309,35 +293,30 @@ QWidget* PublishPanel::createListingPage() {
     v->addWidget(tags_);
     connect(tags_, &QLineEdit::textEdited, this, edited);
     tagSuggestions_ = new QWidget(page);
-    auto* tagRow = new QHBoxLayout(tagSuggestions_);
-    tagRow->setContentsMargins(0, 0, 0, 0);
-    tagRow->setSpacing(3);
+    ui::wrapping(tagSuggestions_);
     v->addWidget(tagSuggestions_);
 
-    auto* form = new QFormLayout;
-    form->setContentsMargins(0, 0, 0, 0);
     category_ = new QComboBox(page);
     for (const auto& [id, label] : publish::genericCategories()) category_->addItem(categoryText(id, label), qs(id));
     connect(category_, &QComboBox::activated, this, [this, edited] {
         edited();
         updateTagSuggestions();
     });
-    form->addRow(pub("Category"), category_);
+    addField(v, pub("Category"), category_, page);
     siteCategory_ = new QLineEdit(page);
     siteCategory_->setPlaceholderText(pub("The site's own category, if you know it"));
     connect(siteCategory_, &QLineEdit::textEdited, this, edited);
-    form->addRow(pub("On the site"), siteCategory_);
+    addField(v, pub("On the site"), siteCategory_, page);
     author_ = new QLineEdit(page);
     author_->setPlaceholderText(pub("Your name or nickname, for the licence"));
     connect(author_, &QLineEdit::textEdited, this, edited);
-    form->addRow(pub("Author"), author_);
-    v->addLayout(form);
+    addField(v, pub("Author"), author_, page);
     for (auto* c : {category_, targetBox_}) {
         c->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         c->setMinimumContentsLength(12);
     }
 
-    v->addWidget(heading(pub("Licence: what others may do"), page));
+    v->addWidget(heading(pub("What others may do"), page));
     license_ = new QComboBox(page);
     for (const auto& l : publish::licenses()) license_->addItem(qs(l.name), qs(l.id));
     license_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -347,64 +326,87 @@ QWidget* PublishPanel::createListingPage() {
         updateLicenseText();
     });
     v->addWidget(license_);
+    licenseRights_ = new QWidget(page);
+    ui::wrapping(licenseRights_, 92);
+    v->addWidget(licenseRights_);
     licenseText_ = new QLabel(page);
     licenseText_->setWordWrap(true);
     licenseText_->setTextFormat(Qt::RichText);
     v->addWidget(licenseText_);
 
     v->addWidget(heading(pub("Print settings"), page));
-    auto* pf = new QFormLayout;
-    pf->setContentsMargins(0, 0, 0, 0);
     material_ = new QComboBox(page);
     material_->setEditable(true);
     material_->addItems({"PLA", "PETG", "ABS", "ASA", "TPU", "PA (Nylon)", "PC"});
     connect(material_, &QComboBox::currentTextChanged, this, edited);
-    pf->addRow(pub("Material"), material_);
     layer_ = new QDoubleSpinBox(page);
     layer_->setRange(0.04, 1.0);
     layer_->setSingleStep(0.04);
     layer_->setDecimals(2);
     layer_->setSuffix(pub(" mm"));
     connect(layer_, &QDoubleSpinBox::valueChanged, this, edited);
-    pf->addRow(pub("Layer height"), layer_);
     perimeters_ = new QSpinBox(page);
     perimeters_->setRange(1, 20);
     connect(perimeters_, &QSpinBox::valueChanged, this, edited);
-    pf->addRow(pub("Perimeters"), perimeters_);
     infill_ = new QSpinBox(page);
     infill_->setRange(0, 100);
     infill_->setSingleStep(5);
     infill_->setSuffix(QStringLiteral(" %"));
     connect(infill_, &QSpinBox::valueChanged, this, edited);
-    pf->addRow(pub("Infill"), infill_);
     nozzle_ = new QDoubleSpinBox(page);
     nozzle_->setRange(0.1, 2.0);
     nozzle_->setSingleStep(0.2);
     nozzle_->setDecimals(2);
     nozzle_->setSuffix(pub(" mm"));
     connect(nozzle_, &QDoubleSpinBox::valueChanged, this, edited);
-    pf->addRow(pub("Nozzle"), nozzle_);
-    supports_ = new QCheckBox(pub("Needs supports"), page);
+    {
+        auto read = [this](const std::string& key) -> std::optional<double> {
+            if (key == "layer") return layer_->value();
+            if (key == "walls") return perimeters_->value();
+            if (key == "infill") return infill_->value();
+            if (key == "nozzle") return nozzle_->value();
+            return std::nullopt;
+        };
+        auto* host = new QWidget(page);
+        auto* fields = ui::wrapping(host, 226);
+        auto add = [&](const QString& name, ui::Figure figure, QWidget* editor) {
+            auto* f = new ui::FigureField(name, std::move(figure), ui::number(editor), host);
+            f->setMinimumWidth(222);
+            fields->addWidget(f);
+            return f->figure();
+        };
+        add(pub("Material"), [](QPainter& p, const QRectF& r, bool) { ui::figures::spool(p, r, theme::color(theme::Role::Accent)); }, material_);
+        connect(layer_, &QDoubleSpinBox::valueChanged, add(pub("Layer height"), ui::figures::value("process", "layer", read), layer_), qOverload<>(&QWidget::update));
+        connect(perimeters_, &QSpinBox::valueChanged, add(pub("Perimeters"), ui::figures::value("process", "walls", read), perimeters_), qOverload<>(&QWidget::update));
+        connect(infill_, &QSpinBox::valueChanged, add(pub("Infill"), ui::figures::value("process", "infill", read), infill_), qOverload<>(&QWidget::update));
+        connect(nozzle_, &QDoubleSpinBox::valueChanged, add(pub("Nozzle"), ui::figures::value("printer", "nozzle", read), nozzle_), qOverload<>(&QWidget::update));
+        v->addWidget(host);
+    }
+    auto* supportCards = new ui::ChoiceCards(page);
+    supportCards->setExclusive(false);
+    supports_ = supportCards->add("supports", pub("Needs supports"), ui::figures::picture("supports"));
+    supportCards->setCompact(true);
+    v->addWidget(supportCards);
     supportsWhere_ = new QLineEdit(page);
     supportsWhere_->setPlaceholderText(pub("where: \"touching the bed only\""));
-    connect(supports_, &QCheckBox::toggled, this, [this, edited](bool on) {
-        supportsWhere_->setEnabled(on);
+    connect(supports_, &QAbstractButton::toggled, this, [this, edited](bool on) {
+        supportsWhere_->setVisible(on);
         edited();
     });
+    supportsWhere_->hide();
     connect(supportsWhere_, &QLineEdit::textEdited, this, edited);
-    pf->addRow(supports_, supportsWhere_);
+    v->addWidget(supportsWhere_);
     printer_ = new QLineEdit(page);
     printer_->setPlaceholderText(pub("optional"));
     connect(printer_, &QLineEdit::textEdited, this, edited);
-    pf->addRow(pub("Printer"), printer_);
+    addField(v, pub("Printer"), printer_, page);
     orientation_ = new QLineEdit(page);
     orientation_->setPlaceholderText(pub("how it lies on the bed"));
     connect(orientation_, &QLineEdit::textEdited, this, edited);
-    pf->addRow(pub("Orientation"), orientation_);
-    v->addLayout(pf);
+    addField(v, pub("Orientation"), orientation_, page);
 
-    v->addWidget(heading(pub("Variants: sizes published as their own files"), page));
-    v->addWidget(hint(pub("Each variant rebuilds the design with other parameter values, e.g. S, M and L."), page));
+    v->addWidget(heading(pub("Variants"), page));
+    v->addWidget(hint(pub("Sizes published as their own files, e.g. S, M and L: each rebuilds the design with other parameter values."), page));
     auto* varRow = new QHBoxLayout;
     variants_ = new QListWidget(page);
     variants_->setMaximumHeight(90);
@@ -587,7 +589,7 @@ void PublishPanel::addVariant(const QString& name, const QString& parameter, con
 }
 
 void PublishPanel::updateTagSuggestions() {
-    auto* row = static_cast<QHBoxLayout*>(tagSuggestions_->layout());
+    auto* row = tagSuggestions_->layout();
     while (QLayoutItem* it = row->takeAt(0)) {
         delete it->widget();
         delete it;
@@ -617,15 +619,12 @@ void PublishPanel::updateTagSuggestions() {
     for (const auto& n : publish::modelFacts(w_->model_).bodyNames)
         if (ideas.size() < 3 && n.find_first_of("0123456789") == std::string::npos) idea(n);
     if (ideas.size() > 3) ideas.resize(3);  // one row in the narrow panel
-    auto* label = new QLabel(pub("Add:"), tagSuggestions_);
-    theme::style(label, "color: {muted}; font-size: 8pt;");
-    row->addWidget(label);
     for (const auto& t : ideas) {
         auto* b = new QToolButton(tagSuggestions_);
         b->setText(QStringLiteral("+ ") + qs(t));
         b->setAutoRaise(true);
         b->setToolTip(pub("Add this tag"));
-        theme::style(b, "QToolButton { font-size: 8pt; border: 1px solid {border}; border-radius: 8px; padding: 0 5px; }");
+        theme::style(b, "QToolButton { border: 1px solid {border}; border-radius: 8px; padding: 0 5px; }");
         connect(b, &QToolButton::clicked, this, [this, t] {
             readWidgets();
             listing_.tags.push_back(t);
@@ -641,7 +640,33 @@ void PublishPanel::updateTagSuggestions() {
         });
         row->addWidget(b);
     }
-    row->addStretch(1);
+}
+
+// What a licence allows, as pictures with a tick or a cross; the words are below.
+void showRights(QWidget* host, const QList<std::pair<ui::Figure, QString>>& rights) {
+    while (QLayoutItem* it = host->layout()->takeAt(0)) {
+        delete it->widget();
+        delete it;
+    }
+    for (const auto& [figure, text] : rights) {
+        auto* w = new QWidget(host);
+        auto* v = new QVBoxLayout(w);
+        v->setContentsMargins(0, 0, 0, 0);
+        v->setSpacing(2);
+        auto* f = new ui::FigureView(figure, nullptr, w, QSize(84, 54));
+        f->setToolTip(text);
+        v->addWidget(f, 0, Qt::AlignHCenter);
+        auto* l = new QLabel(text, w);
+        l->setWordWrap(true);
+        l->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
+        theme::style(l, "color: {strong};");
+        QFont font = l->font();
+        font.setPointSizeF(font.pointSizeF() * 0.9);
+        l->setFont(font);
+        v->addWidget(l, 1);
+        w->setMinimumWidth(88);
+        host->layout()->addWidget(w);
+    }
 }
 
 void PublishPanel::updateLicenseText() {
@@ -650,11 +675,19 @@ void PublishPanel::updateLicenseText() {
         licenseText_->clear();
         return;
     }
-    QString text = licenseExplanation(*lic);
+    QList<std::pair<ui::Figure, QString>> rights{
+        {ui::figures::permission("share", lic->redistribution), lic->redistribution ? pub("Others may share the files") : pub("Others may not share the files")},
+        {ui::figures::permission("change", lic->derivatives), lic->derivatives ? pub("may publish changed versions (remixes)") : pub("may not publish changed versions")},
+        {ui::figures::permission("sell", lic->commercial), lic->commercial ? pub("may sell prints or the files") : pub("may not sell prints or the files")}};
+    if (lic->shareAlike) rights.push_back({ui::figures::picture("same-terms"), pub("changed versions must use the same licence")});
+    if (lic->attribution) rights.push_back({ui::figures::picture("credit"), pub("they must credit you as the author")});
+    showRights(licenseRights_, rights);
+    QString text;
+    if (lic->id == "ARR") text = pub("Others may download and print it for themselves, but not share, change or sell the files.");
     const auto* t = target();
     if (t && t->id != "generic") {
         const std::string label = t->licenseLabel(lic->id);
-        text += "<br>" + (label.empty() ? QStringLiteral("<span style='color:%1'>%2</span>")
+        text += (text.isEmpty() ? QString() : QStringLiteral("<br>")) + (label.empty() ? QStringLiteral("<span style='color:%1'>%2</span>")
                                               .arg(theme::hex(theme::Role::Error), pub("%1 does not offer this licence.").arg(qs(t->name)))
                                         : pub("On %1 it is called \"%2\".").arg(qs(t->name), qs(label)));
     }
@@ -670,10 +703,10 @@ void PublishPanel::updateCounters() {
         const int n = int(text.size());
         if (r && r->maxLength > 0) {
             label->setText(QStringLiteral("%1 / %2").arg(n).arg(r->maxLength));
-            theme::style(label, n > r->maxLength ? "color: {error}; font-size: 8pt;" : "color: {subtle}; font-size: 8pt;");
+            theme::style(label, n > r->maxLength ? "color: {error};" : "color: {subtle};");
         } else {
             label->setText(QString::number(n));
-            theme::style(label, "color: {subtle}; font-size: 8pt;");
+            theme::style(label, "color: {subtle};");
         }
     };
     count(titleCount_, title_->text(), "title");
@@ -685,70 +718,67 @@ void PublishPanel::updateCounters() {
 QWidget* PublishPanel::createPicturesPage() {
     auto* page = new QWidget;
     auto* v = new QVBoxLayout(page);
-    v->setContentsMargins(6, 6, 6, 6);
-    v->setSpacing(4);
+    v->setContentsMargins(0, 0, 4, 6);
+    v->setSpacing(ui::kGap);
     imageRules_ = new QLabel(page);
     imageRules_->setWordWrap(true);
     imageRules_->setTextFormat(Qt::RichText);
     v->addWidget(imageRules_);
 
-    v->addWidget(heading(pub("Renders: a cover in a scene and studio views"), page));
+    v->addWidget(heading(pub("Cover"), page));
     v->addWidget(hint(pub("The cover shows the part at its true size in a scene; the views (iso, front, top, back) and "
                           "a picture of the print orientation are made in the studio. Each picture is marked "
                           "\"3D render\", as the catalogues ask."),
                       page));
     scenes_ = new QButtonGroup(this);
-    auto* grid = new QGridLayout;
-    grid->setSpacing(2);
+    auto* scenesHost = new QWidget(page);
+    auto* grid = ui::wrapping(scenesHost, 104);
+    v->addWidget(scenesHost);
     QStringList ids{QStringLiteral("studio")};
     for (const auto& s : scenes::all()) ids << s.id;
-    int k = 0;
     for (const QString& id : ids) {
         const scenes::Info* info = scenes::find(id);
         auto* b = new QToolButton(page);
-        b->setIcon(QIcon(scenes::thumbnail(info ? id : QString(), QSize(56, 40))));
-        b->setIconSize(QSize(56, 40));
+        b->setIcon(QIcon(scenes::thumbnail(info ? id : QString(), QSize(148, 104))));
         b->setText(info ? scenes::label(*info) : pub("Studio"));
-        b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-        b->setCheckable(true);
-        b->setAutoRaise(true);
-        b->setMinimumWidth(84);
+        ui::makeTile(b, {74, 52});
         b->setProperty("scene", id);
         b->setToolTip(info ? pub("Cover in the scene \"%1\", at the part's true size").arg(b->text())
                            : pub("Cover in the studio: the model alone on a soft floor"));
-        theme::style(b, "QToolButton { font-size: 7.5pt; } QToolButton:checked { background: {accentSoft}; border-radius: 4px; }");
+        ui::setTileText(b, b->text());
         scenes_->addButton(b);
-        grid->addWidget(b, k / 3, k % 3);
-        ++k;
+        grid->addWidget(b);
     }
     scenes_->setExclusive(true);
-    v->addLayout(grid);
 
-    auto* form = new QFormLayout;
-    form->setContentsMargins(0, 0, 0, 0);
     sizeBox_ = new QComboBox(page);
     for (const auto& s : renderSetSizes())
         sizeBox_->addItem(QStringLiteral("%1  (%2 x %3)").arg(QString::fromLatin1(s.id)).arg(s.size.width()).arg(s.size.height()),
                           s.size);
-    form->addRow(pub("Size"), sizeBox_);
-    qualityBox_ = new QComboBox(page);
-    qualityBox_->addItem(pub("Draft (fast)"), 48);
-    qualityBox_->addItem(pub("Good"), 256);
-    qualityBox_->addItem(pub("Best (slow)"), 768);
-    qualityBox_->setCurrentIndex(1);
-    form->addRow(pub("Quality"), qualityBox_);
-    v->addLayout(form);
-    turntable_ = new QCheckBox(pub("Also a turntable (one turn around the model)"), page);
-    turntable_->setToolTip(pub("A video and an animated GIF; the package takes them where the site accepts them"));
-    v->addWidget(turntable_);
+    addField(v, pub("Size"), sizeBox_, page);
+    v->addWidget(heading(pub("Quality"), page));
+    quality_ = new ui::ChoiceCards(page);
+    quality_->add("48", pub("Draft"), ui::figures::picture("quality-1"), pub("Draft (fast)"));
+    quality_->add("256", pub("Good"), ui::figures::picture("quality-2"));
+    quality_->add("768", pub("Best"), ui::figures::picture("quality-3"), pub("Best (slow)"));
+    quality_->setCurrent("256");
+    quality_->setCompact(true);
+    v->addWidget(quality_);
+    auto* extras = new ui::ChoiceCards(page);
+    extras->setExclusive(false);
+    turntable_ = extras->add("turntable", pub("Turntable"), ui::figures::picture("spin"));
+    extras->setCompact(true);
+    turntable_->setToolTip(pub("Also a turntable (one turn around the model)") + "\n" + pub("A video and an animated GIF; the package takes them where the site accepts them"));
+    v->addWidget(extras);
     mediaLabel_ = new QLabel(page);
     mediaLabel_->setWordWrap(true);
     mediaLabel_->setTextFormat(Qt::RichText);
-    theme::style(mediaLabel_, "font-size: 8pt;");
+    theme::style(mediaLabel_, "");
     v->addWidget(mediaLabel_);
     auto* rrow = new QHBoxLayout;
     renderButton_ = new QPushButton(pub("Make Renders"), page);
     renderButton_->setObjectName("publishRender");
+    ui::makePrimary(renderButton_);
     stopButton_ = new QPushButton(pub("Stop"), page);
     stopButton_->setEnabled(false);
     rrow->addWidget(renderButton_);
@@ -763,7 +793,7 @@ QWidget* PublishPanel::createPicturesPage() {
         RenderOptions o;
         if (auto* b = scenes_->checkedButton()) o.scene = b->property("scene").toString();
         o.size = sizeBox_->currentData().toSize();
-        o.passes = qualityBox_->currentData().toInt();
+        o.passes = quality_->current().toInt();
         o.turntable = turntable_->isChecked();
         o.turntableSamples = std::max(4, o.passes / 10);
         makeRenders(o);
@@ -1062,8 +1092,8 @@ bool PublishPanel::makeRenders(const RenderOptions& o) {
 QWidget* PublishPanel::createSourcesPage() {
     auto* page = new QWidget;
     auto* v = new QVBoxLayout(page);
-    v->setContentsMargins(6, 6, 6, 6);
-    v->setSpacing(4);
+    v->setContentsMargins(0, 0, 4, 6);
+    v->setSpacing(ui::kGap);
     v->addWidget(heading(pub("Imported parts and their licences"), page));
     v->addWidget(hint(pub("Parts that came from somewhere else decide what your listing may allow: a part that may not be "
                           "shared stays out of the files, a non-commercial part forbids selling. Double-click a row to "
@@ -1080,7 +1110,8 @@ QWidget* PublishPanel::createSourcesPage() {
     connect(sources_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* it) {
         editSource(sources_->indexOfTopLevelItem(it));
     });
-    auto* row = new QHBoxLayout;
+    auto* buttons = new QWidget(page);
+    auto* row = ui::wrapping(buttons);
     auto* edit = new QPushButton(pub("Where Is It From?..."), page);
     auto* add = new QPushButton(pub("Add a Source..."), page);
     add->setToolTip(pub("A part you rebuilt from somebody's drawing or model"));
@@ -1088,8 +1119,7 @@ QWidget* PublishPanel::createSourcesPage() {
     row->addWidget(edit);
     row->addWidget(add);
     row->addWidget(remove);
-    row->addStretch(1);
-    v->addLayout(row);
+    v->addWidget(buttons);
     connect(edit, &QPushButton::clicked, this, [this] { editSource(sources_->indexOfTopLevelItem(sources_->currentItem())); });
     connect(add, &QPushButton::clicked, this, [this] { editSource(-1); });
     connect(remove, &QPushButton::clicked, this, [this] {
@@ -1180,8 +1210,8 @@ void PublishPanel::setSources(const std::vector<publish::ProvenanceEntry>& entri
 QWidget* PublishPanel::createCheckPage() {
     auto* page = new QWidget;
     auto* v = new QVBoxLayout(page);
-    v->setContentsMargins(6, 6, 6, 6);
-    v->setSpacing(4);
+    v->setContentsMargins(0, 0, 4, 6);
+    v->setSpacing(ui::kGap);
     v->addWidget(heading(pub("Check against the site's rules"), page));
     v->addWidget(hint(pub("Red: the site will refuse it. Orange: worth fixing. Blue: for your information. "
                           "The Fix button goes where it can be fixed."),
@@ -1222,6 +1252,7 @@ QWidget* PublishPanel::createCheckPage() {
     buildButton_ = new QPushButton(pub("Build Package"), page);
     buildButton_->setObjectName("publishBuild");
     buildButton_->setDefault(true);
+    ui::makePrimary(buildButton_);
     brow->addWidget(buildButton_);
     brow->addStretch(1);
     v->addLayout(brow);
@@ -1337,7 +1368,7 @@ void PublishPanel::showReport(const publish::CheckReport& report) {
         if (const QString text = publishIssueText(i); !text.isEmpty() && text != publishIssueHeadline(i)) {
             auto* detail = new QLabel(text, row);
             detail->setWordWrap(true);
-            theme::style(detail, "color: {muted}; font-size: 8pt;");
+            theme::style(detail, "color: {muted};");
             texts->addWidget(detail);
         }
         h->addLayout(texts, 1);
@@ -1360,6 +1391,7 @@ void PublishPanel::showReport(const publish::CheckReport& report) {
     else text = QString::fromUtf8("✔ ") + pub("Ready for %1").arg(target()->id == "generic" ? pub("any site") : qs(target()->name));
     if (warnings) text += QStringLiteral(", ") + pub("%n warning(s)", nullptr, warnings);
     status_->setText(text);
+    status_->setVisible(!text.isEmpty());
     theme::style(status_, errors ? "QPushButton { text-align: left; padding: 2px 4px; color: {error}; font-weight: bold; }"
                                  : "QPushButton { text-align: left; padding: 2px 4px; color: {success}; font-weight: bold; }");
     updateImageRules();

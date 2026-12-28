@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: MIT
 #include "analysis_panel.h"
 
+#include "icons.h"
 #include "mesh_overlay.h"
+#include "panel_figures.h"
 #include "theme.h"
 
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDoubleSpinBox>
-#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -51,12 +52,6 @@ QString paramText(const nlohmann::json& params, const char* key) {
     if (v.is_string()) return qs(v.get<std::string>());
     if (v.is_number()) return num(v.get<double>());
     return {};
-}
-
-QLabel* caption(const QString& text, QWidget* parent) {
-    auto* l = new QLabel(text, parent);
-    theme::style(l, "color: {muted}; font-size: 8pt; border-top: 1px solid {border}; padding-top: 4px; margin-top: 4px;");
-    return l;
 }
 
 QIcon dotIcon(const QColor& color, bool check = false) {
@@ -119,22 +114,12 @@ private:
 
 AnalysisPanel::AnalysisPanel(QWidget* parent) : QWidget(parent) {
     setObjectName("analysisPanel");
-    auto* lay = new QVBoxLayout(this);
-    lay->setContentsMargins(8, 8, 8, 8);
-    lay->setSpacing(6);
-
-    auto* top = new QHBoxLayout;
-    auto* title = new QLabel(tr("Print Check"), this);
-    QFont tf = title->font();
-    tf.setPointSizeF(tf.pointSizeF() + 2);
-    tf.setBold(true);
-    title->setFont(tf);
+    auto* lay = ui::column(this);
     run_ = new QPushButton(tr("Check Now"), this);
     run_->setObjectName("analysisRun");
     run_->setToolTip(tr("Check the design again (it is checked by itself after every change)"));
     connect(run_, &QPushButton::clicked, this, &AnalysisPanel::runRequested);
-    top->addWidget(title);
-    top->addStretch(1);
+    auto* top = ui::panelHeader(okIcon(), tr("Print Check"), this);
     top->addWidget(run_);
     lay->addLayout(top);
 
@@ -158,6 +143,8 @@ AnalysisPanel::AnalysisPanel(QWidget* parent) : QWidget(parent) {
     tree_->setMouseTracking(true);
     tree_->setIconSize(QSize(16, 16));
     tree_->setWordWrap(true);
+    tree_->setMinimumHeight(170);
+    theme::style(tree_, "QTreeView { border: 1px solid {border}; border-radius: 6px; background: {base}; } QTreeView::item { padding: 3px 0; }");
     tree_->header()->setStretchLastSection(false);
     tree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     tree_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
@@ -192,7 +179,7 @@ AnalysisPanel::AnalysisPanel(QWidget* parent) : QWidget(parent) {
     lay->addWidget(tree_, 1);
 
     // Heat map.
-    lay->addWidget(caption(tr("Heat map on the model"), this));
+    lay->addWidget(ui::sectionTitle(tr("Heat map on the model"), this));
     auto* heatRow = new QHBoxLayout;
     heatOn_ = new QCheckBox(tr("Show"), this);
     heatOn_->setObjectName("analysisHeatOn");
@@ -212,13 +199,18 @@ AnalysisPanel::AnalysisPanel(QWidget* parent) : QWidget(parent) {
     connect(heatCheck_, &QComboBox::currentIndexChanged, this, heatChanged);
 
     // Thresholds.
-    lay->addWidget(caption(tr("Printer and thresholds"), this));
+    lay->addWidget(ui::sectionTitle(tr("What the printer can do"), this));
     printer_ = new QLabel(this);
     printer_->setWordWrap(true);
     theme::style(printer_, "color: {muted};");
     lay->addWidget(printer_);
-    auto* form = new QFormLayout;
-    form->setContentsMargins(0, 0, 0, 0);
+    auto* values = new QWidget(this);
+    auto* fields = ui::wrapping(values, 226);
+    lay->addWidget(values);
+    auto read = [this](const std::string& key) -> std::optional<double> {
+        const QDoubleSpinBox* s = key == "nozzle" ? nozzle_ : key == "overhang" ? overhang_ : key == "minWall" ? minWall_ : nullptr;
+        return s ? std::optional<double>(s->value()) : std::nullopt;
+    };
     auto spin = [this](double lo, double hi, double step, int decimals, const QString& suffix, QToolButton*& reset) {
         auto* s = new QDoubleSpinBox(this);
         s->setRange(lo, hi);
@@ -240,14 +232,19 @@ AnalysisPanel::AnalysisPanel(QWidget* parent) : QWidget(parent) {
         });
         return s;
     };
-    auto row = [this](QDoubleSpinBox* s, QToolButton* reset) {
-        auto* w = new QWidget(this);
+    auto field = [&](const QString& caption, const char* key, QDoubleSpinBox* s, QToolButton* reset) {
+        auto* w = new QWidget(values);
         auto* h = new QHBoxLayout(w);
         h->setContentsMargins(0, 0, 0, 0);
         h->setSpacing(2);
-        h->addWidget(s, 1);
+        s->setFixedWidth(ui::kNumberWidth - 26);
+        h->addWidget(s);
         h->addWidget(reset);
-        return w;
+        h->addStretch(1);
+        auto* f = new ui::FigureField(caption, ui::figures::value("check", key, read), w, values);
+        f->setMinimumWidth(222);
+        connect(s, &QDoubleSpinBox::valueChanged, f->figure(), qOverload<>(&QWidget::update));
+        fields->addWidget(f);
     };
     nozzle_ = spin(0.1, 2.0, 0.05, 2, tr(" mm"), resetNozzle_);
     nozzle_->setObjectName("analysisNozzle");
@@ -258,10 +255,9 @@ AnalysisPanel::AnalysisPanel(QWidget* parent) : QWidget(parent) {
     minWall_ = spin(0.1, 10, 0.05, 2, tr(" mm"), resetMinWall_);
     minWall_->setObjectName("analysisMinWall");
     minWall_->setToolTip(tr("Thinner walls are reported (usually twice the nozzle)"));
-    form->addRow(tr("Nozzle"), row(nozzle_, resetNozzle_));
-    form->addRow(tr("Overhang angle"), row(overhang_, resetOverhang_));
-    form->addRow(tr("Thinnest wall"), row(minWall_, resetMinWall_));
-    lay->addLayout(form);
+    field(tr("Nozzle"), "nozzle", nozzle_, resetNozzle_);
+    field(tr("Overhang angle"), "overhang", overhang_, resetOverhang_);
+    field(tr("Thinnest wall"), "minWall", minWall_, resetMinWall_);
     connect(resetNozzle_, &QToolButton::clicked, this, [this] {
         thresholds_.nozzleSet = false;
         emitThresholds();

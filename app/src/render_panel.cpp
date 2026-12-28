@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "render_panel.h"
+#include "panel_figures.h"
 #include "render_scenes.h"
 #include "theme.h"
 
@@ -7,7 +8,6 @@
 
 #include <QApplication>
 #include <QButtonGroup>
-#include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QDir>
@@ -26,6 +26,7 @@
 #include <QProgressBar>
 #include <QProgressDialog>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSlider>
 #include <QStandardPaths>
 #include <QToolButton>
@@ -279,18 +280,18 @@ private:
     QPoint press_;
 };
 
-QLabel* caption(const QString& text, QWidget* parent) {
-    auto* l = new QLabel(text, parent);
-    theme::style(l, "color: {muted}; font-size: 8pt; border-top: 1px solid {border}; padding-top: 4px; margin-top: 4px;");
-    return l;
-}
-
 }  // namespace
 
 QStringList RenderPanel::presets() {
     QStringList out;
     for (const auto& p : kPresets) out << p.id;
     return out;
+}
+
+QString RenderPanel::materialName(const QString& id) { return QCoreApplication::translate("RenderPanel", preset(id).label); }
+
+QPixmap RenderPanel::materialPicture(const QString& id, const QColor& color, int size) {
+    return swatchPixmap(preset(id), color, size);
 }
 
 Viewport::SurfaceLook RenderPanel::surface(const QString& presetId, const QColor& color) {
@@ -309,31 +310,36 @@ Viewport::SurfaceLook RenderPanel::surface(const QString& presetId, const QColor
 
 RenderPanel::RenderPanel(Viewport* viewport, Host host, QWidget* parent)
     : QWidget(parent), viewport_(viewport), host_(std::move(host)) {
-    auto* lay = new QVBoxLayout(this);
-    lay->setContentsMargins(8, 8, 8, 8);
-    lay->setSpacing(6);
-
-    auto* title = new QLabel(tr("Render"), this);
-    QFont tf = title->font();
-    tf.setPointSizeF(tf.pointSizeF() + 2);
-    tf.setBold(true);
-    title->setFont(tf);
+    // The heading and the picture button stay in place; the rest scrolls.
+    auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(0, ui::kMargin, 0, ui::kMargin);
+    root->setSpacing(ui::kGap);
+    auto* fixed = new QVBoxLayout;
+    fixed->setContentsMargins(ui::kMargin, 0, ui::kMargin, 0);
+    fixed->setSpacing(ui::kGap);
+    root->addLayout(fixed);
+    auto* page = new QWidget;
+    auto* lay = ui::column(page);
+    root->addWidget(ui::scrolling(page, this), 1);
+    auto* bottom = new QVBoxLayout;
+    bottom->setContentsMargins(ui::kMargin, 0, ui::kMargin, 0);
+    bottom->setSpacing(ui::kGap);
+    root->addLayout(bottom);
     auto* done = new QPushButton(tr("Done"), this);
     done->setToolTip(tr("Back to modelling (Esc)"));
     connect(done, &QPushButton::clicked, this, &RenderPanel::closeRequested);
-    auto* top = new QHBoxLayout;
-    top->addWidget(title);
-    top->addStretch(1);
+    auto* top = ui::panelHeader(icons::icon("render"), tr("Render"), this);
     top->addWidget(done);
-    lay->addLayout(top);
+    fixed->addLayout(top);
 
     status_ = new QLabel(this);
+    status_->setWordWrap(true);
     theme::style(status_, "color: {muted};");
     progress_ = new QProgressBar(this);
     progress_->setTextVisible(false);
     progress_->setMaximumHeight(6);
-    lay->addWidget(status_);
-    lay->addWidget(progress_);
+    fixed->addWidget(status_);
+    fixed->addWidget(progress_);
     connect(viewport_, &Viewport::renderProgress, this, [this](int frames, int maxFrames) {
         progress_->setRange(0, maxFrames);
         progress_->setValue(frames);
@@ -342,14 +348,15 @@ RenderPanel::RenderPanel(Viewport* viewport, Host host, QWidget* parent)
     });
 
     // Bodies: one or several picked here (or in the view) get the material.
-    lay->addWidget(caption(tr("Bodies: Ctrl+click or Shift+click picks several"), this));
+    lay->addWidget(ui::sectionTitle(tr("Bodies"), this));
     bodies_ = new QListWidget(this);
     bodies_->setObjectName("renderBodies");
     bodies_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     bodies_->setIconSize(QSize(24, 24));
-    bodies_->setMaximumHeight(150);
+    bodies_->setMaximumHeight(130);
+    ui::makePictureList(bodies_);
     bodies_->setToolTip(tr("Pick the bodies to dress, then click a material or a colour. "
-                           "Nothing picked: the material goes to every body."));
+                           "Ctrl+click or Shift+click picks several. Nothing picked: the material goes to every body."));
     connect(bodies_, &QListWidget::itemSelectionChanged, this, &RenderPanel::bodiesPicked);
     lay->addWidget(bodies_);
     {
@@ -365,30 +372,25 @@ RenderPanel::RenderPanel(Viewport* viewport, Host host, QWidget* parent)
     }
 
     // Materials.
-    lay->addWidget(caption(tr("Materials: click for the picked bodies, or drag onto a body"), this));
-    auto* grid = new QGridLayout;
-    grid->setSpacing(2);
-    int i = 0;
+    lay->addWidget(ui::sectionTitle(tr("Material"), this));
+    lay->addWidget(ui::note(tr("Click it for the picked bodies, or drag it onto one."), this));
+    auto* materials = new QWidget(this);
+    auto* grid = ui::wrapping(materials, 76);
+    lay->addWidget(materials);
     for (const auto& p : kPresets) {
         auto* b = new SwatchButton(p.id, this);
-        b->setIcon(QIcon(swatchPixmap(p, {}, 40)));
-        b->setIconSize(QSize(40, 40));
+        b->setIcon(QIcon(swatchPixmap(p, {}, 88)));
         b->setText(QCoreApplication::translate("RenderPanel", p.label));
-        b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-        b->setAutoRaise(true);
-        b->setCheckable(true);
-        b->setMinimumWidth(66);
-        theme::style(b, "QToolButton { font-size: 7.5pt; } QToolButton:checked { background: {accentSoft}; border-radius: 4px; }");
+        ui::makeTile(b, {44, 44});
         b->setToolTip(tr("%1: click to apply to the picked bodies (all bodies when none is picked), "
                          "or drag it onto a body")
                           .arg(b->text()));
+        ui::setTileText(b, b->text());
         const QString id = p.id;
         connect(b, &QToolButton::clicked, this, [this, id] { applyMaterial(id, {}); });
         swatches_[id] = b;
-        grid->addWidget(b, i / 4, i % 4);
-        ++i;
+        grid->addWidget(b);
     }
-    lay->addLayout(grid);
     target_ = new QLabel(this);
     target_->setWordWrap(true);
     theme::style(target_, "color: {muted};");
@@ -409,27 +411,22 @@ RenderPanel::RenderPanel(Viewport* viewport, Host host, QWidget* parent)
     lay->addLayout(targetRow);
 
     // Scene: the part at its true size on a table or a wall.
-    lay->addWidget(caption(tr("Scene: the part at its true size"), this));
+    lay->addWidget(ui::sectionTitle(tr("Scene, at the true size"), this));
     scenes_ = new QButtonGroup(this);
     {
-        auto* sceneGrid = new QGridLayout;
-        sceneGrid->setSpacing(2);
+        auto* host = new QWidget(this);
+        auto* sceneGrid = ui::wrapping(host, 104);
+        lay->addWidget(host);
         QStringList ids{QString()};
         for (const auto& s : scenes::all()) ids << s.id;
-        int k = 0;
         for (const QString& id : ids) {
             const scenes::Info* info = scenes::find(id);
             auto* b = new QToolButton(this);
-            b->setIcon(QIcon(scenes::thumbnail(id, QSize(56, 40))));
-            b->setIconSize(QSize(56, 40));
+            b->setIcon(QIcon(scenes::thumbnail(id, QSize(148, 104))));
             b->setText(info ? scenes::label(*info) : tr("Studio"));
-            b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-            b->setCheckable(true);
-            b->setAutoRaise(true);
-            b->setMinimumWidth(84);
+            ui::makeTile(b, {74, 52});
             b->setProperty("scene", id);
             b->setObjectName(QStringLiteral("scene-%1").arg(id.isEmpty() ? QStringLiteral("studio") : id));
-            theme::style(b, "QToolButton { font-size: 7.5pt; } QToolButton:checked { background: {accentSoft}; border-radius: 4px; }");
             if (!info) b->setToolTip(tr("Studio: the model alone on a soft floor"));
             else if (info->wall)
                 b->setToolTip(tr("%1: the model hangs on the wall %2 mm above the floor, pressed with its back face to the wall")
@@ -439,21 +436,27 @@ RenderPanel::RenderPanel(Viewport* viewport, Host host, QWidget* parent)
                 b->setToolTip(tr("%1: the model stands on a table top %2 mm above the floor, at its true size")
                                   .arg(b->text())
                                   .arg(info->surfaceZ));
+            ui::setTileText(b, b->text());
             scenes_->addButton(b);
-            sceneGrid->addWidget(b, k / 3, k % 3);
-            ++k;
+            sceneGrid->addWidget(b);
         }
-        lay->addLayout(sceneGrid);
     }
     connect(scenes_, &QButtonGroup::buttonClicked, this, [this](QAbstractButton* b) { setScene(b->property("scene").toString()); });
-    references_ = new QCheckBox(tr("Size references"), this);
-    references_->setToolTip(tr("A pencil, a mug, a ruler, a screwdriver or a wall switch at their true size beside the model, so the picture shows how big it is"));
-    connect(references_, &QCheckBox::toggled, this, [this] {
-        if (loading_) return;
-        pushLook();
-        writeSettings();
-    });
-    lay->addWidget(references_);
+    auto* sceneOptions = new ui::ChoiceCards(this);
+    sceneOptions->setExclusive(false);
+    references_ = sceneOptions->add("references", tr("Size references"), ui::figures::picture("references"),
+                                    tr("A pencil, a mug, a ruler, a screwdriver or a wall switch at their true size beside the model, so the picture shows how big it is"));
+    floor_ = sceneOptions->add("floor", tr("Floor with shadows"), ui::figures::picture("floor"));
+    edges_ = sceneOptions->add("edges", tr("Edge lines"), ui::figures::picture("edges"),
+                               tr("Render sets: thin dark outlines and sharp edges over the iso, front, top and back views, for an engineering look"));
+    sceneOptions->setCompact(true);
+    for (QAbstractButton* b : {references_, floor_, edges_})
+        connect(b, &QAbstractButton::toggled, this, [this] {
+            if (loading_) return;
+            pushLook();
+            writeSettings();
+        });
+    lay->addWidget(sceneOptions);
     placeRow_ = new QWidget(this);
     {
         auto* pl = new QVBoxLayout(placeRow_);
@@ -502,27 +505,23 @@ RenderPanel::RenderPanel(Viewport* viewport, Host host, QWidget* parent)
     };
 
     // Light.
-    lay->addWidget(caption(tr("Light"), this));
+    lay->addWidget(ui::sectionTitle(tr("Light"), this));
     environments_ = new QButtonGroup(this);
-    auto* envRow = new QHBoxLayout;
-    envRow->setSpacing(2);
+    auto* lights = new QWidget(this);
+    auto* envRow = ui::wrapping(lights, 76);
     for (const auto& e : kEnvironments) {
         auto* b = new QToolButton(this);
         b->setIcon(environmentIcon(e.top, e.bottom));
-        b->setIconSize(QSize(40, 26));
         b->setText(QCoreApplication::translate("RenderPanel", e.label));
-        b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-        b->setCheckable(true);
-        b->setAutoRaise(true);
+        ui::makeTile(b, {52, 34});
         b->setProperty("env", QString(e.id));
-        theme::style(b, "QToolButton { font-size: 7.5pt; } QToolButton:checked { background: {accentSoft}; border-radius: 4px; }");
         environments_->addButton(b);
         envRow->addWidget(b);
     }
     connect(environments_, &QButtonGroup::buttonClicked, this, [this](QAbstractButton* b) {
         setEnvironment(b->property("env").toString());
     });
-    lay->addLayout(envRow);
+    lay->addWidget(lights);
     auto slider = [this](int lo, int hi, const QString& tip) {
         auto* s = new QSlider(Qt::Horizontal, this);
         s->setRange(lo, hi);
@@ -538,7 +537,7 @@ RenderPanel::RenderPanel(Viewport* viewport, Host host, QWidget* parent)
     form->addWidget(exposure_, 1, 1);
     auto* lightRow = new QHBoxLayout;
     lightRow->addWidget(new LightDial(turn_, this));
-    auto* lightHint = new QLabel(tr("Drag the sun around the model, or use the Turn slider. Seen from above: the camera is at the bottom, the shadow falls away from the sun."), this);
+    auto* lightHint = new QLabel(tr("Drag the sun around the model. Seen from above, the camera is at the bottom."), this);
     lightHint->setWordWrap(true);
     theme::style(lightHint, "color: {muted};");
     lightRow->addWidget(lightHint, 1);
@@ -550,37 +549,23 @@ RenderPanel::RenderPanel(Viewport* viewport, Host host, QWidget* parent)
             pushLook();
             writeSettings();
         });
-    floor_ = new QCheckBox(tr("Floor with shadows"), this);
-    connect(floor_, &QCheckBox::toggled, this, [this] {
-        if (loading_) return;
-        pushLook();
-        writeSettings();
-    });
-    lay->addWidget(floor_);
-    edges_ = new QCheckBox(tr("Edge lines in studio views"), this);
-    edges_->setToolTip(tr("Render sets: thin dark outlines and sharp edges over the iso, front, top and back views, for an engineering look"));
-    connect(edges_, &QCheckBox::toggled, this, [this] {
-        if (loading_) return;
-        pushLook();
-        writeSettings();
-    });
-    lay->addWidget(edges_);
-
     // Quality and picture.
-    lay->addWidget(caption(tr("Quality and picture"), this));
+    lay->addWidget(ui::sectionTitle(tr("Quality"), this));
     quality_ = new QButtonGroup(this);
-    auto* qRow = new QHBoxLayout;
-    qRow->setSpacing(2);
+    auto* levels = new ui::ChoiceCards(this);
+    int level = 0;
     for (const auto& q : kQualities) {
-        auto* b = new QPushButton(QCoreApplication::translate("RenderPanel", q.label), this);
-        b->setCheckable(true);
-        b->setToolTip(tr("%1 passes").arg(q.frames));
+        auto* b = levels->add(QString::number(q.frames), QCoreApplication::translate("RenderPanel", q.label),
+                              ui::figures::picture("quality-" + std::to_string(++level)), tr("%1 passes").arg(q.frames));
         quality_->addButton(b, q.frames);
-        qRow->addWidget(b);
     }
+    levels->setCompact(true);
     connect(quality_, &QButtonGroup::idClicked, this, [this](int frames) { setQuality(frames); });
-    lay->addLayout(qRow);
+    lay->addWidget(levels);
+    bottom->addWidget(ui::sectionTitle(tr("Picture"), this));
     size_ = new QComboBox(this);
+    size_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    size_->setMinimumContentsLength(9);
     size_->addItem(tr("Size of the view"), QSize());
     size_->addItem("1280 × 720", QSize(1280, 720));
     size_->addItem("1920 × 1080", QSize(1920, 1080));
@@ -588,11 +573,12 @@ RenderPanel::RenderPanel(Viewport* viewport, Host host, QWidget* parent)
     size_->addItem("3840 × 2160", QSize(3840, 2160));
     size_->addItem("2000 × 2000", QSize(2000, 2000));
     auto* save = new QPushButton(icons::icon("save"), tr("Save Picture..."), this);
+    ui::makePrimary(save);
     connect(save, &QPushButton::clicked, this, &RenderPanel::savePicture);
     auto* saveRow = new QHBoxLayout;
     saveRow->addWidget(size_, 1);
     saveRow->addWidget(save);
-    lay->addLayout(saveRow);
+    bottom->addLayout(saveRow);
     lay->addStretch(1);
 }
 
@@ -843,7 +829,7 @@ void RenderPanel::applyMaterial(const QString& presetId, std::vector<std::string
     // Swatch icons follow the picked colour, so the panel shows what is applied.
     if (color.isValid())
         if (auto it = swatches_.find(presetId); it != swatches_.end())
-            it->second->setIcon(QIcon(swatchPixmap(preset(presetId), color, 40)));
+            it->second->setIcon(QIcon(swatchPixmap(preset(presetId), color, 88)));
     pushSurfaces();
     writeSettings();
     updateTarget();

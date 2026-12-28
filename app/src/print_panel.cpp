@@ -3,15 +3,16 @@
 // and in total, and the main actions.
 // SPDX-License-Identifier: MIT
 #include "main_window.h"
+#include "icons.h"
+#include "panel_figures.h"
 #include "print_text.h"
 #include "print_workspace.h"
 #include "theme.h"
 #include "viewport.h"
 
 #include <QAction>
-#include <QCheckBox>
 #include <QComboBox>
-#include <QFormLayout>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -30,12 +31,6 @@ namespace modeler::app {
 namespace {
 
 constexpr int kBodyRole = Qt::UserRole + 1;
-
-QLabel* heading(const QString& text, QWidget* parent) {
-    auto* l = new QLabel(text, parent);
-    theme::style(l, "color: {muted}; font-weight: bold; border-bottom: 1px solid {border}; padding-top: 6px;");
-    return l;
-}
 
 QIcon swatchIcon(const QString& color, bool warn) {
     QPixmap pm(14, 14);
@@ -77,24 +72,24 @@ QString PrintWorkspace::formatEstimate(const print::Estimate& e, bool withVolume
 }
 
 QWidget* PrintWorkspace::createPanel() {
-    auto* scroll = new QScrollArea;
-    scroll->setObjectName("printPanel");
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    auto* page = new QWidget(scroll);
-    auto* v = new QVBoxLayout(page);
-    v->setContentsMargins(10, 10, 10, 10);
-    v->setSpacing(6);
+    auto* page = new QWidget;
+    auto* v = ui::column(page);
+    v->addLayout(ui::panelHeader(w_->actions_["print:view"] ? w_->actions_["print:view"]->icon() : icons::icon("export"), pt("Print"), page));
 
-    auto* title = new QLabel(pt("Print"), page);
-    QFont f = title->font();
-    f.setPointSizeF(f.pointSizeF() * 1.15);
-    f.setBold(true);
-    title->setFont(f);
-    v->addWidget(title);
-
-    auto* form = new QFormLayout;
-    form->setContentsMargins(0, 0, 0, 0);
+    // The printer with its bed, the material and the settings, each with its picture.
+    auto read = [this](const std::string& key) -> std::optional<double> {
+        const auto& p = plan();
+        if (key == "round") return p.printer.bedShape == print::BedShape::Circular ? 1 : 0;
+        if (key == "bedX") return p.printer.bedX;
+        if (key == "bedY") return p.printer.bedY;
+        if (key == "bedZ") return p.printer.bedZ;
+        if (key == "layer") return p.process.layerHeight;
+        if (key == "walls") return p.process.wallCount;
+        if (key == "top") return p.process.topLayers;
+        if (key == "bottom") return p.process.bottomLayers;
+        if (key == "infill") return p.process.infillPercent;
+        return std::nullopt;
+    };
     printerBox_ = new QComboBox(page);
     materialBox_ = new QComboBox(page);
     processBox_ = new QComboBox(page);
@@ -102,14 +97,20 @@ QWidget* PrintWorkspace::createPanel() {
         b->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         b->setMinimumContentsLength(12);
     }
-    form->addRow(pt("Printer"), printerBox_);
-    form->addRow(pt("Material"), materialBox_);
-    form->addRow(pt("Settings"), processBox_);
-    v->addLayout(form);
-    auto* profiles = new QPushButton(pt("Profiles..."), page);
+    for (auto [text, figure, box] : {std::tuple{pt("Printer"), ui::figures::value("printer", "", read), printerBox_},
+                                     std::tuple{pt("Material"), ui::Figure([this](QPainter& p, const QRectF& r, bool) {
+                                                    const auto& m = plan().material;
+                                                    ui::figures::spool(p, r, QColor(QString::fromStdString(m.color)));
+                                                }), materialBox_},
+                                     std::tuple{pt("Settings"), ui::figures::value("process", "", read), processBox_}}) {
+        auto* field = new ui::FigureField(text, figure, box, page);
+        profilePictures_.push_back(field->figure());
+        v->addWidget(field);
+    }
+    auto* profiles = new QPushButton(icons::icon("edit"), pt("Edit Profiles..."), page);
     profiles->setToolTip(w_->actions_["print:profiles"]->toolTip());
     connect(profiles, &QPushButton::clicked, this, [this] { showProfilesDialog(); });
-    v->addWidget(profiles, 0, Qt::AlignRight);
+    v->addWidget(profiles, 0, Qt::AlignLeft);
     auto changed = [this] {
         if (updatingPanel_) return;
         setProfiles(printerBox_->currentData().toString().toStdString(),
@@ -118,7 +119,7 @@ QWidget* PrintWorkspace::createPanel() {
     };
     for (auto* b : {printerBox_, materialBox_, processBox_}) connect(b, &QComboBox::activated, this, changed);
 
-    v->addWidget(heading(pt("Plates"), page));
+    v->addWidget(ui::sectionTitle(pt("Plates"), page));
     auto* plates = new QHBoxLayout;
     platePrev_ = new QToolButton(page);
     platePrev_->setArrowType(Qt::LeftArrow);
@@ -128,19 +129,21 @@ QWidget* PrintWorkspace::createPanel() {
     plateNext_->setToolTip(pt("Next plate"));
     plateLabel_ = new QLabel(page);
     plateLabel_->setAlignment(Qt::AlignCenter);
-    sideBySideBox_ = new QCheckBox(pt("Side by side"), page);
     plates->addWidget(platePrev_);
     plates->addWidget(plateLabel_, 1);
     plates->addWidget(plateNext_);
-    plates->addWidget(sideBySideBox_);
     v->addLayout(plates);
+    // One plate at a time, or all beside each other.
+    plateView_ = new ui::ChoiceCards(page);
+    plateView_->add("one", pt("One plate"), ui::figures::picture("plate-one"));
+    plateView_->add("all", pt("Side by side"), ui::figures::picture("plate-all"));
+    plateView_->setCompact(true);
+    v->addWidget(plateView_);
     connect(platePrev_, &QToolButton::clicked, this, [this] { setCurrentPlate(plate_ - 1); });
     connect(plateNext_, &QToolButton::clicked, this, [this] { setCurrentPlate(plate_ + 1); });
-    connect(sideBySideBox_, &QCheckBox::toggled, this, [this](bool on) {
-        if (!updatingPanel_) setSideBySide(on);
-    });
+    connect(plateView_, &ui::ChoiceCards::chosen, this, [this](const QString& id) { setSideBySide(id == "all"); });
 
-    v->addWidget(heading(pt("Parts"), page));
+    v->addWidget(ui::sectionTitle(pt("Parts"), page));
     parts_ = new QTreeWidget(page);
     parts_->setObjectName("printParts");
     parts_->setColumnCount(3);
@@ -184,7 +187,23 @@ QWidget* PrintWorkspace::createPanel() {
         showContextMenu(parts_->viewport()->mapToGlobal(pos));
     });
 
-    v->addWidget(heading(pt("Filament"), page));
+    v->addWidget(ui::sectionTitle(pt("Filament"), page));
+    auto* totals = new QHBoxLayout;
+    const std::pair<const char*, QString> amounts[] = {{"mass", pt("Mass")}, {"filament", pt("Length")}, {"cost", pt("Price")}};
+    for (int i = 0; i < 3; ++i) {
+        auto* column = new QVBoxLayout;
+        column->setSpacing(2);
+        auto* picture = new ui::FigureView(i == 0 ? ui::figures::picture("mass") : ui::figures::value("material", amounts[i].first), nullptr, page, QSize(76, 48));
+        picture->setToolTip(amounts[i].second);
+        column->addWidget(picture, 0, Qt::AlignHCenter);
+        totals_[i] = new QLabel(page);
+        totals_[i]->setAlignment(Qt::AlignHCenter);
+        totals_[i]->setToolTip(amounts[i].second);
+        theme::style(totals_[i], "color: {text}; font-weight: bold;");
+        column->addWidget(totals_[i]);
+        totals->addLayout(column, 1);
+    }
+    v->addLayout(totals);
     estimate_ = new QLabel(page);
     estimate_->setObjectName("printEstimate");
     estimate_->setWordWrap(true);
@@ -198,9 +217,10 @@ QWidget* PrintWorkspace::createPanel() {
     v->addWidget(warnings_);
     hint_ = new QLabel(page);
     hint_->setWordWrap(true);
-    theme::style(hint_, "color: {strong}; background: {hintBg}; border: 1px solid {hintBorder}; border-radius: 4px; padding: 6px;");
+    theme::style(hint_, "color: {muted};");
     v->addWidget(hint_);
 
+    v->addWidget(ui::sectionTitle(pt("On the bed"), page));
     auto* row = new QHBoxLayout;
     auto button = [&](const char* key) {
         auto* b = new QToolButton(page);
@@ -214,6 +234,7 @@ QWidget* PrintWorkspace::createPanel() {
     row->addWidget(button("print:arrange"));
     row->addWidget(button("print:lay-flat"));
     v->addLayout(row);
+    v->addWidget(ui::sectionTitle(pt("To the printer"), page));
     auto* row2 = new QHBoxLayout;
     row2->addWidget(button("print:export-3mf"));
     row2->addWidget(button("print:export-zip"));
@@ -221,10 +242,12 @@ QWidget* PrintWorkspace::createPanel() {
     auto* slicer = button("print:open-slicer");
     slicer->setObjectName("printSlicerButton");
     v->addWidget(slicer);
+    v->addSpacing(ui::kGap);
     auto* back = new QPushButton(pt("Back to the Design"), page);
     connect(back, &QPushButton::clicked, this, [this] { setActive(false); });
     v->addWidget(back);
-    scroll->setWidget(page);
+    auto* scroll = ui::scrolling(page);
+    scroll->setObjectName("printPanel");
     return scroll;
 }
 
@@ -266,7 +289,11 @@ void PrintWorkspace::updatePanel() {
     plateLabel_->setText(pt("Plate %1 of %2").arg(plate_ + 1).arg(p.plateCount));
     platePrev_->setEnabled(plate_ > 0);
     plateNext_->setEnabled(plate_ + 1 < p.plateCount);
-    sideBySideBox_->setChecked(sideBySide_);
+    plateView_->setCurrent(sideBySide_ ? "all" : "one");
+    plateView_->setVisible(p.plateCount > 1);
+    platePrev_->setVisible(p.plateCount > 1);
+    plateNext_->setVisible(p.plateCount > 1);
+    for (auto* f : profilePictures_) f->update();
 
     // Parts: the selection of the view is selected in the list.
     std::set<std::string> selected;
@@ -310,8 +337,11 @@ void PrintWorkspace::updatePanel() {
         for (int k = 0; k < p.plateCount && k < static_cast<int>(p.plateEstimates.size()); ++k)
             est += (k == plate_ ? "<b>" : "") + pt("Plate %1").arg(k + 1) + (k == plate_ ? "</b>" : "") + ": " +
                    formatEstimate(p.plateEstimates[static_cast<std::size_t>(k)], false) + "<br>";
-    est += "<b>" + pt("Total") + ":</b> " + formatEstimate(p.total, true);
-    est += "<br><span style='color:" + theme::hex(theme::Role::Muted) + "'>" +
+    const QString currency = QString::fromStdString(p.material.currency);
+    totals_[0]->setText(pt("%1 g").arg(number(p.total.mass, p.total.mass < 10 ? 1 : 0)));
+    totals_[1]->setText(pt("%1 m").arg(number(p.total.filamentLength / 1000.0, 2)));
+    totals_[2]->setText(currency.isEmpty() ? number(p.total.cost, 2) : pt("%1 %2").arg(number(p.total.cost, 2), currency));
+    est += "<span style='color:" + theme::hex(theme::Role::Muted) + "'>" +
            pt("%1, %2 mm layers, %3 % infill, %4 walls")
                .arg(QString::fromStdString(p.material.name), number(p.process.layerHeight, 2),
                     number(p.process.infillPercent, 0))
