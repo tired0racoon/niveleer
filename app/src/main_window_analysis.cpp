@@ -1,6 +1,7 @@
 // U3b: the print check panel and heat map, surface textures, colours per
 // body and face, and the Customize window.
 // SPDX-License-Identifier: MIT
+#include "icons.h"
 #include "main_window.h"
 
 #include "analysis_panel.h"
@@ -44,8 +45,6 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
-#include <QPainter>
-#include <QPainterPath>
 #include <QRegularExpression>
 #include <QScrollArea>
 #include <QSlider>
@@ -86,78 +85,6 @@ Quantity_Color occColor(const mesh::Rgba& c) {
     return Quantity_Color(c.r / 255.0, c.g / 255.0, c.b / 255.0, Quantity_TOC_sRGB);
 }
 const Quantity_Color kPlainBody(0.74, 0.78, 0.84, Quantity_TOC_sRGB);  // as the view draws bodies
-
-// ----- Toolbar icons, drawn here so they follow the theme -----
-
-QIcon drawIcon(const std::function<void(QPainter&)>& draw) {
-    QPixmap pm(64, 64);
-    pm.fill(Qt::transparent);
-    QPainter p(&pm);
-    p.setRenderHint(QPainter::Antialiasing);
-    draw(p);
-    return QIcon(pm);
-}
-
-QIcon checkIcon() {
-    return drawIcon([](QPainter& p) {
-        const QColor ink = theme::color(theme::Role::Text);
-        // A part on the bed under a magnifier.
-        p.setPen(QPen(ink, 3.5, Qt::SolidLine, Qt::RoundCap));
-        p.drawLine(QPointF(6, 54), QPointF(44, 54));
-        p.setBrush(theme::color(theme::Role::Subtle));
-        p.setPen(QPen(ink, 2.5));
-        p.drawRect(QRectF(12, 30, 20, 22));
-        p.setBrush(Qt::NoBrush);
-        p.setPen(QPen(theme::color(theme::Role::Accent), 5, Qt::SolidLine, Qt::RoundCap));
-        p.drawEllipse(QPointF(40, 22), 13, 13);
-        p.drawLine(QPointF(49.5, 31.5), QPointF(59, 41));
-        p.setPen(QPen(theme::color(theme::Role::Success), 4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        p.drawPolyline(QPolygonF({QPointF(34, 22), QPointF(39, 27), QPointF(47, 17)}));
-    });
-}
-
-QIcon heatIcon() {
-    return drawIcon([](QPainter& p) {
-        QLinearGradient g(QPointF(6, 58), QPointF(58, 6));
-        for (int i = 0; i <= 10; ++i) g.setColorAt(i / 10.0, heatColor(i / 10.0));
-        QPainterPath path;
-        path.addRoundedRect(QRectF(8, 8, 48, 48), 9, 9);
-        p.fillPath(path, g);
-        p.setPen(QPen(theme::color(theme::Role::Text), 2.5));
-        p.drawPath(path);
-    });
-}
-
-QIcon textureIcon() { return QIcon(TexturePanel::patternPixmap("knurl", 64)); }
-
-QIcon colorIcon() {
-    return drawIcon([](QPainter& p) {
-        p.setPen(QPen(theme::color(theme::Role::Text), 2));
-        const QColor cs[] = {QColor("#d63a3a"), QColor("#4caf50"), QColor("#2f8fd8")};
-        const QPointF at[] = {QPointF(24, 24), QPointF(40, 24), QPointF(32, 39)};
-        for (int i = 0; i < 3; ++i) {
-            QColor c = cs[i];
-            c.setAlpha(210);
-            p.setBrush(c);
-            p.drawEllipse(at[i], 15, 15);
-        }
-    });
-}
-
-QIcon customizeIcon() {
-    return drawIcon([](QPainter& p) {
-        const QColor ink = theme::color(theme::Role::Text);
-        const double knobs[] = {38, 20, 46};
-        for (int i = 0; i < 3; ++i) {
-            const double y = 14 + i * 18;
-            p.setPen(QPen(ink, 4, Qt::SolidLine, Qt::RoundCap));
-            p.drawLine(QPointF(8, y), QPointF(56, y));
-            p.setPen(QPen(ink, 2.5));
-            p.setBrush(theme::color(theme::Role::Accent));
-            p.drawEllipse(QPointF(knobs[i], y), 7, 7);
-        }
-    });
-}
 
 // "<body>|<face>" -> pair (the face name itself may contain '|').
 AnalysisTools::FaceRef splitRef(const std::string& ref) {
@@ -329,12 +256,6 @@ void AnalysisTools::init() {
                               tr("Sliders for the parameters marked as customizable; the model follows live"));
     customize->setIconText(tr("Customize"));
     connect(customize, &QAction::triggered, this, [this] { openCustomize(false); });
-    refreshIcons();
-    connect(theme::Notifier::instance(), &theme::Notifier::changed, this, &AnalysisTools::refreshIcons);
-
-    w_->addToolbarGroup("Print", tr("Check"), {check, heat});
-    w_->addToolbarGroup("Model", tr("Appearance"), {textures, colour});
-    w_->addToolbarGroup("Model", tr("Customize"), {customize});
 
     // ----- Print check dock -----
     panel_ = new AnalysisPanel;
@@ -480,13 +401,6 @@ void AnalysisTools::init() {
     w_->viewport_->installEventFilter(this);
 }
 
-void AnalysisTools::refreshIcons() {
-    actions_["analysis:check"]->setIcon(checkIcon());
-    actions_["analysis:heatmap"]->setIcon(heatIcon());
-    actions_["texture:panel"]->setIcon(textureIcon());
-    actions_["texture:color"]->setIcon(colorIcon());
-    actions_["analysis:customize"]->setIcon(customizeIcon());
-}
 
 QString AnalysisTools::bodyName(const std::string& id) const { return w_->objectName(id); }
 
@@ -1289,7 +1203,7 @@ void AnalysisTools::viewportMenu(QMenu& menu) {
     const auto faces = pickedFaces();
     const auto bodies = pickedBodies();
     if (faces.empty() && bodies.empty()) return;
-    menu.addAction(colorIcon(), faces.empty() ? tr("Body Colour...") : tr("Face Colour..."), this, [this, faces, bodies] {
+    menu.addAction(icons::icon("texture:color"), faces.empty() ? tr("Body Colour...") : tr("Face Colour..."), this, [this, faces, bodies] {
         const QColor c = QColorDialog::getColor(QColor("#e07a1f"), w_, tr("Colour"));
         if (c.isValid()) applyColor(faces, bodies, c);
     });
@@ -1303,7 +1217,7 @@ void AnalysisTools::viewportMenu(QMenu& menu) {
     for (const auto& b : bodies) colored = colored || (colors.is_object() && colors.contains(b));
     if (colored)
         menu.addAction(tr("Clear Colour"), this, [this, faces, bodies] { applyColor(faces, bodies, QColor()); });
-    if (!faces.empty()) menu.addAction(textureIcon(), tr("Texture..."), this, [this] { showTextures(); });
+    if (!faces.empty()) menu.addAction(icons::icon("texture:panel"), tr("Texture..."), this, [this] { showTextures(); });
     if (textured) menu.addAction(tr("Remove Texture"), this, [this, faces] { clearTexture(faces); });
     menu.addSeparator();
 }

@@ -1,5 +1,5 @@
 // Publishing from the window: the publication panel in the right dock
-// (File > Publish..., the Model and Print tabs), the "where is this part
+// (Show > Publish), the "where is this part
 // from?" question after an import, and the self-test of both.
 // SPDX-License-Identifier: MIT
 #include "main_window.h"
@@ -49,9 +49,6 @@ void MainWindow::initPublish() {
         if (visible) publish_->activate();
         else publish_->flush();
     });
-    QAction* act = actions_["publish"];
-    addToolbarGroup("Model", tr("Share"), {act});
-    addToolbarGroup("Print", tr("Share"), {act});
 }
 
 void MainWindow::showPublishPanel() {

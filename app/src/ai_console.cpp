@@ -780,12 +780,6 @@ void MainWindow::initAiConsole() {
     ask->setStatusTip(ask->toolTip());
     connect(ask, &QAction::triggered, this, [this] { aiConsole_->askAboutSelection(); });
     actions_["ai_ask"] = ask;
-    for (QAction* a : menuBar()->actions())
-        if (a->menu() && a->text() == tr("&View")) {
-            a->menu()->addSeparator();
-            a->menu()->addAction(toggle);
-        }
-    addToolbarGroup("Model", tr("AI"), {toggle});
 }
 
 void MainWindow::showAiConsole() {

@@ -285,17 +285,7 @@ MainWindow::MainWindow(QWidget* parent)
     initAssistant();
     initPublish();
     initAiConsole();
-    for (QAction* a : menuBar()->actions())
-        if (a->menu() && a->text() == tr("&View")) {
-            // Filled when opened: panels may come later.
-            auto* panels = new QMenu(tr("&Panels"), a->menu());
-            connect(panels, &QMenu::aboutToShow, this, [this, panels] {
-                panels->clear();
-                docks_->fillMenu(panels);
-            });
-            a->menu()->addSeparator();
-            a->menu()->addMenu(panels);
-        }
+    rebuildCommandBars();  // every command is there now
 
     previewTimer_ = new QTimer(this);
     previewTimer_->setSingleShot(true);
@@ -364,12 +354,9 @@ void MainWindow::createActions() {
     make("save", tr("&Save"), tr("Save the design"), [this] { saveDocument(); }, QKeySequence::Save);
     make("new_project", tr("New &Project..."), tr("Start a project: a folder for several designs and their versions"),
          [this] { projectPanel_->newProjectDialog(); });
-    actions_["new_project"]->setIcon(icons::icon("folder"));
     make("open_project", tr("Open P&roject..."), tr("Open a project folder"), [this] { projectPanel_->openProjectDialog(); },
          QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
-    actions_["open_project"]->setIcon(icons::icon("folder"));
-    make("saveas",
- tr("Save &As..."), tr("Save the design under a new name"), [this] { saveDocumentAs(); },
+    make("saveas", tr("Save &As..."), tr("Save the design under a new name"), [this] { saveDocumentAs(); },
          QKeySequence::SaveAs);
     make("export", tr("&Export..."), tr("Export the bodies for 3D printing or other programs"),
          &MainWindow::exportDocument, QKeySequence(Qt::CTRL | Qt::Key_E));
@@ -384,6 +371,8 @@ void MainWindow::createActions() {
     make("preferences", tr("&Settings..."), tr("View, mouse and interface settings"), &MainWindow::showSettings,
          QKeySequence(Qt::CTRL | Qt::Key_Comma));
     make("plugins", tr("&Plugins..."), tr("Switch plugins on and off, install and remove them"), &MainWindow::showPlugins);
+    make("ai_settings", tr("&AI Assistant..."), tr("Connect AI assistants to the open design"), &MainWindow::showAssistantDialog);
+    actions_["ai_settings"]->setIcon(icons::icon("ai"));
     make("quit", tr("&Quit"), tr("Close Niveleer"), [this] { close(); }, QKeySequence::Quit);
 
     undoAct_ = make("undo", tr("&Undo"), tr("Undo the last change"), [this] {
@@ -554,76 +543,36 @@ void MainWindow::createActions() {
     });
     addAction(cancelAct);
 
-    // Menus
-    auto addAll = [this](QMenu* m, std::initializer_list<const char*> keys) {
-        for (const char* k : keys) {
-            if (!*k) m->addSeparator();
-            else m->addAction(actions_[k]);
-        }
-    };
-    addAll(menuBar()->addMenu(tr("&File")), {"new", "open", "save", "saveas", "", "new_project", "open_project", "", "import", "export", "render", "publish", "", "quit"});
-    addAll(menuBar()->addMenu(tr("&Edit")), {"undo", "redo", "", "parameters"});
-    addAll(menuBar()->addMenu(tr("&Create")), {"sketch", "", "extrude", "revolve", "sweep", "loft", "", "box", "cylinder",
-                                                "sphere", "cone", "torus", "", "construction_plane", "construction_axis",
-                                                "construction_point"});
-    addAll(menuBar()->addMenu(tr("&Modify")), {"fillet", "chamfer", "shell", "draft", "hole", "", "split", "split_face", "",
-                                                "join", "cut", "intersect", "", "move", "mirror", "pattern_rect", "remove",
-                                                "pattern_circ"});
-    addAll(menuBar()->addMenu(tr("S&urface")), {"surface_extrude", "surface_revolve", "surface_loft", "patch", "",
-                                                 "stitch", "thicken", "offset_surface", "extend_surface", "trim_surface",
-                                                 "", "mesh_to_brep"});
-    addAll(menuBar()->addMenu(tr("&Select")), {"select-auto", "select-body", "select-face", "select-edge"});
-    addAll(menuBar()->addMenu(tr("&View")),
-           {"fit", "home", "view-top", "view-front", "view-right", "", "wireframe", "grid", "perspective", "", "free-orbit"});
-    {
-        // Section view: cut the model in the middle to see inside.
-        QMenu* view = nullptr;
-        for (QAction* a : menuBar()->actions())
-            if (a->menu() && a->text() == tr("&View")) view = a->menu();
-        if (view) {
-            QMenu* sec = view->addMenu(icons::icon("section"), tr("&Section"));
-            auto* group = new QActionGroup(this);
-            for (auto [axis, text] : {std::pair{-1, tr("Off")}, std::pair{0, tr("Across X")}, std::pair{1, tr("Across Y")},
-                                      std::pair{2, tr("Across Z")}}) {
-                QAction* a = sec->addAction(text);
-                a->setCheckable(true);
-                a->setChecked(axis < 0);
-                group->addAction(a);
-                connect(a, &QAction::triggered, this, [this, axis = axis] { setSection(axis); });
-                actions_[QString("section%1").arg(axis)] = a;
-            }
-            sec->addSeparator();
-            QAction* flip = sec->addAction(tr("Show the Other Half"));
-            flip->setCheckable(true);
-            connect(flip, &QAction::toggled, this, [this](bool on) {
-                sectionFlip_ = on;
-                setSection(viewport_->sectionAxis());
-            });
-        }
-    }
-
-    QMenu* settings = menuBar()->addMenu(tr("&Settings"));
-    settings->addAction(actions_["preferences"]);
-    settings->addSeparator();
-    settings->addAction(actions_["plugins"]);
-    settings->addAction(tr("&AI Assistant..."), this, &MainWindow::showAssistantDialog);
-    QMenu* lang = settings->addMenu(tr("&Language"));
-    auto* langGroup = new QActionGroup(this);
-    const QString current = QSettings().value("language", "auto").toString();
-    for (auto [code, name] : {std::pair{"auto", tr("System default")}, std::pair{"en", QString("English")},
-                              std::pair{"ru", QString::fromUtf8("Русский")}}) {
-        QAction* a = lang->addAction(name);
+    // Section view: cut the model in the middle to see inside.
+    auto* sections = new QActionGroup(this);
+    for (auto [axis, text] : {std::pair{-1, tr("Off")}, std::pair{0, tr("Across X")}, std::pair{1, tr("Across Y")},
+                              std::pair{2, tr("Across Z")}}) {
+        QAction* a = make(QString("section%1").arg(axis), text,
+                          axis < 0 ? tr("Show the whole model") : tr("Cut the model through its middle to see inside"),
+                          [this, axis = axis] { setSection(axis); });
         a->setCheckable(true);
-        a->setChecked(current == code);
-        langGroup->addAction(a);
-        connect(a, &QAction::triggered, this, [this, c = QString(code)] { setLanguage(c); });
+        a->setChecked(axis < 0);
+        sections->addAction(a);
     }
+    QAction* flip = make("section-flip", tr("Show the Other Half"), tr("Cut away the other side of the section"), [](bool) {});
+    flip->setCheckable(true);
+    connect(flip, &QAction::toggled, this, [this](bool on) {
+        sectionFlip_ = on;
+        setSection(viewport_->sectionAxis());
+    });
 
-    QMenu* help = menuBar()->addMenu(tr("&Help"));
-    help->addAction(tr("&About Niveleer"), this, &MainWindow::about);
+    // The panels around the view; filled when opened: panels may come later.
+    auto* panels = new QMenu(this);
+    connect(panels, &QMenu::aboutToShow, this, [this, panels] {
+        panels->clear();
+        docks_->fillMenu(panels);
+    });
+    QAction* panelsAct = make("panels", tr("&Panels"), tr("Open and close panels, or put them back as they were"), [](bool) {});
+    panelsAct->setMenu(panels);
+    panelsAct->setProperty("printPopup", "instant");
 }
 
-// createToolbar(), toolbarTabTitle() and addToolbarGroup() are in main_window_ui.cpp.
+// createToolbar() is in main_window_ui.cpp, the tabs and menus in command_layout.cpp.
 
 void MainWindow::createDocks() {
     using Place = DockLayout::Place;

@@ -4,7 +4,7 @@ Niveleer prepares everything a 3D model catalogue's upload form asks for, as a f
 (and optionally a ZIP) per site. The upload itself is done by hand through the site's
 own form: Niveleer has no network code, no accounts and no automatic uploads.
 
-Library: `libs/publish` (`Modeler::publish`). In the app: File > Publish. Command line: `niveleer-cli publish ...`.
+Library: `libs/publish` (`Modeler::publish`). In the app: Show > Publish. Command line: `niveleer-cli publish ...`.
 
 ## What goes into a package
 
@@ -138,7 +138,7 @@ hole, read from the computed model (`buildBom(model)`, `hardwareBom(model)`).
 
 ## In the app
 
-**File > Publish...** (also on the Model and Print tabs) opens the publication panel on the right.
+**Show > Publish...** (the tab or the menu) opens the publication panel on the right.
 Everything in it is kept in the document (extras `publish` and `publish-app`), and each edit is one undo
 step ("Edit listing").
 

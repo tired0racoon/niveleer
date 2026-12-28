@@ -113,7 +113,6 @@ private:
     void updateDepthHandle();
     void textureParamsEdited(const nlohmann::json& params);
     void dropOn(const QPointF& pos, const QString& mime, const QByteArray& payload);
-    void refreshIcons();
 
     MainWindow* w_;
     print::ProfileLibrary profiles_;  // until the Print tab has its own

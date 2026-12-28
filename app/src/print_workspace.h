@@ -105,7 +105,6 @@ public:
 private:
     friend class MainWindow;
     void createActions();
-    void createToolbar();
     QWidget* createPanel();
     void updatePanel();
     void syncPartsSelection();  // the view's selection -> the parts list

@@ -18,13 +18,13 @@ my $lit = qr/"(?:[^"\\]|\\.)*"(?:\s*"(?:[^"\\]|\\.)*")*/s;
 sub joinlit { my $s = shift; my $r = ''; while ($s =~ /"((?:[^"\\]|\\.)*)"/g) { $r .= $1; } return unc($r); }
 my %classOf = (main_window => 'MainWindow', main_window_sketch => 'MainWindow', smoke_test => 'MainWindow',
                command_panel => 'CommandPanel', sketch_panel => 'SketchPanel', sketch_editor => 'SketchEditor',
-               parameters_dialog => 'ParametersDialog', demo_teapot => 'MainWindow', demo_teapot2 => q(MainWindow), main_window_handles => q(MainWindow), main_window_selection => q(MainWindow), viewport => q(Viewport), viewport_sketch => q(Viewport), render_dialog => q(RenderDialog), plugin_dialog => q(PluginDialog), demo_teapot3 => q(MainWindow), main_window_project => q(MainWindow), project_panel => q(ProjectPanel), render_panel => q(RenderPanel), settings_dialog => q(SettingsDialog));
+               parameters_dialog => 'ParametersDialog', demo_teapot => 'MainWindow', demo_teapot2 => q(MainWindow), main_window_handles => q(MainWindow), main_window_selection => q(MainWindow), viewport => q(Viewport), viewport_sketch => q(Viewport), render_dialog => q(RenderDialog), plugin_dialog => q(PluginDialog), demo_teapot3 => q(MainWindow), main_window_project => q(MainWindow), project_panel => q(ProjectPanel), render_panel => q(RenderPanel), settings_dialog => q(SettingsDialog), main_window_ui => q(MainWindow), command_layout => q(MainWindow));
 my %seen;
 for my $f (@files) {
     open my $h, '<:encoding(UTF-8)', $f or next; my $src = <$h>;
     (my $base = $f) =~ s/.*[\/\\]//; $base =~ s/\.cpp$//;
     my $cls = $classOf{$base} ? "modeler::app::$classOf{$base}" : undef;
-    while ($src =~ /(?<![A-Za-z_:])tr\(\s*($lit)/g) {
+    while ($src =~ /(?<![A-Za-z_:])(?:tr|QT_TR_NOOP)\(\s*($lit)/g) {
         next unless $cls; my $k = "$cls\t" . joinlit($1);
         print_missing($k);
     }

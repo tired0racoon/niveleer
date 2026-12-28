@@ -41,6 +41,7 @@ class LiveServer;
 namespace modeler::app {
 
 class CommandPanel;
+struct CommandTab;
 class DockLayout;
 class TimelineList;
 class SketchEditor;
@@ -74,16 +75,13 @@ public:
     int runTeapot3Demo(const QString& outDir);
     int runPrintDemo(const QString& outDir, const QString& designPath = {});  // demo_print.cpp
 
-    // Toolbar tabs ("Model", "Sketch", "Print", "View") of captioned groups.
-    // Adds a group (the tab appears on first use) and returns its widget.
-    QWidget* addToolbarGroup(const QString& tab, const QString& title, const QList<QAction*>& actions,
-                             bool compact = false);
-    QString toolbarTabTitle(const QString& tab) const;
+    QString toolbarTabTitle(const QString& tab) const;  // "Print" -> its name on screen
     const features::CommandRegistry& commands() const { return commands_; }
 
 protected:
     void closeEvent(QCloseEvent* e) override;
     void showEvent(QShowEvent* e) override;
+    void resizeEvent(QResizeEvent* e) override;
     QMenu* createPopupMenu() override;  // the panels, never the toolbar
 
 private:
@@ -96,27 +94,37 @@ private:
     void smokeInterface(SmokeKit& kit);
     struct Interface;                   // widgets and state of the interface polish (main_window_ui.cpp)
     Interface* ui_ = nullptr;           // a child QObject, made by createToolbar()
-    // A toolbar group whose items may be menus of related commands: an item of
-    // several actions is one button that runs the last one used, with an
-    // arrow listing the others (remembered between sessions).
-    // Big: large icons with the name below. Icons: small icons in two rows.
-    // Rows: small icons with the name beside them, three rows to a column.
-    enum class GroupStyle { Big, Icons, Rows };
-    QWidget* addToolbarItems(const QString& tab, const QString& title, const QList<QList<QAction*>>& items,
-                             GroupStyle style);
+    // The toolbar tabs and the menu bar, both made from one table
+    // (command_layout.cpp). A command is an action in actions_; its place is
+    // in the table, its icon has the same key.
+    QList<CommandTab> commandLayout() const;
+    QString commandCaption(const QString& key) const;  // a short name for its button, or empty
+    void rebuildCommandBars();  // after commands came or went
+    void buildMenus(const QList<CommandTab>& tabs);
+    void fillTabMenu(QMenu* menu, const CommandTab& tab);
+    QList<QAction*> layoutActions(const QStringList& keys) const;  // those that exist
+    QString commandPlace(QAction* action) const;                   // "Print › Check"
+    int ribbonIndex(const QString& tab) const;                     // -1: no such tab
+    void showRibbonTab(const QString& tab);
+    void queueRibbonRefresh();
+    bool ribbonQueued_ = false;
+    QMenu* sketchMenu_ = nullptr;
+    void smokeCommandBars(SmokeKit& kit);
     QWidget* createBrowser();   // filter field and tree with an eye on every row
     void applyBrowserFilter();
     void sketchSessionChanged(bool active);
-    // Hides groups whose commands are all hidden, the separators next to
-    // them and tabs left without a group (the Sketch tab shows only while
-    // a sketch is edited).
+    // Hides groups whose commands are all hidden and tabs left without a
+    // group (the Sketch tab shows only while a sketch is edited), and fits
+    // the groups into the width.
     void refreshRibbonTabs();
-    // Finish and Cancel at the right end of the toolbar while a sketch, a
+    // Finish and Cancel at the right end of the tab row while a sketch, a
     // command or render mode is active. A panel of a package placed in the
     // right dock gets them too when its page widget has the dynamic
     // properties "modeFinishAction", "modeCancelAction" (QAction*, as
     // QObject*) and "modeTitle".
     void updateModeBar();
+    void updateAiButton();  // the button of the assistant's panel, once that exists
+    void layoutCorner();    // what stands right of the tabs, for the width of the window
     // ----- end [U1] -----
 
     // State -> UI
@@ -324,7 +332,6 @@ private:
     void addDescriptorArrows(const features::CommandDescriptor& d, const core::Json& params, AddLength& add,
                              AddAngle& addAngle);
     std::optional<features::CommandDescriptor> genActive_;
-    std::vector<QPointer<QWidget>> genGroups_;  // toolbar groups made from descriptors
     bool genReady_ = false;                // initGeneratedCommands ran
     std::vector<QString> genActionKeys_;   // "cmd:<id>" in actions_
     std::vector<std::string> genHandleKeys_;  // arrows shown for the running command
@@ -377,7 +384,7 @@ private:
     // ----- AI console (ai_console.cpp) -----
     // Terminal tabs with coding assistants that start knowing Niveleer and
     // work with this window (NIVELEER_LIVE).
-    void initAiConsole();                // from the constructor: dock, View menu, toolbar, actions
+    void initAiConsole();                // from the constructor: dock and actions
     void showAiConsole();
     QString selectionPromptText() const;  // "Selection: f1.b1|f1:zmax face (plane, +Z, ...). "
     // The endpoint console sessions use: the shared one when this window serves

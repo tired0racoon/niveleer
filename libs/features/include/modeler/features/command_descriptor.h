@@ -67,8 +67,8 @@ struct CommandDescriptor {
     std::string name;         // English, e.g. "Heat-Set Insert Hole"
     std::string description;  // English, one or two sentences
     std::string group;        // toolbar group, e.g. "Fasteners", "Joints", "Shapes", "Print"
-    std::string tab = "Model";  // toolbar tab: Model, Sketch, Print, View
-    std::string icon;         // SVG source (24x24 viewBox), may be empty
+    std::string tab = "Model";  // toolbar tab: Print, Show or View; any other goes to Parts
+    std::string icon;         // SVG source (see "Icons" in docs/plugin-sdk.md), may be empty
     std::string featureType;  // the feature it creates
     std::vector<CommandInput> inputs;
     std::vector<CommandArrow> arrows;

@@ -136,27 +136,7 @@ void MainWindow::generatedCommandsChanged() {
     // A running command whose plugin went away ends; one that stays keeps going.
     if (genActive_ && commandActive() && !commands_.find(genActive_->id)) endCommand();
 
-    // Groups and actions of the previous set.
-    for (const QPointer<QWidget>& group : genGroups_) {
-        QWidget* box = group.data();
-        if (!box) continue;
-        if (QWidget* page = box->parentWidget(); page && page->layout()) {
-            // The thin separator that addToolbarGroup put before the group (or
-            // after it, for the first group of a tab).
-            QLayout* row = page->layout();
-            const int i = row->indexOf(box);
-            for (int j : {i - 1, i + 1}) {
-                QLayoutItem* item = j >= 0 && j < row->count() ? row->itemAt(j) : nullptr;
-                auto* sep = item ? qobject_cast<QFrame*>(item->widget()) : nullptr;
-                if (sep && sep->objectName() != "toolbarGroup" && sep->frameShape() == QFrame::VLine) {
-                    delete sep;
-                    break;
-                }
-            }
-        }
-        delete box;
-    }
-    genGroups_.clear();
+    // Actions of the previous set.
     for (const QString& key : genActionKeys_) {
         auto it = actions_.find(key);
         if (it == actions_.end()) continue;
@@ -165,9 +145,7 @@ void MainWindow::generatedCommandsChanged() {
     }
     genActionKeys_.clear();
 
-    // One action per command, grouped by tab and group in registration order.
-    std::vector<std::pair<std::string, std::string>> order;
-    std::map<std::pair<std::string, std::string>, QList<QAction*>> groups;
+    // One action per command; command_layout.cpp gives each its place.
     for (const CommandDescriptor& d : commands_.all()) {
         if (!runsInPanel(d)) continue;
         descriptors::remember(d);
@@ -184,25 +162,8 @@ void MainWindow::generatedCommandsChanged() {
         const QString key = qs("cmd:" + d.id);
         actions_[key] = a;
         genActionKeys_.push_back(key);
-        // Plugin commands meant for the Model tab get a tab of their own: the
-        // Model tab is already full, and a wider ribbon would widen the window.
-        std::string tab = d.tab.empty() || d.tab == "Model" ? std::string("Insert") : d.tab;
-        const auto g = std::pair{tab, d.group.empty() ? std::string("Commands") : d.group};
-        if (!groups.count(g)) order.push_back(g);
-        groups[g] << a;
     }
-    // Groups keep their place when a plugin goes off and on again.
-    static std::vector<std::pair<std::string, std::string>> seen;
-    for (const auto& g : order)
-        if (std::find(seen.begin(), seen.end(), g) == seen.end()) seen.push_back(g);
-    order.clear();
-    for (const auto& g : seen)
-        if (groups.count(g)) order.push_back(g);
-    for (const auto& g : order) {
-        const QList<QAction*>& list = groups[g];
-        const QString tab = g.first == "Insert" ? tr("Insert") : qs(g.first);
-        genGroups_.push_back(addToolbarGroup(tab, descriptors::text(g.second), list, list.size() > 3));
-    }
+    rebuildCommandBars();
 }
 
 const CommandDescriptor* MainWindow::descriptorForType(const std::string& featureType) const {
@@ -573,10 +534,9 @@ void MainWindow::smokeCommands(SmokeKit& kit) {
         return std::pair{body.id, top};
     };
     auto requireGroup = [&](const QString& english, bool present) {
-        const QString title = descriptors::text(english.toStdString());
         bool found = false;
         for (QWidget* w : ribbon_->findChildren<QWidget*>())
-            if (w->objectName() == "toolbarGroup" && w->property("groupTitle").toString() == title) found = true;
+            if (w->objectName() == "toolbarGroup" && w->property("groupId").toString() == english) found = true;
         if (found != present) fail(english.toStdString() + (present ? " group missing" : " group still shown"));
     };
     auto run = [&](const char* id) {
@@ -594,7 +554,6 @@ void MainWindow::smokeCommands(SmokeKit& kit) {
 
     kit.step("commands built from descriptors fill their toolbar groups", [&] {
         for (const char* g : {"Fasteners", "Joints", "Shapes", "Mesh"}) requireGroup(g, true);
-        requireGroup("Repair", true);
         for (const char* id : {"fasteners.insert_hole", "fasteners.thread", "joints.snap_fit", "shapes.gear", "shapes.text",
                                "mesh.split_connectors", "analysis.teardrop_hole"}) {
             auto it = actions_.find(QString("cmd:") + id);
@@ -603,10 +562,9 @@ void MainWindow::smokeCommands(SmokeKit& kit) {
             if (it->second->icon().pixmap(24, 24).isNull()) fail("no icon on " + std::string(id));
         }
         if (actions_.count("cmd:textures.apply")) fail("texture actions belong to the texture tools, not the generic panel");
-        out << "     generated actions: " << genActionKeys_.size() << ", groups: " << genGroups_.size() << "\n";
+        out << "     generated actions: " << genActionKeys_.size() << "\n";
         const int previous = ribbon_->currentIndex();
-        for (int i = 0; i < ribbon_->count(); ++i)
-            if (ribbon_->widget(i)->property("tabId").toString() == tr("Insert")) ribbon_->setCurrentIndex(i);
+        showRibbonTab("Parts");
         kit.pump();
         kit.shot("commands-toolbar");
         ribbon_->setCurrentIndex(previous);

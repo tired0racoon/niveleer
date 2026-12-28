@@ -85,7 +85,7 @@ level. A CAD model should stay just as exact, whatever you change in it.
 - AI assistants (Claude Code or any MCP client) can build and change designs, also in the open
   window, where each edit is an undo step and the assistant sees your selection ([docs/ai.md](docs/ai.md)).
 - Publishing packages for model catalogues: files, pictures, ready-to-paste listing text, print card,
-  parts list and a licence check for borrowed parts; File > Publish prepares it all, renders the pictures and opens
+  parts list and a licence check for borrowed parts; Show > Publish prepares it all, renders the pictures and opens
   an upload helper with Copy buttons and files to drag onto the site's form ([docs/publishing.md](docs/publishing.md)).
 
 <p align="center">
@@ -181,7 +181,7 @@ it and choose *Open* (or allow it in *System Settings > Privacy & Security*).
 Open **Settings → AI Assistant…** and click **Install the skill** (Claude Code) or copy the MCP
 command. Then ask the assistant for a part, or select edges and ask it to round them. It edits the
 open design as undoable steps, checks its work with pictures and never opens a network port.
-Or skip the setup: **View → AI Console** runs Claude Code, Codex or opencode in a tab inside the
+Or skip the setup: the **AI** button beside the command search runs Claude Code, Codex or opencode in a tab inside the
 window, already set up for the open design; **Ask About Selection** pastes what you picked.
 Details and the edit format: [docs/ai.md](docs/ai.md).
 

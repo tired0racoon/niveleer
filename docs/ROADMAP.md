@@ -90,8 +90,9 @@ strip, command panel with live preview, parameters, plugin manager, English and 
 - **Surface and workflow.** Surface textures on chosen faces (mesh only), colours per body
   and face in 3MF, mesh booleans with Manifold, splitting a large part with connectors,
   lithophanes and reliefs, a *Customize* window with parameter sliders.
-- **Interface.** Tabbed toolbar (Model, Insert, Sketch, Print, View) with captioned groups
-  and ▾ menus, command search (Ctrl+K), a sketch options panel with Finish and Cancel,
+- **Interface.** Tabbed toolbar by stage of the work (Model, Parts, Sketch, Print, Show, View)
+  with captioned groups and ▾ menus, the same order in the menu bar, command search (Ctrl+K),
+  a sketch options panel with Finish and Cancel,
   cursor coordinates, an eye toggle and a filter in the browser, light and dark themes.
 
 ## Focus: 3D printing

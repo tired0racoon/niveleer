@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: MIT
 #include "print_workspace.h"
 
+#include "icons.h"
 #include "main_window.h"
 #include "print_text.h"
 #include "printer_dialog.h"
@@ -29,22 +30,17 @@
 #include <gp_Circ.hxx>
 #include <gp_QuaternionSLerp.hxx>
 
-#include <QTabWidget>
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
 #include "dock_layout.h"
 #include <QEasingCurve>
-#include <QIconEngine>
 #include <QMenu>
-#include <QPainter>
-#include <QPainterPath>
 #include <QSettings>
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QTimer>
-#include <QToolButton>
 #include <QVariantAnimation>
 
 #include <algorithm>
@@ -65,174 +61,6 @@ Quantity_Color occColor(const std::string& hex) {
     return occColor(c.isValid() ? c : QColor(0xd0, 0xd0, 0xd0));
 }
 
-// ----- Icons of the Print tab (drawn in code, in the colours of the theme) -----
-
-class PrintIconEngine final : public QIconEngine {
-public:
-    explicit PrintIconEngine(QString name) : name_(std::move(name)) {}
-    QIconEngine* clone() const override { return new PrintIconEngine(name_); }
-    void paint(QPainter* p, const QRect& rect, QIcon::Mode mode, QIcon::State) override {
-        p->save();
-        p->setRenderHint(QPainter::Antialiasing);
-        p->translate(rect.topLeft());
-        const double s = std::min(rect.width(), rect.height()) / 64.0;
-        p->scale(s, s);
-        draw(*p, mode == QIcon::Disabled);
-        p->restore();
-    }
-    QPixmap pixmap(const QSize& size, QIcon::Mode mode, QIcon::State state) override {
-        QPixmap pm(size);
-        pm.fill(Qt::transparent);
-        QPainter p(&pm);
-        paint(&p, QRect(QPoint(0, 0), size), mode, state);
-        return pm;
-    }
-
-private:
-    void draw(QPainter& p, bool disabled) const {
-        QColor ink = theme::color(theme::Role::Text);
-        QColor fill = theme::isDark() ? QColor(0x5f, 0x72, 0x87) : QColor(0xc9, 0xd5, 0xe2);
-        QColor accent = theme::color(theme::Role::Accent);
-        QColor warm = QColor(0xf2, 0xa9, 0x00);
-        if (disabled) {
-            ink.setAlphaF(0.35f);
-            fill.setAlphaF(0.35f);
-            accent.setAlphaF(0.35f);
-            warm.setAlphaF(0.35f);
-        }
-        const QPen pen(ink, 3.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
-        p.setPen(pen);
-        auto bed = [&](double y = 44) {
-            // A bed in perspective: a flat parallelogram with grid lines.
-            QPolygonF plate{{6, y + 8}, {46, y + 8}, {58, y - 6}, {18, y - 6}};
-            p.setBrush(fill);
-            p.drawPolygon(plate);
-            p.setPen(QPen(ink, 1.4));
-            for (int i = 1; i < 4; ++i) {
-                const double t = i / 4.0;
-                p.drawLine(QPointF(6 + 40 * t, y + 8), QPointF(18 + 40 * t, y - 6));
-            }
-            p.setPen(pen);
-        };
-        auto block = [&](QRectF r, const QColor& c) {
-            p.setBrush(c);
-            p.drawRoundedRect(r, 2, 2);
-        };
-        auto arrowArc = [&](bool left) {
-            QPainterPath path;
-            path.arcMoveTo(QRectF(12, 12, 40, 40), left ? 30 : 150);
-            path.arcTo(QRectF(12, 12, 40, 40), left ? 30 : 150, left ? 240 : -240);
-            p.setBrush(Qt::NoBrush);
-            p.drawPath(path);
-            const QPointF end = path.currentPosition();
-            const double a = left ? -60 : 240;
-            const double r = a * std::numbers::pi / 180;
-            const QPointF d(std::cos(r), -std::sin(r));
-            const QPointF n(-d.y(), d.x());
-            p.setBrush(ink);
-            p.drawPolygon(QPolygonF{end + d * 8, end + n * 7, end - n * 7});
-        };
-        const QString& n = name_;
-        if (n == "bed") {
-            bed();
-            block(QRectF(22, 18, 16, 20), accent);
-            block(QRectF(40, 24, 10, 14), fill);
-        } else if (n == "lay-flat") {
-            bed(48);
-            p.setBrush(accent);
-            p.drawPolygon(QPolygonF{{20, 46}, {44, 46}, {50, 38}, {26, 38}});
-            p.setBrush(Qt::NoBrush);
-            p.drawLine(QPointF(34, 8), QPointF(34, 30));
-            p.setBrush(ink);
-            p.drawPolygon(QPolygonF{{34, 34}, {28, 25}, {40, 25}});
-        } else if (n == "orient") {
-            bed();
-            p.setBrush(fill);
-            p.drawPolygon(QPolygonF{{24, 40}, {44, 40}, {34, 14}});
-            p.setPen(QPen(accent, 3.2, Qt::SolidLine, Qt::RoundCap));
-            p.drawArc(QRectF(10, 6, 44, 44), 30 * 16, 120 * 16);
-        } else if (n == "arrange") {
-            bed();
-            block(QRectF(14, 22, 12, 14), accent);
-            block(QRectF(30, 26, 10, 10), fill);
-            block(QRectF(44, 20, 10, 16), fill);
-        } else if (n == "plates") {
-            p.setBrush(fill);
-            p.drawRoundedRect(QRectF(6, 30, 26, 22), 3, 3);
-            p.setBrush(accent);
-            p.drawRoundedRect(QRectF(32, 12, 26, 22), 3, 3);
-        } else if (n == "rot-left" || n == "rot-right") {
-            arrowArc(n == "rot-left");
-            p.setPen(QPen(ink, 2));
-            p.drawText(QRectF(14, 20, 36, 24), Qt::AlignCenter, "90");
-        } else if (n == "exclude") {
-            block(QRectF(14, 16, 36, 32), fill);
-            p.setPen(QPen(QColor(0xe0, 0x45, 0x3a), 4, Qt::SolidLine, Qt::RoundCap));
-            p.drawLine(QPointF(10, 54), QPointF(54, 10));
-        } else if (n == "pin") {
-            p.setBrush(accent);
-            p.drawEllipse(QPointF(32, 20), 11, 11);
-            p.drawLine(QPointF(32, 31), QPointF(32, 56));
-        } else if (n == "printer") {
-            p.setBrush(fill);
-            p.drawRect(QRectF(8, 8, 48, 48));
-            p.drawLine(QPointF(8, 20), QPointF(56, 20));
-            block(QRectF(26, 20, 12, 10), accent);
-            p.drawLine(QPointF(32, 30), QPointF(32, 36));
-            p.drawLine(QPointF(16, 48), QPointF(48, 48));
-        } else if (n == "material") {
-            p.setBrush(fill);
-            p.drawEllipse(QPointF(30, 32), 22, 22);
-            p.setBrush(accent);
-            p.drawEllipse(QPointF(30, 32), 8, 8);
-            p.setBrush(Qt::NoBrush);
-            p.drawLine(QPointF(48, 46), QPointF(58, 58));
-        } else if (n == "process") {
-            for (int i = 0; i < 4; ++i) block(QRectF(10, 12 + i * 11, 44, 7), i == 3 ? accent : fill);
-        } else if (n == "profiles") {
-            p.setBrush(fill);
-            p.drawRoundedRect(QRectF(8, 10, 34, 44), 3, 3);
-            for (int i = 0; i < 3; ++i) p.drawLine(QPointF(14, 22 + i * 10), QPointF(36, 22 + i * 10));
-            p.setBrush(accent);
-            p.drawEllipse(QPointF(46, 44), 11, 11);
-            p.setBrush(theme::color(theme::Role::Base));
-            p.drawEllipse(QPointF(46, 44), 4, 4);
-        } else if (n == "export-3mf" || n == "export-zip") {
-            p.setBrush(fill);
-            p.drawRoundedRect(QRectF(12, 6, 36, 46), 3, 3);
-            p.setPen(QPen(ink, 2));
-            QFont f = p.font();
-            f.setPixelSize(13);
-            f.setBold(true);
-            p.setFont(f);
-            p.drawText(QRectF(12, 12, 36, 20), Qt::AlignCenter, n == "export-3mf" ? "3MF" : "ZIP");
-            p.setPen(pen);
-            p.setBrush(accent);
-            p.drawPolygon(QPolygonF{{30, 60}, {20, 46}, {26, 46}, {26, 36}, {34, 36}, {34, 46}, {40, 46}});
-        } else if (n == "slicer") {
-            for (int i = 0; i < 4; ++i) block(QRectF(14 + i * 2, 40 - i * 8, 36 - i * 4, 6), i % 2 ? fill : accent);
-            p.setBrush(warm);
-            p.drawPolygon(QPolygonF{{40, 6}, {54, 6}, {47, 18}});
-        } else if (n == "calibrate") {
-            p.setBrush(fill);
-            p.drawRoundedRect(QRectF(4, 22, 56, 26), 3, 3);
-            for (int i = 0; i < 4; ++i) {
-                const double r = 4.5 + i * 0.6;
-                p.setBrush(theme::color(theme::Role::Base));
-                p.drawEllipse(QPointF(12 + i * 13.5, 35), r + 1.2, r + 1.2);
-                p.setBrush(accent);
-                p.drawEllipse(QPointF(12 + i * 13.5, 35), 4.5, 4.5);
-            }
-        } else {
-            p.setBrush(fill);
-            p.drawRoundedRect(QRectF(12, 12, 40, 40), 6, 6);
-        }
-    }
-    QString name_;
-};
-
-QIcon printIcon(const QString& name) { return QIcon(new PrintIconEngine(name)); }
-
 }  // namespace
 
 // ----- Construction -----
@@ -240,7 +68,6 @@ QIcon printIcon(const QString& name) { return QIcon(new PrintIconEngine(name)); 
 PrintWorkspace::PrintWorkspace(MainWindow* window) : QObject(window), w_(window) {
     reloadProfiles();
     createActions();
-    createToolbar();
     panel_ = createPanel();
     w_->dockStack_->addWidget(panel_);
     // Something else took the right-hand panel (a command, a sketch, render
@@ -319,9 +146,9 @@ void PrintWorkspace::reloadProfiles() {
 // ----- Actions and the Print tab -----
 
 void PrintWorkspace::createActions() {
-    auto make = [this](const char* key, const char* english, const char* tip, const QString& icon,
-                       const std::function<void()>& fn, bool checkable = false) {
-        auto* a = new QAction(printIcon(icon), pt(english), w_);
+    auto make = [this](const char* key, const char* english, const char* tip, const std::function<void()>& fn,
+                       bool checkable = false) {
+        auto* a = new QAction(icons::icon(QString("print:") + key), pt(english), w_);
         a->setToolTip(pt(tip));
         a->setStatusTip(pt(tip));
         a->setProperty("englishText", QString::fromUtf8(english));
@@ -331,24 +158,29 @@ void PrintWorkspace::createActions() {
         w_->actions_[QString("print:") + key] = a;
         return a;
     };
-    make("view", "Print View", "Show the parts lying on the print beds, as they will be printed", "bed",
-         [this] { setActive(w_->actions_["print:view"]->isChecked()); }, true);
-    make("lay-flat", "Lay Flat", "Click a face: the part lies on it on the bed", "lay-flat",
-         [this] { setLayFlatMode(w_->actions_["print:lay-flat"]->isChecked()); }, true);
-    QAction* orient = make("auto-orient", "Auto Orient",
-                           "Turn the selected parts (or all) so they need the least support", "orient",
-                           [this] { setRestMode(targetBodies(), print::RestMode::AutoOverhang); });
+    make(
+        "view", "Print View", "Show the parts lying on the print beds, as they will be printed",
+        [this] { setActive(w_->actions_["print:view"]->isChecked()); }, true);
+    make(
+        "lay-flat", "Lay Flat", "Click a face: the part lies on it on the bed",
+        [this] { setLayFlatMode(w_->actions_["print:lay-flat"]->isChecked()); }, true);
+    QAction* orient =
+        make("auto-orient", "Auto Orient", "Turn the selected parts (or all) so they need the least support",
+             [this] { setRestMode(targetBodies(), print::RestMode::AutoOverhang); });
     {
         auto* m = new QMenu(w_);
-        m->addAction(pt("Least Support"), this, [this] { setRestMode(targetBodies(), print::RestMode::AutoOverhang); });
+        m->addAction(pt("Least Support"), this,
+                     [this] { setRestMode(targetBodies(), print::RestMode::AutoOverhang); });
         m->addAction(pt("On the Largest Flat Face"), this,
                      [this] { setRestMode(targetBodies(), print::RestMode::AutoFlat); });
-        m->addAction(pt("As Designed"), this, [this] { setRestMode(targetBodies(), print::RestMode::AsDesigned); });
+        m->addAction(pt("As Designed"), this,
+                     [this] { setRestMode(targetBodies(), print::RestMode::AsDesigned); });
         orient->setMenu(m);
         orient->setProperty("printPopup", "split");
     }
-    QAction* arr = make("arrange", "Arrange", "Spread the parts over the plates of the printer, without overlaps",
-                        "arrange", [this] { arrange(false); });
+    QAction* arr =
+        make("arrange", "Arrange", "Spread the parts over the plates of the printer, without overlaps",
+             [this] { arrange(false); });
     {
         auto* m = new QMenu(w_);
         m->addAction(pt("Arrange (Pinned Parts Stay)"), this, [this] { arrange(false); });
@@ -356,17 +188,19 @@ void PrintWorkspace::createActions() {
         arr->setMenu(m);
         arr->setProperty("printPopup", "split");
     }
-    QAction* plates = make("plates", "Plates", "Show the plates side by side or one at a time", "plates", nullptr);
+    QAction* plates = make("plates", "Plates", "Show the plates side by side or one at a time", nullptr);
     platesMenu_ = new QMenu(w_);
     connect(platesMenu_, &QMenu::aboutToShow, this, [this] {
         platesMenu_->clear();
-        QAction* side = platesMenu_->addAction(pt("Side by Side"), this, [this](bool on) { setSideBySide(on); });
+        QAction* side =
+            platesMenu_->addAction(pt("Side by Side"), this, [this](bool on) { setSideBySide(on); });
         side->setCheckable(true);
         side->setChecked(sideBySide_);
         const int count = plan().plateCount;
         platesMenu_->addSeparator();
         for (int k = 0; k < count; ++k) {
-            QAction* a = platesMenu_->addAction(pt("Plate %1").arg(k + 1), this, [this, k] { setCurrentPlate(k); });
+            QAction* a =
+                platesMenu_->addAction(pt("Plate %1").arg(k + 1), this, [this, k] { setCurrentPlate(k); });
             a->setCheckable(true);
             a->setChecked(k == plate_);
         }
@@ -381,25 +215,27 @@ void PrintWorkspace::createActions() {
     });
     plates->setMenu(platesMenu_);
     plates->setProperty("printPopup", "instant");
-    make("rotate-left", "Turn Left", "Turn the selected parts 90 degrees to the left on the bed", "rot-left",
+    make("rotate-left", "Turn Left", "Turn the selected parts 90 degrees to the left on the bed",
          [this] { rotateBy(selectedBodies(), 90); });
-    make("rotate-right", "Turn Right", "Turn the selected parts 90 degrees to the right on the bed", "rot-right",
+    make("rotate-right", "Turn Right", "Turn the selected parts 90 degrees to the right on the bed",
          [this] { rotateBy(selectedBodies(), -90); });
-    make("exclude", "Exclude", "Leave the selected parts out of the print", "exclude",
-         [this] { setExcluded(selectedBodies(), w_->actions_["print:exclude"]->isChecked()); }, true);
-    make("pin", "Pin", "Keep the selected parts where they are when arranging", "pin",
-         [this] { setPinned(selectedBodies(), w_->actions_["print:pin"]->isChecked()); }, true);
+    make(
+        "exclude", "Exclude", "Leave the selected parts out of the print",
+        [this] { setExcluded(selectedBodies(), w_->actions_["print:exclude"]->isChecked()); }, true);
+    make(
+        "pin", "Pin", "Keep the selected parts where they are when arranging",
+        [this] { setPinned(selectedBodies(), w_->actions_["print:pin"]->isChecked()); }, true);
 
-    QAction* printer = make("printer", "Printer", "The printer of this design", "printer", nullptr);
+    QAction* printer = make("printer", "Printer", "The printer of this design", nullptr);
     printerMenu_ = new QMenu(w_);
     printer->setMenu(printerMenu_);
     printer->setProperty("printPopup", "instant");
-    QAction* material = make("material", "Material", "The material of this design", "material", nullptr);
+    QAction* material = make("material", "Material", "The material of this design", nullptr);
     materialMenu_ = new QMenu(w_);
     material->setMenu(materialMenu_);
     material->setProperty("printPopup", "instant");
-    QAction* process = make("process", "Settings", "Layer height, walls and infill used for the estimate", "process",
-                            nullptr);
+    QAction* process =
+        make("process", "Settings", "Layer height, walls and infill used for the estimate", nullptr);
     processMenu_ = new QMenu(w_);
     process->setMenu(processMenu_);
     process->setProperty("printPopup", "instant");
@@ -412,7 +248,8 @@ void PrintWorkspace::createActions() {
             a->setChecked(id == current);
             connect(a, &QAction::triggered, this, [this, kind, id] {
                 const auto& l = plan().layout;
-                setProfiles(kind == 0 ? id : l.printerId, kind == 1 ? id : l.materialId, kind == 2 ? id : l.processId);
+                setProfiles(kind == 0 ? id : l.printerId, kind == 1 ? id : l.materialId,
+                            kind == 2 ? id : l.processId);
             });
         };
         if (kind == 0)
@@ -428,29 +265,31 @@ void PrintWorkspace::createActions() {
     connect(printerMenu_, &QMenu::aboutToShow, this, [this, fillMenu] { fillMenu(printerMenu_, 0); });
     connect(materialMenu_, &QMenu::aboutToShow, this, [this, fillMenu] { fillMenu(materialMenu_, 1); });
     connect(processMenu_, &QMenu::aboutToShow, this, [this, fillMenu] { fillMenu(processMenu_, 2); });
-    make("profiles", "Profiles...", "Printers, materials and print settings: duplicate and edit your own", "profiles",
+    make("profiles", "Profiles...", "Printers, materials and print settings: duplicate and edit your own",
          [this] { showProfilesDialog(); });
 
-    QAction* e3 = make("export-3mf", "Export 3MF", "Save the current plate as a 3MF file for a slicer", "export-3mf",
+    QAction* e3 = make("export-3mf", "Export 3MF", "Save the current plate as a 3MF file for a slicer",
                        [this] { exportThreeMfInteractive({plate_, false}); });
     {
         auto* m = new QMenu(w_);
         m->addAction(pt("Current Plate..."), this, [this] { exportThreeMfInteractive({plate_, false}); });
-        m->addAction(pt("All Plates in One File..."), this, [this] { exportThreeMfInteractive({-1, false}); });
+        m->addAction(pt("All Plates in One File..."), this,
+                     [this] { exportThreeMfInteractive({-1, false}); });
         m->addAction(pt("One File per Plate..."), this, [this] { exportThreeMfInteractive({-1, true}); });
         e3->setMenu(m);
         e3->setProperty("printPopup", "split");
     }
-    make("export-zip", "STL Files (ZIP)", "Save every part as an STL file lying on the bed, in one ZIP archive",
-         "export-zip", [this] { exportStlZipInteractive(); });
-    QAction* slicer = make("open-slicer", "Open in Slicer", "Open the current plate in a slicer", "slicer",
+    make("export-zip", "STL Files (ZIP)",
+         "Save every part as an STL file lying on the bed, in one ZIP archive",
+         [this] { exportStlZipInteractive(); });
+    QAction* slicer = make("open-slicer", "Open in Slicer", "Open the current plate in a slicer",
                            [this] { openInSlicer(); });
     slicerMenu_ = new QMenu(w_);
     connect(slicerMenu_, &QMenu::aboutToShow, this, [this] { updateSlicerActions(); });
     slicer->setMenu(slicerMenu_);
     slicer->setProperty("printPopup", "split");
     QAction* cal = make("calibrate", "Fit Calibration",
-                        "Print a test piece to find the clearance your printer needs for fits", "calibrate",
+                        "Print a test piece to find the clearance your printer needs for fits",
                         [this] { addCalibrationPiece(); });
     {
         auto* m = new QMenu(w_);
@@ -461,30 +300,6 @@ void PrintWorkspace::createActions() {
     }
 #if !__has_include("modeler/generators/fasteners.h")
     cal->setVisible(false);
-#endif
-}
-
-void PrintWorkspace::createToolbar() {
-    auto group = [this](const QString& title, std::initializer_list<const char*> keys, bool compact) {
-        QList<QAction*> list;
-        for (const char* k : keys) list << w_->actions_[QString("print:") + k];
-        QWidget* box = w_->addToolbarGroup("Print", title, list, compact);
-        // Buttons with a menu: the arrow part opens it ("split"), or the whole
-        // button does ("instant").
-        for (auto* b : box->findChildren<QToolButton*>()) {
-            QAction* a = b->defaultAction();
-            if (!a || !a->menu()) continue;
-            b->setPopupMode(a->property("printPopup").toString() == "instant" ? QToolButton::InstantPopup
-                                                                              : QToolButton::MenuButtonPopup);
-        }
-    };
-    group(pt("Printer"), {"printer", "material", "process", "profiles"}, false);
-    group(pt("Layout"), {"view", "lay-flat", "auto-orient", "arrange", "plates"}, false);
-    group(pt("Place"), {"rotate-left", "rotate-right", "exclude", "pin"}, true);
-    group(pt("Export"), {"export-3mf", "export-zip"}, false);
-    group(pt("Slicer"), {"open-slicer"}, false);
-#if __has_include("modeler/generators/fasteners.h")
-    group(pt("Calibrate"), {"calibrate"}, false);
 #endif
 }
 
@@ -508,8 +323,9 @@ void PrintWorkspace::updateActions() {
     }
     a["print:exclude"]->setChecked(any && excluded);
     a["print:pin"]->setChecked(any && pinned);
-    // The default slicer button names the last used slicer (no search for
-    // slicers here: that waits until the button or its menu is used).
+    // The slicer command names the last used slicer (no search for slicers
+    // here: that waits until the button or its menu is used); its button on
+    // the toolbar keeps its short name, so the groups stay where they are.
     if (const QString last = slicers::lastUsedName(); !last.isEmpty()) {
         a["print:open-slicer"]->setText(pt("Open in %1").arg(last));
         a["print:open-slicer"]->setToolTip(pt("Open the current plate in %1").arg(last));
@@ -633,9 +449,7 @@ void PrintWorkspace::setActive(bool on) {
         w_->panelDock_->setWindowTitle(pt("Print"));
         DockLayout::open(w_->panelDock_);
         // The Print tab of the toolbar comes forward with the print view.
-        for (int i = 0; w_->ribbon_ && i < w_->ribbon_->count(); ++i)
-            if (w_->ribbon_->widget(i)->property("tabId").toString() == "Print" && w_->ribbon_->isTabVisible(i))
-                w_->ribbon_->setCurrentIndex(i);
+        w_->showRibbonTab("Print");
         plan();
         pushView();
         v->setBodies(w_->model_.bodies(), w_->hidden_);
@@ -1357,7 +1171,7 @@ void PrintWorkspace::showContextMenu(const QPoint& globalPos) {
     menu.addSeparator();
     if (auto it = a.find("fit"); it != a.end()) menu.addAction(it->second);
     QAction* back = menu.addAction(pt("Back to the Design"), this, [this] { setActive(false); });
-    back->setIcon(printIcon("bed"));
+    back->setIcon(icons::icon("print:view"));
     menu.exec(globalPos);
 }
 

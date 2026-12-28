@@ -1,10 +1,11 @@
-// U1 interface polish (stage E): the toolbar tabs with grouped commands and
-// menus of related commands, the command search, the Sketch tab, the
-// Finish and Cancel buttons of a mode, cursor coordinates while sketching,
-// and the browser with its eye toggles and name filter.
+// The frame of the toolbar: the row of tabs with undo and redo before it, the
+// Finish and Cancel buttons of a mode, the assistant and the command search
+// after it (the tabs themselves: command_layout.cpp); cursor coordinates while
+// sketching; the browser with its eye toggles and name filter.
 // SPDX-License-Identifier: MIT
 #include "main_window.h"
 
+#include "command_layout.h"
 #include "command_panel.h"
 #include "command_search.h"
 #include "dock_layout.h"
@@ -17,6 +18,7 @@
 #include "smoke_kit.h"
 #include "theme.h"
 #include "panel_kit.h"
+#include "ribbon.h"
 #include "interface_icons.h"
 #include "viewport.h"
 
@@ -66,18 +68,6 @@ constexpr int kFeatureIdRole = Qt::UserRole + 1;
 constexpr int kBodyIdRole = Qt::UserRole + 2;
 constexpr int kOriginRole = Qt::UserRole + 3;
 
-// Tabs from left to right; tabs of other names go before View.
-// Tabs from left to right; tabs of other names go before View. The Insert
-// tab of the generated commands may be named in the language of the interface.
-int tabRank(const QString& tab) {
-    if (tab == "Model") return 0;
-    if (tab == "Insert" || tab == QCoreApplication::translate("modeler::app::MainWindow", "Insert")) return 5;
-    if (tab == "Sketch") return 10;
-    if (tab == "Print") return 20;
-    if (tab == "View") return 40;
-    return 30;
-}
-
 QString plain(QString s) {
     s.replace("&&", "\x01");
     s.remove('&');
@@ -96,25 +86,6 @@ QString coord(double v) {
     return s;
 }
 
-// The mouse wheel over a toolbar tab that is wider than the window scrolls
-// it sideways (the tab has no vertical scrolling).
-class WheelScrollsSideways : public QObject {
-public:
-    explicit WheelScrollsSideways(QScrollArea* area) : QObject(area), area_(area) {}
-    bool eventFilter(QObject* watched, QEvent* event) override {
-        if (event->type() != QEvent::Wheel) return QObject::eventFilter(watched, event);
-        QScrollBar* bar = area_->horizontalScrollBar();
-        if (bar->maximum() <= 0) return false;
-        const QPoint d = static_cast<QWheelEvent*>(event)->angleDelta();
-        const int delta = std::abs(d.x()) > std::abs(d.y()) ? d.x() : d.y();
-        bar->setValue(bar->value() - delta / 2);
-        return true;
-    }
-
-private:
-    QScrollArea* area_;
-};
-
 const char* kRibbonSheet =
     "QTabWidget#ribbon::pane { border: none; }"
     "QTabWidget#ribbon::tab-bar { left: 4px; }"
@@ -127,13 +98,12 @@ const char* kRibbonSheet =
     "QScrollArea#ribbonScroll QScrollBar:horizontal { height: 6px; background: transparent; }"
     "QScrollArea#ribbonScroll QScrollBar::handle:horizontal { background: {border}; border-radius: 3px; min-width: 30px; }"
     "QScrollArea#ribbonScroll QScrollBar::add-line, QScrollArea#ribbonScroll QScrollBar::sub-line { width: 0px; }"
-    "QToolButton[ribbon=\"true\"] { border: 1px solid transparent; border-radius: 4px; padding: 1px 2px; }"
-    "QToolButton[ribbon=\"true\"]:hover { background: {accentSoft}; border-color: {hintBorder}; }"
-    "QToolButton[ribbon=\"true\"]:checked { background: {accentSoft}; border-color: {accent}; }"
-    "QToolButton[ribbon=\"true\"]:pressed { background: {hintBorder}; }"
-    "QToolButton[ribbon=\"true\"][popupMode=\"1\"] { padding-right: 13px; }"
-    "QToolButton[ribbon=\"true\"]::menu-button { border: none; width: 12px; }"
-    "QToolButton[ribbon=\"true\"]::menu-button:hover { background: {hintBorder}; border-radius: 3px; }";
+    "QToolButton#ribbonCorner { border: 1px solid transparent; border-radius: 4px; padding: 2px; }"
+    "QToolButton#ribbonCorner:hover { background: {accentSoft}; border-color: {hintBorder}; }"
+    "QToolButton#aiButton { border: 1px solid {border}; border-radius: 11px; padding: 2px 10px 2px 6px; color: {text};"
+    "  background: {base}; }"
+    "QToolButton#aiButton:hover { background: {accentSoft}; border-color: {hintBorder}; }"
+    "QToolButton#aiButton:checked { background: {accentSoft}; border-color: {accent}; }";
 
 }  // namespace
 
@@ -150,8 +120,9 @@ struct MainWindow::Interface : QObject {
     using QObject::QObject;
     CommandSearch* search = nullptr;
     QAction* searchAct = nullptr;
+    QWidget* corner = nullptr;   // right of the tabs: mode bar, assistant, search
+    QToolButton* ai = nullptr;
     QFrame* modeBar = nullptr;
-    QAction* modeBarAction = nullptr;
     QLabel* modeTitle = nullptr;
     QToolButton* modeFinish = nullptr;
     QToolButton* modeCancel = nullptr;
@@ -166,10 +137,6 @@ struct MainWindow::Interface : QObject {
 
 void MainWindow::createToolbar() {
     if (!ui_) ui_ = new Interface(this);
-    // Tabs of captioned groups: big buttons with text for the main commands,
-    // small ones for the rest; related commands share a button with a menu.
-    // Packages add their own groups through addToolbarGroup(); tabs appear on
-    // first use, always in the order Model, Sketch, Print, View.
     QToolBar* tb = addToolBar(tr("Commands"));
     tb->setObjectName("commands");
     tb->setMovable(false);
@@ -179,6 +146,7 @@ void MainWindow::createToolbar() {
     ribbon_ = new QTabWidget(tb);
     ribbon_->setObjectName("ribbon");
     ribbon_->setDocumentMode(true);
+    ribbon_->tabBar()->setDrawBase(false);
     ribbon_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     theme::style(ribbon_, kRibbonSheet);
     tb->addWidget(ribbon_);
@@ -186,78 +154,69 @@ void MainWindow::createToolbar() {
     // The command search, at the right of the tab row.
     ui_->search = new CommandSearch(
         [this] {
-            // Where each command lives: its toolbar group, else its menu.
-            std::map<QAction*, QString> menuOf;
-            std::function<void(QMenu*, const QString&)> scan = [&](QMenu* m, const QString& path) {
-                for (QAction* a : m->actions()) {
-                    if (a->menu()) scan(a->menu(), path + QString::fromUtf8(" › ") + plain(a->text()));
-                    else if (!menuOf.count(a)) menuOf[a] = path;
-                }
-            };
-            for (QAction* top : menuBar()->actions())
-                if (top->menu()) scan(top->menu(), plain(top->text()));
             std::vector<CommandSearch::Entry> out;
-            for (const auto& [key, a] : actions_) {
-                if (!a) continue;
-                if (a->objectName().isEmpty()) a->setObjectName(key);
-                QString group = a->property("ribbonGroup").toString();
-                if (!group.isEmpty()) group = a->property("ribbonTab").toString() + QString::fromUtf8(" › ") + group;
-                else if (auto it = menuOf.find(a); it != menuOf.end()) group = it->second;
-                out.push_back({a, group});
-            }
+            for (const auto& [key, a] : actions_)
+                if (a) out.push_back({a, commandPlace(a)});
             return out;
         },
         ribbon_);
-    auto* corner = new QWidget(ribbon_);
-    auto* cl = new QHBoxLayout(corner);
-    cl->setContentsMargins(0, 3, 6, 3);
-    cl->addWidget(ui_->search);
-    ribbon_->setCornerWidget(corner, Qt::TopRightCorner);
+    // Undo and redo, before the tabs: within reach on every one of them.
+    auto* before = new QWidget(ribbon_);
+    auto* bl = new QHBoxLayout(before);
+    bl->setContentsMargins(4, 2, 4, 2);
+    bl->setSpacing(1);
+    for (QAction* a : {undoAct_, redoAct_}) {
+        auto* b = new QToolButton(before);
+        b->setObjectName("ribbonCorner");
+        b->setAutoRaise(true);
+        b->setDefaultAction(a);
+        b->setToolButtonStyle(Qt::ToolButtonIconOnly);
+        b->setIconSize(QSize(18, 18));
+        bl->addWidget(b);
+    }
+    ribbon_->setCornerWidget(before, Qt::TopLeftCorner);
+
     ui_->searchAct = new QAction(tr("Search Commands"), this);
+    ui_->searchAct->setIcon(uiIcon("search"));
     ui_->searchAct->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_K));
     ui_->searchAct->setShortcutContext(Qt::WindowShortcut);
     connect(ui_->searchAct, &QAction::triggered, ui_->search, &CommandSearch::activate);
     addAction(ui_->searchAct);
+    actions_["search"] = ui_->searchAct;
 
-    // Finish and Cancel of the active mode, at the right end of the toolbar.
-    ui_->modeBar = new QFrame(tb);
+    // Finish and Cancel of the active mode, in the tab row: the groups below
+    // keep their places when a command starts.
+    ui_->corner = new QWidget(ribbon_);
+    ui_->modeBar = new QFrame(ui_->corner);
     ui_->modeBar->setObjectName("modeBar");
     {
-        auto* v = new QVBoxLayout(ui_->modeBar);
-        v->setContentsMargins(10, 2, 6, 2);
-        v->setSpacing(3);
-        ui_->modeTitle = new QLabel(ui_->modeBar);
-        ui_->modeTitle->setAlignment(Qt::AlignCenter);
-        theme::style(ui_->modeTitle, "color: {muted}; font-size: 8pt;");
-        v->addWidget(ui_->modeTitle);
-        auto* row = new QHBoxLayout();
+        auto* row = new QHBoxLayout(ui_->modeBar);
+        row->setContentsMargins(0, 0, 10, 0);
         row->setSpacing(6);
+        ui_->modeTitle = new QLabel(ui_->modeBar);
+        theme::style(ui_->modeTitle, "color: {muted}; padding-right: 4px;");
+        row->addWidget(ui_->modeTitle);
         ui_->modeFinish = new QToolButton(ui_->modeBar);
         ui_->modeFinish->setObjectName("modeFinish");
-        ui_->modeFinish->setIcon(icons::icon("finish-sketch"));
-        ui_->modeFinish->setIconSize(QSize(20, 20));
+        ui_->modeFinish->setIcon(uiIcon("finish-bright"));
+        ui_->modeFinish->setIconSize(QSize(16, 16));
         ui_->modeFinish->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        ui_->modeFinish->setMinimumHeight(36);
         ui_->modeFinish->setCursor(Qt::PointingHandCursor);
         theme::style(ui_->modeFinish,
                      "QToolButton#modeFinish { background: {accent}; color: {base}; font-weight: bold; border: none; "
-                     "border-radius: 5px; padding: 4px 14px; } QToolButton#modeFinish:hover { background: {info}; }");
+                     "border-radius: 4px; padding: 3px 12px; } QToolButton#modeFinish:hover { background: {info}; }");
         ui_->modeCancel = new QToolButton(ui_->modeBar);
         ui_->modeCancel->setObjectName("modeCancel");
         ui_->modeCancel->setIcon(uiIcon("cancel"));
-        ui_->modeCancel->setIconSize(QSize(16, 16));
+        ui_->modeCancel->setIconSize(QSize(14, 14));
         ui_->modeCancel->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        ui_->modeCancel->setMinimumHeight(36);
         ui_->modeCancel->setText(tr("Cancel"));
         ui_->modeCancel->setCursor(Qt::PointingHandCursor);
         theme::style(ui_->modeCancel,
-                     "QToolButton#modeCancel { border: 1px solid {border}; border-radius: 5px; padding: 4px 12px; "
+                     "QToolButton#modeCancel { border: 1px solid {border}; border-radius: 4px; padding: 2px 10px; "
                      "color: {text}; } QToolButton#modeCancel:hover { background: {accentSoft}; }");
         row->addWidget(ui_->modeFinish);
         row->addWidget(ui_->modeCancel);
-        v->addLayout(row);
-        v->addStretch(1);
-        theme::style(ui_->modeBar, "QFrame#modeBar { border-left: 1px solid {border}; }");
         connect(ui_->modeFinish, &QToolButton::clicked, this, [this] {
             if (auto f = ui_->onFinish) f();
         });
@@ -265,244 +224,45 @@ void MainWindow::createToolbar() {
             if (auto f = ui_->onCancel) f();
         });
     }
-    ui_->modeBarAction = tb->addWidget(ui_->modeBar);
-    ui_->modeBarAction->setVisible(false);
+    ui_->modeBar->hide();
 
-    for (auto& [key, a] : actions_)
-        if (a && a->objectName().isEmpty()) a->setObjectName(key);
-    using L = QList<QAction*>;
-    auto A = [this](const char* key) { return actions_.at(key); };
-    addToolbarItems("Model", tr("History"), {L{A("undo")}, L{A("redo")}}, GroupStyle::Icons);
-    addToolbarItems("Model", tr("Sketch"), {L{A("sketch")}}, GroupStyle::Big);
-    addToolbarItems("Model", tr("Create"),
-                    {L{A("extrude")}, L{A("revolve")}, L{A("sweep"), A("loft")},
-                     L{A("box"), A("cylinder"), A("sphere"), A("cone"), A("torus")}},
-                    GroupStyle::Big);
-    addToolbarItems("Model", tr("Modify"),
-                    {L{A("fillet"), A("chamfer")}, L{A("shell")}, L{A("hole")}, L{A("draft")}}, GroupStyle::Big);
-    addToolbarItems("Model", tr("Combine"), {L{A("join"), A("cut"), A("intersect")}, L{A("split"), A("split_face")}}, GroupStyle::Rows);
-    addToolbarItems("Model", tr("Arrange"), {L{A("move")}, L{A("mirror")}, L{A("pattern_rect"), A("pattern_circ")}}, GroupStyle::Rows);
-    addToolbarItems("Model", tr("Construct"),
-                    {L{A("construction_plane"), A("construction_axis"), A("construction_point")}}, GroupStyle::Big);
-    addToolbarItems("Model", tr("Surface"),
-                    {L{A("surface_extrude")}, L{A("surface_revolve")}, L{A("surface_loft")}, L{A("patch")}, L{A("stitch")},
-                     L{A("thicken")}, L{A("offset_surface")}, L{A("extend_surface")}, L{A("trim_surface")},
-                     L{A("mesh_to_brep")}},
-                    GroupStyle::Icons);
-    addToolbarItems("Model", tr("Design"), {L{A("parameters")}, L{A("export"), A("import")}, L{A("render")}}, GroupStyle::Rows);
+    // The assistant: one button, on every tab. It follows the action of its
+    // panel, which comes later (updateAiButton).
+    ui_->ai = new QToolButton(ui_->corner);
+    ui_->ai->setObjectName("aiButton");
+    ui_->ai->setCheckable(true);
+    ui_->ai->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    ui_->ai->setIcon(icons::icon("ai"));
+    ui_->ai->setIconSize(QSize(18, 18));
+    ui_->ai->setText(tr("AI"));
+    ui_->ai->hide();
 
-    addToolbarItems("View", tr("History"), {L{A("undo")}, L{A("redo")}}, GroupStyle::Icons);
-    addToolbarItems("View", tr("Select"), {L{A("select-auto")}, L{A("select-body")}, L{A("select-face")}, L{A("select-edge")}},
-                    GroupStyle::Icons);
-    addToolbarItems("View", tr("View"), {L{A("fit")}, L{A("home")}, L{A("view-top"), A("view-front"), A("view-right")}}, GroupStyle::Big);
-    addToolbarItems("View", tr("Display"), {L{A("wireframe")}, L{A("grid")}, L{A("perspective")}, L{A("free-orbit")}}, GroupStyle::Icons);
-    ribbon_->setCurrentIndex(0);
+    auto* cl = new QHBoxLayout(ui_->corner);
+    cl->setContentsMargins(0, 3, 6, 3);
+    cl->setSpacing(6);
+    cl->addWidget(ui_->modeBar);
+    cl->addWidget(ui_->ai);
+    cl->addWidget(ui_->search);
+    ribbon_->setCornerWidget(ui_->corner, Qt::TopRightCorner);
 }
 
-QString MainWindow::toolbarTabTitle(const QString& tab) const {
-    if (tab == "Model") return tr("Model");
-    if (tab == "Sketch") return tr("Sketch");
-    if (tab == "Print") return tr("Print");
-    if (tab == "Insert") return tr("Insert");
-    if (tab == "View") return tr("View");
-    return tab;
-}
-
-QWidget* MainWindow::addToolbarGroup(const QString& tab, const QString& title, const QList<QAction*>& actions,
-                                     bool compact) {
-    QList<QList<QAction*>> items;
-    for (QAction* a : actions) items << QList<QAction*>{a};
-    return addToolbarItems(tab, title, items, compact ? GroupStyle::Icons : GroupStyle::Big);
-}
-
-QWidget* MainWindow::addToolbarItems(const QString& tab, const QString& title, const QList<QList<QAction*>>& items,
-                                     GroupStyle style) {
-    // The tab: a row of groups that scrolls sideways when the window is narrow.
-    QWidget* page = nullptr;
-    for (int i = 0; i < ribbon_->count(); ++i)
-        if (ribbon_->widget(i)->property("tabId").toString() == tab) page = ribbon_->widget(i);
-    if (!page) {
-        auto* scroll = new QScrollArea;
-        scroll->setObjectName("ribbonScroll");
-        scroll->setProperty("tabId", tab);
-        scroll->setFrameShape(QFrame::NoFrame);
-        scroll->setWidgetResizable(true);
-        scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-        scroll->viewport()->installEventFilter(new WheelScrollsSideways(scroll));
-        auto* inner = new QWidget;
-        inner->setObjectName("ribbonPage");
-        auto* row = new QHBoxLayout(inner);
-        row->setContentsMargins(2, 2, 2, 0);
-        row->setSpacing(0);
-        row->addStretch(1);
-        scroll->setWidget(inner);
-        page = scroll;
-        int at = ribbon_->count();
-        for (int i = 0; i < ribbon_->count(); ++i)
-            if (tabRank(ribbon_->widget(i)->property("tabId").toString()) > tabRank(tab)) {
-                at = i;
-                break;
-            }
-        const int current = ribbon_->currentIndex();
-        QWidget* currentPage = ribbon_->currentWidget();
-        ribbon_->insertTab(at, page, toolbarTabTitle(tab));
-        // Inserting before the current tab must not switch tabs.
-        if (current >= 0 && currentPage) ribbon_->setCurrentWidget(currentPage);
-        // The tab row is as high as the tallest group.
-        page->setMinimumHeight(94);  // the tallest group, and a thin scroll bar when the window is narrow
-    }
-    QWidget* inner = static_cast<QScrollArea*>(page)->widget();
-    auto* row = static_cast<QHBoxLayout*>(inner->layout());
-
-    auto* box = new QWidget(inner);
-    box->setObjectName("toolbarGroup");
-    box->setProperty("groupTitle", title);
-    auto* v = new QVBoxLayout(box);
-    v->setContentsMargins(4, 0, 4, 0);
-    v->setSpacing(0);
-    auto* grid = new QGridLayout();
-    grid->setSpacing(1);
-    int i = 0;
-    const int n = static_cast<int>(items.size());
-    const int perRow = style == GroupStyle::Icons ? (n + 1) / 2 : n;  // Rows: filled column by column
-    for (const QList<QAction*>& item : items) {
-        if (item.isEmpty() || !item.front()) continue;
-        for (QAction* a : item) {
-            if (a->property("ribbonGroup").toString().isEmpty()) {
-                a->setProperty("ribbonGroup", title);
-                a->setProperty("ribbonTab", toolbarTabTitle(tab));
-            }
-        }
-        auto* b = new QToolButton(box);
-        b->setProperty("ribbon", true);
-        b->setAutoRaise(true);
-        QAction* first = item.front();
-        if (item.size() > 1) {
-            // One button for related commands: it runs the last one used, the
-            // arrow lists them all. Remembered between sessions.
-            const QString key = "ui/toolbar/" + tab + "/" + title + "/" + QString::number(i);
-            const QString last = QSettings().value(key).toString();
-            for (QAction* a : item)
-                if (!last.isEmpty() && a->objectName() == last) first = a;
-            auto* menu = new QMenu(b);
-            for (QAction* a : item) {
-                menu->addAction(a);
-                connect(a, &QAction::triggered, b, [b, a, key] {
-                    if (b->defaultAction() == a) return;
-                    b->setDefaultAction(a);
-                    QSettings().setValue(key, a->objectName());
-                });
-            }
-            b->setMenu(menu);
-            b->setPopupMode(QToolButton::MenuButtonPopup);
-        }
-        b->setDefaultAction(first);
-        b->setVisible(first->isVisible());
-        connect(first, &QAction::changed, b, [b] {
-            if (QAction* a = b->defaultAction()) b->setVisible(a->isVisible());
-        });
-        b->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
-        // Wide enough for the longest name of the item: never cut short.
-        int textWidth = 0;
-        for (QAction* a : item) textWidth = std::max(textWidth, b->fontMetrics().horizontalAdvance(a->iconText()));
-        // Room for the arrow of a menu: ours, or one the command brings (a
-        // caller may make it a split button later).
-        const bool withMenu = item.size() > 1 || std::any_of(item.begin(), item.end(), [](QAction* a) { return a->menu(); });
-        const int menuWidth = withMenu ? 16 : 0;
-        if (style == GroupStyle::Icons) {
-            b->setToolButtonStyle(Qt::ToolButtonIconOnly);
-            b->setIconSize(QSize(22, 22));
-        } else if (style == GroupStyle::Rows) {
-            b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-            b->setIconSize(QSize(18, 18));
-            b->setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::Fixed);
-            b->setMinimumWidth(18 + 6 + textWidth + 14 + menuWidth);
-        } else {
-            b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-            b->setIconSize(QSize(28, 28));
-            b->setMinimumWidth(std::max(52, textWidth + 12 + menuWidth));
-        }
-        if (style == GroupStyle::Rows) grid->addWidget(b, i % 3, i / 3);
-        else grid->addWidget(b, i / std::max(1, perRow), i % std::max(1, perRow));
-        ++i;
-    }
-    v->addLayout(grid);
-    v->addStretch(1);
-    auto* caption = new QLabel(title, box);
-    caption->setAlignment(Qt::AlignCenter);
-    theme::style(caption, "color: {subtle}; font-size: 8pt; padding-top: 1px;");
-    v->addWidget(caption);
-    // Before the stretch; a thin separator between groups.
-    if (row->count() > 1) {
-        auto* sep = new QFrame(inner);
-        sep->setFrameShape(QFrame::VLine);
-        sep->setFrameShadow(QFrame::Plain);
-        sep->setContentsMargins(0, 6, 0, 6);
-        theme::style(sep, "color: {border};");
-        row->insertWidget(row->count() - 1, sep);
-    }
-    row->insertWidget(row->count() - 1, box);
-    // Tabs and separators follow the groups that come, go or hide. Later,
-    // when everything is in place; posted to the window, so nothing runs
-    // once it is gone.
-    auto later = [this] { QTimer::singleShot(0, this, [this] { refreshRibbonTabs(); }); };
-    connect(box, &QObject::destroyed, this, later);
-    for (QToolButton* b : box->findChildren<QToolButton*>()) {
-        QList<QAction*> acts = b->menu() ? b->menu()->actions() : QList<QAction*>{};
-        if (QAction* a = b->defaultAction(); a && !acts.contains(a)) acts << a;
-        for (QAction* a : acts) connect(a, &QAction::visibleChanged, this, later);
-    }
-    later();
-    return box;
-}
-
-void MainWindow::refreshRibbonTabs() {
-    if (!ribbon_) return;
-    for (int i = 0; i < ribbon_->count(); ++i) {
-        auto* scroll = qobject_cast<QScrollArea*>(ribbon_->widget(i));
-        QWidget* inner = scroll ? scroll->widget() : nullptr;
-        auto* row = inner ? qobject_cast<QHBoxLayout*>(inner->layout()) : nullptr;
-        if (!row) continue;
-        // A button shows while one of its commands does; a group while one
-        // of its buttons does; a separator only between shown groups.
-        int groups = 0;
-        QWidget* separator = nullptr;
-        for (int k = 0; k < row->count(); ++k) {
-            QWidget* w = row->itemAt(k)->widget();
-            if (!w) continue;
-            if (w->objectName() == "toolbarGroup") {
-                bool shown = false;
-                for (QToolButton* b : w->findChildren<QToolButton*>()) {
-                    QList<QAction*> acts = b->menu() ? b->menu()->actions() : QList<QAction*>{};
-                    if (b->defaultAction()) acts << b->defaultAction();
-                    const bool on = acts.isEmpty() ||
-                                    std::any_of(acts.begin(), acts.end(), [](QAction* a) { return a->isVisible(); });
-                    b->setHidden(!on);
-                    shown = shown || on;
-                }
-                w->setHidden(!shown);
-                if (shown) {
-                    if (separator) separator->setHidden(false);
-                    separator = nullptr;
-                    ++groups;
-                }
-            } else if (qobject_cast<QFrame*>(w)) {
-                w->setHidden(true);
-                if (groups > 0) separator = w;
-            }
-        }
-        // The Sketch tab follows the sketch session; any other shows while
-        // it has a group to show.
-        if (scroll->property("tabId").toString() != "Sketch") ribbon_->setTabVisible(i, groups > 0);
-    }
-    // Never stay on a hidden tab.
-    if (ribbon_->currentIndex() >= 0 && !ribbon_->isTabVisible(ribbon_->currentIndex()))
-        for (int i = 0; i < ribbon_->count(); ++i)
-            if (ribbon_->isTabVisible(i)) {
-                ribbon_->setCurrentIndex(i);
-                break;
-            }
+void MainWindow::updateAiButton() {
+    const auto it = actions_.find("ai_console");
+    QAction* a = it == actions_.end() ? nullptr : it->second;
+    ui_->ai->setVisible(a != nullptr);
+    if (!a || ui_->ai->property("bound").toBool()) return;
+    ui_->ai->setProperty("bound", true);
+    auto sync = [this, a] {
+        ui_->ai->setChecked(a->isChecked());
+        ui_->ai->setEnabled(a->isEnabled());
+        ui_->ai->setToolTip(a->toolTip());
+    };
+    connect(a, &QAction::changed, ui_->ai, sync);
+    connect(ui_->ai, &QToolButton::clicked, a, [a, sync] {
+        a->trigger();
+        sync();
+    });
+    sync();
 }
 
 // ----- Initialisation after the docks -----
@@ -510,32 +270,8 @@ void MainWindow::refreshRibbonTabs() {
 void MainWindow::initInterface() {
     if (viewport_->objectName().isEmpty()) viewport_->setObjectName("viewport");
 
-    // The Sketch tab: the tools of the sketch being edited, shown only then.
+    // The tools of the sketch being edited (the Sketch tab).
     for (const auto& [key, a] : sketchPanel_->actions()) actions_["sketch:" + key] = a;
-    {
-        using L = QList<QAction*>;
-        using T = SketchEditor::Tool;
-        auto tool = [this](T t) { return sketchPanel_->toolAction(t); };
-        auto opt = [this](const char* k) { return sketchPanel_->optionAction(k); };
-        addToolbarItems("Sketch", tr("Draw"),
-                        {L{tool(T::Select)}, L{tool(T::Line)}, L{tool(T::Rectangle)}, L{tool(T::Circle), tool(T::Arc)},
-                         L{tool(T::Spline), tool(T::Point)}, L{tool(T::Dimension)}},
-                        GroupStyle::Big);
-        addToolbarItems("Sketch", tr("Modify"),
-                        {L{tool(T::Trim), tool(T::Extend)}, L{tool(T::Offset)}, L{tool(T::Fillet)}, L{tool(T::Project)},
-                         L{opt("construction")}},
-                        GroupStyle::Rows);
-        QList<QList<QAction*>> cons;
-        for (const char* c : {"coincident", "horizontal", "vertical", "parallel", "perpendicular", "tangent", "equal",
-                              "concentric", "midpoint", "symmetric", "fix"})
-            cons << L{sketchPanel_->constraintAction(c)};
-        addToolbarItems("Sketch", tr("Constrain"), cons, GroupStyle::Icons);
-        addToolbarItems("Sketch", tr("Show"), {L{opt("constraints")}, L{opt("dimensions")}, L{opt("points")}, L{opt("snap")}},
-                        GroupStyle::Icons);
-        addToolbarItems("Sketch", tr("View"), {L{opt("look-at")}, L{opt("section")}}, GroupStyle::Rows);
-        for (int i = 0; i < ribbon_->count(); ++i)
-            if (ribbon_->widget(i)->property("tabId").toString() == "Sketch") ribbon_->setTabVisible(i, false);
-    }
     connect(sketchEditor_, &SketchEditor::activeChanged, this, &MainWindow::sketchSessionChanged);
 
     // Cursor coordinates while sketching, in the status bar.
@@ -556,9 +292,8 @@ void MainWindow::initInterface() {
 }
 
 void MainWindow::sketchSessionChanged(bool active) {
-    int index = -1;
-    for (int i = 0; i < ribbon_->count(); ++i)
-        if (ribbon_->widget(i)->property("tabId").toString() == "Sketch") index = i;
+    const int index = ribbonIndex("Sketch");
+    if (sketchMenu_) sketchMenu_->menuAction()->setVisible(active);
     if (index >= 0) {
         QWidget* sketchPage = ribbon_->widget(index);
         if (active) {
@@ -634,8 +369,26 @@ void MainWindow::updateModeBar() {
         ui_->modeFinish->setToolTip(finishTip);
         ui_->modeCancel->setToolTip(cancelTip);
         ui_->modeCancel->setVisible(bool(cancel));
-        ui_->modeBarAction->setVisible(bool(finish));
+        // The corner takes the room it needs from the tab row; the title of
+        // the mode gives way in a narrow window.
+        ui_->modeBar->setVisible(bool(finish));
+        layoutCorner();
     });
+}
+
+void MainWindow::layoutCorner() {
+    if (!ui_ || !ui_->corner) return;
+    const bool mode = !ui_->modeBar->isHidden();
+    ui_->modeTitle->setVisible(!mode || width() >= 1300);
+    ui_->search->setFixedWidth(width() >= 1300 ? 240 : mode ? 130 : 180);
+    ui_->corner->adjustSize();
+    ribbon_->setCornerWidget(ui_->corner, Qt::TopRightCorner);  // lays the tab row out again
+    ui_->corner->show();
+}
+
+void MainWindow::resizeEvent(QResizeEvent* e) {
+    QMainWindow::resizeEvent(e);
+    layoutCorner();
 }
 
 // ----- Browser -----
@@ -733,16 +486,7 @@ void MainWindow::applyBrowserFilter() {
 
 void MainWindow::smokeInterface(SmokeKit& kit) {
     QTextStream& out = *kit.out;
-    auto tabIds = [this] {
-        QStringList ids;
-        for (int i = 0; i < ribbon_->count(); ++i) ids << ribbon_->widget(i)->property("tabId").toString();
-        return ids;
-    };
-    auto tabIndex = [this](const QString& id) {
-        for (int i = 0; i < ribbon_->count(); ++i)
-            if (ribbon_->widget(i)->property("tabId").toString() == id) return i;
-        return -1;
-    };
+    auto tabIndex = [this](const QString& id) { return ribbonIndex(id); };
     // The same picture in the dark theme, then the theme as it was.
     auto darkShot = [&](const char* name) {
         const theme::Mode before = theme::storedMode();
@@ -871,60 +615,12 @@ void MainWindow::smokeInterface(SmokeKit& kit) {
         }
     });
 
-    kit.step("toolbar tabs are Model, Sketch, Print, View in this order", [&] {
-        const QStringList ids = tabIds();
-        out << "     tabs: " << ids.join(", ") << "\n";
-        int last = -1;
-        for (const char* t : {"Model", "Insert", "Sketch", "Print", "View"}) {
-            int at = ids.indexOf(t);
-            if (QString(t) == "Insert" && at < 0) at = ids.indexOf(tr("Insert"));
-            if (at < 0) {
-                if (QString(t) != "Print" && QString(t) != "Insert") throw std::runtime_error(std::string("no tab ") + t);
-                continue;
-            }
-            if (at < last) throw std::runtime_error(std::string("tab out of order: ") + t);
-            last = at;
-        }
-        if (ribbon_->isTabVisible(tabIndex("Sketch"))) throw std::runtime_error("the Sketch tab shows without a sketch");
-        // A group whose commands are all hidden hides, and so does a tab left
-        // without a group; a group that goes away takes its tab with it.
-        {
-            auto* a1 = new QAction("Smoke one", this);
-            auto* a2 = new QAction("Smoke two", this);
-            QWidget* g1 = addToolbarItems("SmokeTab", "One", {{a1}}, GroupStyle::Big);
-            QWidget* g2 = addToolbarItems("SmokeTab", "Two", {{a2}}, GroupStyle::Big);
-            kit.pump();
-            const int at = tabIndex("SmokeTab");
-            if (at < 0 || !ribbon_->isTabVisible(at)) throw std::runtime_error("a new tab does not show");
-            if (at > tabIndex("View")) throw std::runtime_error("View is not the last tab");
-            a1->setVisible(false);
-            kit.pump();
-            if (!g1->isHidden() || g2->isHidden()) throw std::runtime_error("a group of hidden commands still shows");
-            a2->setVisible(false);
-            kit.pump();
-            if (ribbon_->isTabVisible(tabIndex("SmokeTab"))) throw std::runtime_error("a tab without groups still shows");
-            a2->setVisible(true);
-            kit.pump();
-            if (!ribbon_->isTabVisible(tabIndex("SmokeTab")) || g2->isHidden())
-                throw std::runtime_error("the tab did not come back with its command");
-            delete g2;
-            kit.pump();
-            if (ribbon_->isTabVisible(tabIndex("SmokeTab"))) throw std::runtime_error("a tab whose groups went still shows");
-            QWidget* page = ribbon_->widget(tabIndex("SmokeTab"));
-            ribbon_->removeTab(tabIndex("SmokeTab"));
-            delete page;
-            delete a1;
-            delete a2;
-            kit.pump();
-            out << "     empty groups and tabs hide\n";
-        }
-        // Groups that do not fit scroll; they never widen the window.
-        if (ribbon_->minimumSizeHint().width() > 900)
-            throw std::runtime_error("the toolbar wants " + std::to_string(ribbon_->minimumSizeHint().width()) + " px");
-        // Related commands share a button with a menu that remembers the last one used.
-        QToolButton* prim = nullptr;
-        for (QToolButton* b : ribbon_->findChildren<QToolButton*>())
-            if (b->menu() && b->menu()->actions().contains(actions_.at("cylinder"))) prim = b;
+    smokeCommandBars(kit);
+
+    kit.step("related commands share a button that remembers the last one", [&] {
+        RibbonButton* prim = nullptr;
+        for (RibbonButton* b : ribbon_->findChildren<RibbonButton*>())
+            if (b->commands().contains(actions_.at("cylinder"))) prim = b;
         if (!prim) throw std::runtime_error("no button with the primitives");
         newBox();
         actions_.at("cylinder")->trigger();
@@ -932,23 +628,6 @@ void MainWindow::smokeInterface(SmokeKit& kit) {
         if (prim->defaultAction() != actions_.at("cylinder")) throw std::runtime_error("the primitives button did not remember Cylinder");
         actions_.at("box")->trigger();
         endCommand();
-        ribbon_->setCurrentIndex(tabIndex("Model"));
-        kit.shot("ui-toolbar-model");
-        ribbon_->setCurrentIndex(tabIndex("View"));
-        kit.shot("ui-toolbar-view");
-        for (const QString& t : {QString("Print"), tr("Insert")}) {
-            if (tabIndex(t) < 0 || !ribbon_->isTabVisible(tabIndex(t))) continue;
-            ribbon_->setCurrentIndex(tabIndex(t));
-            kit.pump();
-            // Every button is as wide as its name and menu arrow need.
-            for (QToolButton* b : ribbon_->currentWidget()->findChildren<QToolButton*>())
-                if (b->isVisible() && b->width() < b->minimumWidth())
-                    throw std::runtime_error("a button on the " + t.toStdString() + " tab is squeezed");
-            kit.shot(t == "Print" ? "ui-toolbar-print" : "ui-toolbar-insert");
-        }
-        ribbon_->setCurrentIndex(tabIndex("Model"));
-        darkShot("ui-toolbar-model-dark");
-        ribbon_->setCurrentIndex(tabIndex("Model"));
     });
 
     kit.step("command search finds Fillet in English and Russian and runs it on the selection", [&] {
@@ -1004,15 +683,25 @@ void MainWindow::smokeInterface(SmokeKit& kit) {
     kit.step("Finish and Cancel show at the right of the toolbar during a command", [&] {
         if (!commandActive()) actions_.at("fillet")->trigger();
         kit.pump();
-        if (!ui_->modeBarAction->isVisible() || !ui_->modeFinish->isVisible())
+        if (!ui_->modeBar->isVisible() || !ui_->modeFinish->isVisible())
             throw std::runtime_error("no Finish button during the command");
         out << "     mode: " << ui_->modeTitle->text() << " [" << ui_->modeFinish->text() << "] ["
             << ui_->modeCancel->text() << "]\n";
         kit.shot("ui-mode-command");
+        // In a narrow window too, without pushing tabs off the row.
+        const QSize usual = size();
+        resize(1100, usual.height());
+        kit.pump();
+        QTabBar* row = ribbon_->tabBar();
+        const bool room = row->tabRect(row->count() - 1).right() <= row->width() && ui_->modeFinish->isVisible();
+        kit.shot("ui-mode-command-1100");
+        resize(usual);
+        kit.pump();
+        if (!room) throw std::runtime_error("the tabs and the Finish button do not fit 1100 px");
         ui_->modeCancel->click();
         kit.pump();
         if (commandActive()) throw std::runtime_error("Cancel did not end the command");
-        if (ui_->modeBarAction->isVisible()) throw std::runtime_error("Finish stayed after the command");
+        if (ui_->modeBar->isVisible()) throw std::runtime_error("Finish stayed after the command");
         // OK applies.
         const std::size_t before = doc_.features().size();
         {
@@ -1039,7 +728,7 @@ void MainWindow::smokeInterface(SmokeKit& kit) {
         if (!ribbon_->isTabVisible(si) || ribbon_->currentIndex() != si) throw std::runtime_error("the Sketch tab is not shown");
         if (!actions_.at("sketch:line")->isEnabled()) throw std::runtime_error("the sketch tools are disabled");
         kit.pump();
-        if (!ui_->modeBarAction->isVisible() || ui_->modeFinish->text() != tr("Finish Sketch"))
+        if (!ui_->modeBar->isVisible() || ui_->modeFinish->text() != tr("Finish Sketch"))
             throw std::runtime_error("no Finish Sketch at the right of the toolbar");
         kit.shot("ui-sketch-tab");
         ui_->modeCancel->click();

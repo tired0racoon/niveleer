@@ -90,8 +90,7 @@ void PrintWorkspace::smoke(SmokeKit& kit) {
         w.runCommand("Box", [&] { boxA = w.doc_.addFeature("box", {{"width", "40"}, {"depth", "20"}, {"height", "10"}}); });
         w.runCommand("Box", [&] { boxB = w.doc_.addFeature("box", {{"width", "20"}, {"depth", "20"}, {"height", "30"}}); });
         // The Print tab of the toolbar.
-        for (int i = 0; i < w.ribbon_->count(); ++i)
-            if (w.ribbon_->widget(i)->property("tabId").toString() == "Print") w.ribbon_->setCurrentIndex(i);
+        w.showRibbonTab("Print");
         for (const char* key : {"print:view", "print:lay-flat", "print:auto-orient", "print:arrange", "print:plates",
                                 "print:export-3mf", "print:export-zip", "print:open-slicer", "print:profiles"}) {
             require(w.actions_.count(key) && w.actions_[key]->property("englishText").isValid(),
@@ -389,8 +388,7 @@ void PrintWorkspace::smoke(SmokeKit& kit) {
         for (const auto& f : userFiles) QFile::remove(f);
         reloadProfiles();
         QDir(tmp).removeRecursively();
-        for (int i = 0; i < w.ribbon_->count(); ++i)
-            if (w.ribbon_->widget(i)->property("tabId").toString() == "Model") w.ribbon_->setCurrentIndex(i);
+        w.showRibbonTab("Model");
         w.modified_ = false;
         w.newDocument();
     });

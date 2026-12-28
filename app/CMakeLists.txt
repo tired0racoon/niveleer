@@ -19,7 +19,7 @@ qt_add_executable(modeler_app WIN32
   src/descriptor_ui.cpp src/descriptor_ui.h src/command_panel_generic.cpp
   src/render_panel.cpp src/render_panel.h src/viewport_render.cpp src/render_scenes.cpp src/render_scenes.h src/render_set.cpp src/render_set.h src/render_pose.cpp src/render_pose.h src/gif_writer.cpp src/gif_writer.h
   src/publish_panel.cpp src/publish_panel.h src/publish_dialogs.cpp src/publish_i18n.cpp src/publish_text.h src/main_window_publish.cpp
-  src/command_search.cpp src/command_search.h src/interface_icons.cpp src/interface_icons.h
+  src/command_layout.cpp src/command_layout.h src/command_layout_smoke.cpp src/ribbon.cpp src/ribbon.h src/command_search.cpp src/command_search.h src/interface_icons.cpp src/interface_icons.h
   src/analysis_panel.cpp src/analysis_panel.h src/analysis_tools.h src/background_task.h src/texture_panel.cpp src/texture_panel.h src/customize_dialog.cpp src/customize_dialog.h src/mesh_overlay.cpp src/mesh_overlay.h src/viewport_overlays.cpp
   src/ts_translator.cpp src/ts_translator.h
   src/terminal/terminal_smoke.cpp src/terminal/terminal_smoke.h

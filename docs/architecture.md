@@ -50,6 +50,15 @@ command-line tool links them directly.
 
 ## Window
 
+- **Commands** are actions in `MainWindow::actions_`. One table, `commandLayout()` in
+  `app/src/command_layout.cpp`, gives each its tab and group; the toolbar tabs, the menu bar
+  and the place shown by the command search are all made from it. Tabs follow the stages of
+  the work: Model, Parts, (Sketch), Print, Show, View. A tab too wide for the window turns
+  large buttons into rows and then whole groups into menus, from the right (`ribbon.cpp`).
+- **Command icons** are solids in two tones drawn in code: grey material, the accent where the
+  command acts, red only for what is taken away. An icon has the key of its action
+  (`icons.cpp`, `icons_sketch.cpp`, `icons_print.cpp`, shapes in `icon_kit.h`); descriptor
+  commands bring SVG. The self-test saves contact sheets (`icons-*.png`).
 - **Panels** dock through `DockLayout` (`app/src/dock_layout.h`, Qt Advanced Docking
   System). The 3D view is the centre; every panel can go to any side, split it, share tabs
   or float. The arrangement is saved when the window closes; *View > Panels > Reset the
