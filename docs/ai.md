@@ -5,7 +5,8 @@ applies edits, looks at pictures of the model and, in the open window, sees what
 you have selected. Each of its edits in the window is one undo step named
 "AI: ...", so you stay in control.
 
-Two ways to connect, both served by `niveleer-cli`:
+The easiest way is the **AI Chat** panel in the window. Other programs connect in
+two ways, both served by `niveleer-cli`:
 
 | | How | Best for |
 |---|---|---|
@@ -16,104 +17,77 @@ Neither opens a network port. The open window listens on a named pipe (Windows)
 or a Unix socket (Linux, macOS) that only your user account can open. Switch it
 off in **Settings → AI Assistant…** or with the **AI: on** badge in the status bar.
 
-## Set up
+## AI chat in the window
 
-Open **Settings → AI Assistant…**. It shows the exact commands for your
-installation, each with a **Copy** button:
+**View → AI Chat** opens a panel where your own assistant works with the design in
+**this** window. It runs a program you already have, under your own account:
 
-- **Claude Code, as a skill (recommended):** click **Install the skill**. It
-  writes `~/.claude/skills/niveleer-modeling/SKILL.md`, which teaches the
-  assistant the commands below. The same works from a terminal:
-  `niveleer-cli skill` (or `niveleer-cli skill <folder>` for another assistant).
-- **Claude Code, as MCP:** `claude mcp add niveleer -- "<path>/niveleer-cli" mcp`
-- **Other MCP programs:** add
+| Program | State |
+|---|---|
+| Claude Code | checked with version 2.1 |
+| opencode | checked with version 1.19 |
+| Codex | **written from the description of its protocol and not yet tried with the real program** |
+
+Niveleer does not include these programs and never reads or stores their sign-in.
+**Settings → AI Assistant…** (or the **AI: on** badge) shows which ones are
+there, with one button each: install, sign in, or chat.
+
+1. Write what you want and press Enter (Shift+Enter starts a new line), or start from one
+   of the pictures. What is selected in the view goes with the message: it is the chip above
+   the input, and × leaves it out. **Ask AI** in the selection's menu opens the chat with it.
+2. Attach pictures: paste, drop, or use the picture button; the camera button attaches the
+   current view. A click on a small picture enlarges it. Not every opencode model takes
+   pictures (its default one does not): the chat warns you, and the model menu marks those that do.
+3. Every edit of the model appears as a card with a picture and **Undo**. Undo takes back
+   exactly that change; when newer changes stand on it, the card says so.
+4. A reference such as `f1.b1|f1:zmax` in an answer is a link: a click selects it in the view.
+
+The button at the top chooses the program and its model; **Earlier chats** opens and
+continues an old one. **⋯ → Debug** shows the raw messages and the program's error output.
+
+### What needs your permission
+
+Niveleer's own tools are allowed at once: their edits are undo steps. So are files inside the
+chat's own folder, except the ones that configure the assistant. For everything else, such as a
+command on the computer, a file elsewhere (also an export there) or a web page, the chat asks:
+**Allow Once**, **Allow for This Chat** (exactly the same request) or **Deny**.
+No option switches the questions off, and "always allow" rules from your own Claude Code
+settings do not apply here. opencode reads your global settings too; the chat's folder
+overrides their general permissions, but not permissions set for a particular agent.
+
+### What a chat gets
+
+Each chat has a folder: `%LOCALAPPDATA%\Niveleer\ai-sessions\<design>-<n>` on Windows,
+`$XDG_STATE_HOME/niveleer/ai-sessions/<design>-<n>` (by default `~/.local/state/...`)
+elsewhere. It holds the conversation (`chat.json`, `chat-images/`) and:
+
+| Program | Instructions | Niveleer's tools | Started as |
+|---|---|---|---|
+| Claude Code | `CLAUDE.md` | `mcp.json` | `claude -p --input-format stream-json --output-format stream-json ...` |
+| opencode | `AGENTS.md`, permissions in `opencode.json` | given when the session starts | `opencode acp` |
+| Codex | `AGENTS.md` | `-c mcp_servers.niveleer...` for this run only | `codex app-server` |
+
+The instructions name the open design and include the modelling guide, so the assistant can
+start at once. Your own settings of these programs are never changed.
+
+Folders are cleaned up when Niveleer starts: ones never used go after a day, chats
+after 60 days without use. A folder that holds any file Niveleer did not write itself
+always stays.
+
+## Other programs
+
+**Settings → AI Assistant… → Use from another program** has a button for each:
+
+- **Claude Code in a terminal:** `claude mcp add niveleer -- "<path>/niveleer-cli" mcp`
+- **Any MCP program:**
   `{"mcpServers": {"niveleer": {"command": "<path>/niveleer-cli", "args": ["mcp"]}}}`
+- **Skill for Claude Code:** writes `~/.claude/skills/niveleer-modeling/SKILL.md`, which
+  teaches it the commands below. The same works from a terminal: `niveleer-cli skill`
+  (or `niveleer-cli skill <folder>` for another assistant).
 
 Then ask, for example: *"Make a 60×40 mm plate, 4 mm thick, with a 6 mm hole in
 the middle and rounded corners"*, or select some edges and say *"round these by
 2 mm"*.
-
-## AI console in the window
-
-You do not need a separate terminal: **View → AI Console** (or the **AI Console**
-button on the Model toolbar, or **Open the AI Console** in **Settings → AI
-Assistant…**) opens a panel with terminal tabs. Each tab runs a coding
-assistant that already knows Niveleer and works with **this** window.
-
-1. Click **+ New** (or a big button on the empty panel) and pick **Claude
-   Code**, **Codex**, **opencode** or **Custom command…**. Programs that are not
-   installed say so and open their official installation page instead.
-   Niveleer does not include these programs and never reads or stores their
-   sign-in: install one and sign in to it once in its own way.
-2. Select a face, an edge or a body in the view and click **Ask About
-   Selection** (also in the selection's right-click menu and the selection
-   panel as **Ask AI**). The panel pastes a line such as
-   `Selection: f1.b1|f1:zmax face (plane, +Z, area 1200 mm²). ` into the
-   session; you only finish the question and press Enter. With no session
-   running, the default assistant starts first.
-3. **Restart** starts the tab again with fresh context (after you saved the
-   design under a new name, say); **Stop** ends it; **A−/A+** change the text size.
-
-**Mode** decides what the assistant learns when the session starts, per
-program: **Skill + CLI** (default, the fewest tokens: it runs `niveleer-cli`
-from its shell), **MCP tools**, or both. The default program, the modes and the
-text size are remembered.
-
-### What a session gets
-
-Every session starts in its own folder: `%LOCALAPPDATA%\Niveleer\ai-sessions\<design>-<n>`
-on Windows, `$XDG_STATE_HOME/niveleer/ai-sessions/<design>-<n>` (by default
-`~/.local/state/...`) elsewhere. The panel writes into it:
-
-| Program | Instructions | Skill (Skill mode) | MCP (MCP mode) | Started as |
-|---|---|---|---|---|
-| Claude Code | `CLAUDE.md` | `.claude/skills/niveleer-modeling/SKILL.md` | `.mcp.json`, and `.claude/settings.local.json` that approves that one server | `claude [--add-dir <design folder>]` |
-| Codex | `AGENTS.md` | `.agents/skills/niveleer-modeling/SKILL.md` | settings for this run only (below) | `codex [-c ...]` |
-| opencode | `AGENTS.md` | `.opencode/skills/niveleer-modeling/SKILL.md` | `opencode.json` with a local server | `opencode <session folder>` |
-| Custom command | `AGENTS.md` | `.agents/skills/niveleer-modeling/SKILL.md` | `mcp.json` (`mcpServers` form) | the command as typed |
-
-- The instructions say what Niveleer is, the open design's name and file, that
-  `live` means this window, that units are millimetres, that each apply is an
-  undo step named "AI: ...", and the safety rules: never delete or overwrite
-  the user's files, ask before big changes.
-- Nothing in your own settings changes: not `~/.claude`, not
-  `~/.codex/config.toml`, not the global opencode settings. The files hold no
-  secrets; the link name reaches the program through its environment.
-- **Claude Code** finds `.mcp.json` in the folder it starts in. The design's
-  folder is added with `--add-dir` when the design is saved, so the assistant
-  may read files next to it; nothing requires it.
-- **Codex** gets its MCP server as TOML values on the command line:
-  `-c mcp_servers.niveleer.command='<cli>' -c mcp_servers.niveleer.args=['mcp']
-  -c mcp_servers.niveleer.env={NIVELEER_LIVE='<link>'}` (Codex passes MCP
-  servers only a few environment variables, so the link is given explicitly).
-- **opencode** has two layouts of the MCP settings: `"mcp": {"servers":
-  {"niveleer": {...}}}` in current releases (1.19 and later, checked with
-  `opencode --version`) and `"mcp": {"niveleer": {..., "enabled": true}}` in
-  older ones. The panel writes the one the installed version reads.
-- **This window:** the session's environment has `NIVELEER_LIVE` set to this
-  window's link. When this window serves the shared link, that is the one;
-  when another Niveleer window already serves it, this window opens a private
-  link for its console sessions only (`niveleer-live-<user>-<process id>`,
-  open to your user account only). When AI assistants are switched off the
-  panel offers to switch them on; until then `live` commands report that
-  Niveleer does not listen.
-- Session folders stay after the session ends (a client may keep its history
-  by folder); delete `ai-sessions` whenever you like.
-
-## Why it is cheap
-
-Tool servers often cost many tokens before any work starts: every tool schema
-is loaded into the model's context. Niveleer keeps that small:
-
-- **Few tools.** Nine tools; the CLI route loads none at all until a command runs.
-- **Batches.** One `apply` call runs any number of edits, so building a part is
-  one or two round trips instead of dozens.
-- **Selectors instead of lookups.** `"@edges(f1, z)"` means "the vertical edges
-  of body f1"; the assistant does not have to list all edges to pick them.
-- **Short reports.** JSON with rounded numbers; the whole timeline only when asked.
-- **Pictures drawn in software.** `render` needs no GPU and returns one PNG
-  (four views at once with `"view": "sheet"`), so the assistant checks its work
-  by looking, not by asking many questions.
 
 ## Commands
 
@@ -192,7 +166,12 @@ good practice.
 - The window side is `app/src/main_window_assistant.cpp`: requests run on the
   GUI thread, edits go through the undo stack.
 - `NIVELEER_LIVE` overrides the link's pipe or socket name (tests use it).
-- The AI console: session folders and command lines are made without Qt in
-  `libs/assist/src/client_context.cpp` (tested in
-  `tests/assist/test_client_context.cpp`); the panel is `app/src/ai_console.cpp`,
-  on top of the terminal widget in `app/src/terminal`.
+- The chat: `libs/assist/include/modeler/assist/chat.h` is one interface over the clients'
+  protocols (`chat_claude.cpp`, `chat_acp.cpp`, `chat_codex.cpp`) and holds the permission
+  policy; folders and command lines are in `client_context.cpp`. Neither uses Qt; the tests
+  replay recorded sessions from `tests/assist/transcripts`. In the window: `app/src/ai_client.cpp`
+  (the process), `ai_chat.cpp` (the panel), `ai_text.cpp` (formatted messages),
+  `ai_settings.cpp`, `ai_window.cpp` (the main window's side and the self-test).
+- The self-test (`scripts/smoke.sh both <dir> ai`) talks to `niveleer-cli fake-chat`, which
+  plays Claude Code without an account. `NIVELEER_SMOKE_AI_CLIENT=claude|opencode` (and
+  `NIVELEER_SMOKE_AI_MODEL`) runs a short talk with the real program on your account instead.
