@@ -21,6 +21,8 @@ int runGenerators(modeler::cli::CliContext&) {
 
 const modeler::cli::FeatureRegistrar joints{&modeler::generators::registerJointFeatures};
 const modeler::cli::FeatureRegistrar shapes{&modeler::generators::registerShapeFeatures};
+const modeler::cli::DescriptorRegistrar jointDescriptors{&modeler::generators::jointCommands};
+const modeler::cli::DescriptorRegistrar shapeDescriptors{&modeler::generators::shapeCommands};
 const modeler::cli::CliRegistrar commands{
     {"joint-shape-commands", "joint-shape-commands",
      &runGenerators, false}};

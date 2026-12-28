@@ -83,6 +83,13 @@ void printReport(const features::Model& model) {
 int main(int argc, char** argv) {
     std::vector<std::string> args;
     fs::path pluginDir = executableDir(argv[0]) / "plugins";
+    {
+        fs::path self = executableDir(argv[0]) / fs::path(argv[0]).filename();
+#if defined(_WIN32)
+        if (self.extension().empty()) self += ".exe";
+#endif
+        cli::programPath() = self.generic_string();
+    }
     std::string format, options = "{}";
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
@@ -123,7 +130,14 @@ int main(int argc, char** argv) {
             const auto registry = features::FeatureRegistry::withBuiltins();
             features::Model model(empty, registry);
             cli::CliContext ctx{args, model, plugins, options, format};
-            return c.run(ctx);
+            try {
+                const int code = c.run(ctx);
+                if (code == 1) std::cerr << "Usage: niveleer-cli " << c.usage << "\n";
+                return code;
+            } catch (const std::exception& e) {
+                std::cerr << "Error: " << e.what() << "\n";
+                return 2;
+            }
         }
     if (args.size() < 2) return usage();
     try {

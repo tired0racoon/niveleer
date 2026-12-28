@@ -17,6 +17,9 @@ Thank you for helping. Bug reports, ideas, documentation and code are all welcom
    with the mouse, and every command works on the current selection.
 7. Every size parameter shows what it measures: a drawing beside its field, a drag arrow
    and a live preview.
+8. Every feature type has a `CommandDescriptor` (built-in ones in
+   `libs/assist/src/builtin_descriptors.cpp`), so AI assistants learn its parameters
+   ([docs/ai.md](docs/ai.md)). A test fails when one is missing.
 
 The working checklists for these rules, which coding assistants load on their own, are in
 [.claude/skills/](.claude/skills/README.md).

@@ -125,6 +125,7 @@ int runMeshCheck(cli::CliContext& ctx) {
 }
 
 const cli::FeatureRegistrar meshFeatures{&mesh::registerMeshFeatures};
+const cli::DescriptorRegistrar meshDescriptors{&mesh::meshCommands};
 const cli::CliRegistrar textureExport{{"texture-export", "texture-export <document> <out.stl> [--options <json>]", &runTextureExport}};
 const cli::CliRegistrar meshCheck{{"mesh-check", "mesh-check <document>", &runMeshCheck}};
 

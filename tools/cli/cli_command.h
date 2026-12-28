@@ -8,6 +8,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include "modeler/features/command_descriptor.h"
 #include "modeler/features/model.h"
 #include "modeler/pluginhost/plugin_manager.h"
 
@@ -34,6 +35,12 @@ struct CliCommand {
     bool needsDocument = true;
 };
 
+// Full path of the running niveleer-cli (set by main).
+inline std::string& programPath() {
+    static std::string path;
+    return path;
+}
+
 inline std::vector<CliCommand>& cliCommands() {
     static std::vector<CliCommand> commands;
     return commands;
@@ -50,6 +57,17 @@ struct CliRegistrar {
 };
 struct FeatureRegistrar {
     explicit FeatureRegistrar(FeatureRegisterFn fn) { featureRegistrars().push_back(fn); }
+};
+
+// Command descriptors of a package: the AI tools (types, apply) learn its
+// feature parameters from them.
+using DescriptorSourceFn = std::vector<features::CommandDescriptor> (*)();
+inline std::vector<DescriptorSourceFn>& descriptorSources() {
+    static std::vector<DescriptorSourceFn> fns;
+    return fns;
+}
+struct DescriptorRegistrar {
+    explicit DescriptorRegistrar(DescriptorSourceFn fn) { descriptorSources().push_back(fn); }
 };
 
 }  // namespace modeler::cli

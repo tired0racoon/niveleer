@@ -7,5 +7,6 @@
 namespace {
 
 const modeler::cli::FeatureRegistrar registerFasteners{&modeler::generators::registerFastenerFeatures};
+const modeler::cli::DescriptorRegistrar fastenerDescriptors{&modeler::generators::fastenerCommands};
 
 }  // namespace

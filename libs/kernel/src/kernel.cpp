@@ -649,6 +649,14 @@ std::vector<std::string> edgeNames(const Body& body) {
     });
 }
 
+std::vector<std::pair<TopoDS_Shape, std::string>> namedEdgeList(const Body& body) {
+    return guarded("Edge naming", [&] {
+        std::vector<std::pair<TopoDS_Shape, std::string>> out;
+        for (auto& e : namedEdges(body)) out.emplace_back(e.edge, std::move(e.name));
+        return out;
+    });
+}
+
 const std::vector<std::string>& faceNames(const Body& body) { return body.faceNames; }
 
 std::string nameOf(const Body& body, const TopoDS_Shape& s) {

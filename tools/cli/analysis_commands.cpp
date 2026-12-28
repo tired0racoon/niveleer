@@ -90,5 +90,6 @@ int runAnalyze(cli::CliContext& ctx) {
 const cli::CliRegistrar analyzeCommand{
     {"analyze", "analyze <document> [--options <json|file>] [--format json|text]", &runAnalyze}};
 const cli::FeatureRegistrar analysisFeatures{&analysis::registerAnalysisFeatures};
+const cli::DescriptorRegistrar analysisDescriptors{&analysis::analysisCommands};
 
 }  // namespace

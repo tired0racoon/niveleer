@@ -200,6 +200,9 @@ bool interferes(const Body& a, const Body& b);
 
 // ----- Queries -----
 std::vector<std::string> edgeNames(const Body& body);
+// Every edge of the body with its stable name, degenerate edges left out (one
+// naming pass, for listing all edges; nameOf/findByName name one at a time).
+std::vector<std::pair<TopoDS_Shape, std::string>> namedEdgeList(const Body& body);
 const std::vector<std::string>& faceNames(const Body& body);
 // Stable name of a face or edge of `body` (e.g. picked in the viewport); empty if
 // the shape is not part of the body.
