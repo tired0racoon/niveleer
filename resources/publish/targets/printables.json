@@ -1,0 +1,87 @@
+{
+  "id": "printables",
+  "name": "Printables",
+  "homepage": "https://www.printables.com/",
+  "uploadUrl": "https://www.printables.com/model/new",
+  "uploadUrlUncertain": true,
+  "checked": "2026-12-28, public help pages and secondary sources; verify before relying on a limit",
+  "markdown": true,
+  "fields": {
+    "order": ["title", "summary", "category", "tags", "license", "description", "print", "files", "images"],
+    "title": {"label": "Model name", "required": true, "maxLength": null},
+    "summary": {"label": "Summary", "required": true, "maxLength": null, "note": "A short line shown in previews."},
+    "description": {"label": "Description", "required": true, "maxLength": null, "note": "Markdown."},
+    "category": {"label": "Category", "required": true, "note": "Pick from the site's category tree."},
+    "tags": {"label": "Tags", "required": false, "min": 1, "max": null, "maxLength": null, "uncertain": true},
+    "print": {"label": "Print settings", "required": false, "note": "Printer, nozzle, material, layer height, infill, supports."}
+  },
+  "licenses": {
+    "CC-BY-4.0": "Creative Commons - Attribution",
+    "CC-BY-SA-4.0": "Creative Commons - Attribution - Share Alike",
+    "CC-BY-NC-4.0": "Creative Commons - Attribution - Noncommercial",
+    "CC-BY-NC-SA-4.0": "Creative Commons - Attribution - Noncommercial - Share Alike",
+    "CC-BY-ND-4.0": "Creative Commons - Attribution - No Derivatives",
+    "CC-BY-NC-ND-4.0": "Creative Commons - Attribution - Noncommercial - No Derivatives",
+    "CC0-1.0": "Creative Commons - Public Domain",
+    "GPL-3.0": "GNU General Public License v3.0",
+    "ARR": "Standard Digital File License"
+  },
+  "licensesUncertain": true,
+  "licenseNote": "Labels as seen on the upload form; the standard digital file licence is for paid (store) models. Check the list on the form.",
+  "paid": {"supported": true, "note": "Paid models go through the site's store programme with its own terms."},
+  "images": {
+    "gif": true,
+    "video": false,
+    "min": 1,
+    "max": null,
+    "minWidth": null,
+    "minHeight": null,
+    "preferredWidth": 1600,
+    "preferredHeight": 1200,
+    "aspect": "4:3",
+    "aspectUncertain": true,
+    "coverFirst": true,
+    "minPhotos": 0,
+    "rendersAllowed": true,
+    "aiImagesAllowed": true,
+    "rules": [
+      "At least one image.",
+      "Images must show accurately what is downloaded.",
+      "Models made with AI tools are to be tagged as such."
+    ]
+  },
+  "files": {
+    "formats": ["stl", "3mf", "obj", "step", "gcode"],
+    "include": ["3mf", "stl", "step"],
+    "maxFileMB": null,
+    "threeMfProfile": false,
+    "note": "Model files (STL, 3MF, OBJ), G-code and other files such as STEP go in separate sections of the form."
+  },
+  "required": ["title", "summary", "description", "category", "license", "images", "files"],
+  "notes": [
+    "Fill the print settings block from the print card in README.md.",
+    "Mark the model as AI-assisted if an AI tool generated it."
+  ],
+  "i18n": {
+    "ru": {
+      "fields": {
+        "summary": "Короткая строка в превью.",
+        "description": "Markdown.",
+        "category": "Выберите в дереве категорий сайта.",
+        "print": "Принтер, сопло, материал, высота слоя, заполнение, поддержки."
+      },
+      "licenseNote": "Названия как в форме загрузки; стандартная лицензия цифрового файла — для платных моделей магазина. Сверьтесь со списком в форме.",
+      "paidNote": "Платные модели идут через магазин сайта со своими условиями.",
+      "filesNote": "Файлы модели (STL, 3MF, OBJ), G-code и другие файлы вроде STEP загружаются в разные разделы формы.",
+      "rules": [
+        "Хотя бы одна картинка.",
+        "Картинки должны точно показывать то, что скачивается.",
+        "Модели, сделанные с помощью ИИ, нужно так и отмечать."
+      ],
+      "notes": [
+        "Заполните блок настроек печати по карточке печати в README.md.",
+        "Отметьте модель как сделанную с ИИ, если её создал ИИ-инструмент."
+      ]
+    }
+  }
+}

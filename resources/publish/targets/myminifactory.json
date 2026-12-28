@@ -1,0 +1,74 @@
+{
+  "id": "myminifactory",
+  "name": "MyMiniFactory",
+  "homepage": "https://www.myminifactory.com/",
+  "uploadUrl": "https://www.myminifactory.com/upload/object-upload",
+  "uploadUrlUncertain": true,
+  "checked": "2026-12-28, public help pages and secondary sources; verify before relying on a limit",
+  "markdown": false,
+  "fields": {
+    "order": ["title", "description", "category", "tags", "license", "print", "files", "images"],
+    "title": {"label": "Object name", "required": true, "maxLength": null},
+    "summary": {"label": "Summary", "required": false},
+    "description": {"label": "Description", "required": true, "maxLength": null},
+    "category": {"label": "Category", "required": true, "note": "Pick from the site's list."},
+    "tags": {"label": "Tags", "required": false, "min": 1, "max": null, "maxLength": null, "uncertain": true},
+    "print": {"label": "Printing details", "required": false}
+  },
+  "licenses": {
+    "CC-BY-4.0": "Creative Commons - Attribution",
+    "CC-BY-SA-4.0": "Creative Commons - Attribution - Share Alike",
+    "CC-BY-NC-4.0": "Creative Commons - Attribution - Non-Commercial",
+    "CC-BY-NC-SA-4.0": "Creative Commons - Attribution - Non-Commercial - Share Alike",
+    "CC-BY-ND-4.0": "Creative Commons - Attribution - No Derivatives",
+    "CC-BY-NC-ND-4.0": "Creative Commons - Attribution - Non-Commercial - No Derivatives",
+    "CC0-1.0": "Creative Commons - Public Domain",
+    "ARR": "The site's standard licence for paid objects"
+  },
+  "licensesUncertain": true,
+  "paid": {"supported": true, "note": "Paid objects are reviewed by hand for printability and intellectual property."},
+  "images": {
+    "gif": false,
+    "video": false,
+    "min": 1,
+    "max": null,
+    "minWidth": null,
+    "minHeight": null,
+    "preferredWidth": 1600,
+    "preferredHeight": 1200,
+    "aspect": "4:3",
+    "aspectUncertain": true,
+    "coverFirst": true,
+    "minPhotos": 1,
+    "minPhotosAdvice": true,
+    "rendersAllowed": true,
+    "aiImagesAllowed": true,
+    "rules": ["A photo of the finished print is strongly recommended."]
+  },
+  "files": {
+    "formats": ["stl", "obj", "3mf"],
+    "include": ["stl"],
+    "maxFileMB": 100,
+    "maxFileMBNote": "500 MB per file with a premium account.",
+    "threeMfProfile": false,
+    "note": "STL and OBJ are the main formats. The STEP file can be added inside an archive if the form accepts one."
+  },
+  "required": ["title", "description", "category", "license", "images", "files"],
+  "notes": ["Paid objects are checked by hand; make sure every part prints without problems."],
+  "i18n": {
+    "ru": {
+      "fields": {
+        "category": "Выберите из списка сайта."
+      },
+      "paidNote": "Платные модели проверяют вручную на печатаемость и права.",
+      "maxFileNote": "500 МБ на файл с премиум-аккаунтом.",
+      "filesNote": "Основные форматы — STL и OBJ. STEP можно добавить в архиве, если форма его принимает.",
+      "rules": [
+        "Очень желательно фото готового отпечатка."
+      ],
+      "notes": [
+        "Платные модели проверяют вручную; убедитесь, что каждая деталь печатается без проблем."
+      ]
+    }
+  }
+}

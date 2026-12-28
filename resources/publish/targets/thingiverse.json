@@ -1,0 +1,137 @@
+{
+  "id": "thingiverse",
+  "name": "Thingiverse",
+  "homepage": "https://www.thingiverse.com/",
+  "uploadUrl": "https://www.thingiverse.com/upload",
+  "uploadUrlUncertain": true,
+  "checked": "2026-12-28, public help pages and secondary sources; verify before relying on a limit",
+  "markdown": true,
+  "fields": {
+    "order": [
+      "title",
+      "category",
+      "tags",
+      "license",
+      "description",
+      "print",
+      "files",
+      "images"
+    ],
+    "title": {
+      "label": "Name",
+      "required": true,
+      "maxLength": null
+    },
+    "summary": {
+      "label": "Summary",
+      "required": false
+    },
+    "description": {
+      "label": "Description",
+      "required": true,
+      "maxLength": null,
+      "note": "Markdown is rendered."
+    },
+    "category": {
+      "label": "Category",
+      "required": false,
+      "note": "Pick from the site's list."
+    },
+    "tags": {
+      "label": "Tags",
+      "required": false,
+      "min": 0,
+      "max": null,
+      "maxLength": null,
+      "uncertain": true
+    },
+    "print": {
+      "label": "Print settings",
+      "required": false,
+      "note": "Printer, rafts, supports, resolution, infill, filament."
+    }
+  },
+  "licenses": {
+    "CC-BY-4.0": "Creative Commons - Attribution",
+    "CC-BY-SA-4.0": "Creative Commons - Attribution - Share Alike",
+    "CC-BY-ND-4.0": "Creative Commons - Attribution - No Derivatives",
+    "CC-BY-NC-4.0": "Creative Commons - Attribution - Non-Commercial",
+    "CC-BY-NC-SA-4.0": "Creative Commons - Attribution - Non-Commercial - Share Alike",
+    "CC-BY-NC-ND-4.0": "Creative Commons - Attribution - Non-Commercial - No Derivatives",
+    "CC0-1.0": "Creative Commons - Public Domain Dedication",
+    "GPL-3.0": "GNU - GPL",
+    "CERN-OHL-S-2.0": "CERN Open Hardware Licence",
+    "CERN-OHL-W-2.0": "CERN Open Hardware Licence",
+    "CERN-OHL-P-2.0": "CERN Open Hardware Licence"
+  },
+  "licensesUncertain": true,
+  "licenseNote": "The CERN entry is not confirmed; if the form has no such entry pick another licence.",
+  "paid": {
+    "supported": false,
+    "note": "Free listings only."
+  },
+  "images": {
+    "gif": true,
+    "video": false,
+    "min": 1,
+    "max": null,
+    "minWidth": null,
+    "minHeight": null,
+    "preferredWidth": 1600,
+    "preferredHeight": 1200,
+    "aspect": "4:3",
+    "aspectUncertain": true,
+    "coverFirst": true,
+    "minPhotos": 0,
+    "rendersAllowed": true,
+    "aiImagesAllowed": true,
+    "rules": [
+      "At least one image; the first becomes the thumbnail."
+    ]
+  },
+  "files": {
+    "formats": [
+      "stl",
+      "3mf",
+      "obj",
+      "step",
+      "scad"
+    ],
+    "include": [
+      "stl",
+      "3mf",
+      "step"
+    ],
+    "maxFileMB": null,
+    "threeMfProfile": false,
+    "note": "Any file type may be attached. The site's own Customizer works only with OpenSCAD sources and is not used here."
+  },
+  "required": [
+    "title",
+    "description",
+    "license",
+    "images",
+    "files"
+  ],
+  "notes": [
+    "Listings can be saved as drafts before publishing."
+  ],
+  "i18n": {
+    "ru": {
+      "fields": {
+        "description": "Markdown отображается.",
+        "category": "Выберите из списка сайта.",
+        "print": "Принтер, рафт, поддержки, разрешение, заполнение, пластик."
+      },
+      "licenseNote": "Пункт CERN не подтверждён; если в форме его нет, выберите другую лицензию.",
+      "paidNote": "Только бесплатные публикации.",
+      "filesNote": "Прикрепить можно файлы любого типа. Встроенный Customizer сайта работает только с исходниками OpenSCAD и здесь не используется.",
+      "rules": [
+        "Хотя бы одна картинка; первая становится миниатюрой."
+      ],
+      "notes": [
+        "Публикацию можно сохранить черновиком до выхода."
+      ]
+    }
+  }
+}

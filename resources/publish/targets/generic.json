@@ -1,0 +1,44 @@
+{
+  "id": "generic",
+  "name": "Generic package (any site)",
+  "homepage": "",
+  "uploadUrl": "",
+  "checked": "2026-12-28",
+  "markdown": true,
+  "fields": {
+    "order": ["title", "summary", "category", "tags", "license", "description", "print", "files", "images"],
+    "title": {"label": "Title", "required": true, "maxLength": null},
+    "summary": {"label": "Summary", "required": false},
+    "description": {"label": "Description", "required": true, "maxLength": null, "note": "Markdown."},
+    "category": {"label": "Category", "required": false},
+    "tags": {"label": "Tags", "required": false, "min": 0, "max": null, "maxLength": null},
+    "print": {"label": "Print settings", "required": false}
+  },
+  "licenses": {
+    "CC0-1.0": "CC0-1.0", "CC-BY-4.0": "CC-BY-4.0", "CC-BY-SA-4.0": "CC-BY-SA-4.0", "CC-BY-NC-4.0": "CC-BY-NC-4.0",
+    "CC-BY-NC-SA-4.0": "CC-BY-NC-SA-4.0", "CC-BY-ND-4.0": "CC-BY-ND-4.0", "CC-BY-NC-ND-4.0": "CC-BY-NC-ND-4.0",
+    "CC-BY-3.0": "CC-BY-3.0", "GPL-3.0": "GPL-3.0", "CERN-OHL-S-2.0": "CERN-OHL-S-2.0", "CERN-OHL-W-2.0": "CERN-OHL-W-2.0",
+    "CERN-OHL-P-2.0": "CERN-OHL-P-2.0", "MIT": "MIT", "ARR": "All rights reserved"
+  },
+  "paid": {"supported": true},
+  "images": {
+    "gif": true,
+    "video": true,
+    "min": 1, "max": null, "preferredWidth": 1600, "preferredHeight": 1200, "aspect": "4:3", "aspectUncertain": true,
+    "coverFirst": true, "minPhotos": 0, "rendersAllowed": true, "aiImagesAllowed": true, "rules": []
+  },
+  "files": {"formats": ["3mf", "stl", "step"], "include": ["3mf", "stl", "step"], "maxFileMB": null, "threeMfProfile": false},
+  "required": ["title", "description", "license", "files"],
+  "notes": ["A neutral package: every file format, all fields, for any site or for your own archive."],
+  "i18n": {
+    "ru": {
+      "fields": {
+        "description": "Markdown."
+      },
+      "rules": [],
+      "notes": [
+        "Нейтральный пакет: все форматы файлов и все поля, для любого сайта или для вашего архива."
+      ]
+    }
+  }
+}

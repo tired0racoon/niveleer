@@ -1,0 +1,75 @@
+{
+  "id": "cults3d",
+  "name": "Cults3D",
+  "homepage": "https://cults3d.com/",
+  "uploadUrl": "https://cults3d.com/en/creations/new",
+  "uploadUrlUncertain": true,
+  "checked": "2026-12-28, public help pages and secondary sources; verify before relying on a limit",
+  "markdown": false,
+  "fields": {
+    "order": ["title", "description", "files", "images", "category", "tags", "price", "license"],
+    "title": {"label": "Name", "required": true, "maxLength": null},
+    "summary": {"label": "Summary", "required": false},
+    "description": {"label": "Description", "required": true, "maxLength": null, "note": "Formatted text editor."},
+    "category": {"label": "Category", "required": true, "note": "Pick from the site's list."},
+    "tags": {"label": "Tags", "required": false, "min": 1, "max": null, "maxLength": null, "uncertain": true},
+    "price": {"label": "Price", "required": true, "note": "Second page of the form: free or a price, then the licence."}
+  },
+  "licenses": {
+    "CC-BY-4.0": "Creative Commons - Attribution",
+    "CC-BY-SA-4.0": "Creative Commons - Attribution - Share Alike",
+    "CC-BY-NC-4.0": "Creative Commons - Attribution - Non-Commercial",
+    "CC-BY-NC-SA-4.0": "Creative Commons - Attribution - Non-Commercial - Share Alike",
+    "CC-BY-ND-4.0": "Creative Commons - Attribution - No Derivatives",
+    "CC-BY-NC-ND-4.0": "Creative Commons - Attribution - Non-Commercial - No Derivatives",
+    "CC0-1.0": "Creative Commons - Public Domain",
+    "ARR": "The site's private use licence"
+  },
+  "licensesUncertain": true,
+  "licenseNote": "The site offers its own private-use licence (mostly for paid files) besides Creative Commons.",
+  "paid": {"supported": true, "note": "Price is set on the second page of the form."},
+  "images": {
+    "gif": true,
+    "video": false,
+    "min": 1,
+    "max": null,
+    "minWidth": null,
+    "minHeight": null,
+    "preferredWidth": 1600,
+    "preferredHeight": 1200,
+    "aspect": "4:3",
+    "aspectUncertain": true,
+    "coverFirst": true,
+    "minPhotos": 0,
+    "rendersAllowed": true,
+    "aiImagesAllowed": true,
+    "rules": ["At least one image; the first is the cover. Photos of real prints sell better."]
+  },
+  "files": {
+    "formats": ["stl", "3mf", "obj", "step", "zip"],
+    "include": ["stl", "3mf", "step"],
+    "maxFileMB": null,
+    "threeMfProfile": false,
+    "note": "Files may also be uploaded as one ZIP archive."
+  },
+  "required": ["title", "description", "category", "license", "images", "files", "price"],
+  "notes": ["Set the price to 0 for a free model."],
+  "i18n": {
+    "ru": {
+      "fields": {
+        "description": "Редактор с форматированием.",
+        "category": "Выберите из списка сайта.",
+        "price": "Вторая страница формы: бесплатно или цена, затем лицензия."
+      },
+      "licenseNote": "Кроме Creative Commons сайт предлагает свою лицензию для личного использования (в основном для платных файлов).",
+      "paidNote": "Цена задаётся на второй странице формы.",
+      "filesNote": "Файлы можно загрузить и одним ZIP-архивом.",
+      "rules": [
+        "Хотя бы одна картинка; первая — обложка. Фото настоящих отпечатков продаются лучше."
+      ],
+      "notes": [
+        "Для бесплатной модели поставьте цену 0."
+      ]
+    }
+  }
+}

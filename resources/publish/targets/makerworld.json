@@ -1,0 +1,85 @@
+{
+  "id": "makerworld",
+  "name": "MakerWorld",
+  "homepage": "https://makerworld.com/",
+  "uploadUrl": "https://makerworld.com/en/my/models/publish",
+  "uploadUrlUncertain": true,
+  "checked": "2026-12-28, public help pages and secondary sources; verify before relying on a limit",
+  "markdown": false,
+  "fields": {
+    "order": ["title", "category", "tags", "license", "description", "files", "images", "print"],
+    "title": {"label": "Model name", "required": true, "maxLength": null},
+    "summary": {"label": "Summary", "required": false},
+    "description": {"label": "Description", "required": true, "maxLength": null, "note": "Rich text editor; paste the text and format it there."},
+    "category": {"label": "Category", "required": true, "note": "Pick from the site's list."},
+    "tags": {"label": "Tags", "required": false, "min": 1, "max": null, "maxLength": null, "uncertain": true},
+    "print": {"label": "Print profile", "required": true, "note": "Each print profile carries its own settings, plate and photos."}
+  },
+  "licenses": {
+    "CC-BY-4.0": "CC BY",
+    "CC-BY-SA-4.0": "CC BY-SA",
+    "CC-BY-NC-4.0": "CC BY-NC",
+    "CC-BY-NC-SA-4.0": "CC BY-NC-SA",
+    "CC-BY-ND-4.0": "CC BY-ND",
+    "CC-BY-NC-ND-4.0": "CC BY-NC-ND",
+    "CC0-1.0": "CC0",
+    "ARR": "Standard Digital File License"
+  },
+  "licensesUncertain": true,
+  "paid": {"supported": false, "note": "Paid and exclusive programmes have their own terms; not covered here."},
+  "images": {
+    "gif": false,
+    "video": false,
+    "min": 4,
+    "max": null,
+    "minWidth": null,
+    "minHeight": null,
+    "preferredWidth": 1600,
+    "preferredHeight": 1200,
+    "aspect": "4:3",
+    "aspectUncertain": true,
+    "coverFirst": true,
+    "minPhotos": 3,
+    "rendersAllowed": true,
+    "aiImagesAllowed": false,
+    "rules": [
+      "At least three real photos of the actual print, from different angles, plus a cover.",
+      "AI-generated covers are not allowed.",
+      "Renders only if they match the model exactly.",
+      "Photos belong to a print profile: each profile shows its own print."
+    ]
+  },
+  "files": {
+    "formats": ["3mf", "stl", "step", "obj"],
+    "include": ["3mf", "stl", "step"],
+    "maxFileMB": null,
+    "threeMfProfile": true,
+    "note": "The main file is a 3MF project with a print profile. The 3MF from this package has plates and object names but no slicer profile: open it in your slicer, slice once and save it as a project, then upload that file."
+  },
+  "required": ["title", "description", "category", "license", "images", "photos", "files", "printProfile"],
+  "notes": [
+    "Without real print photos the listing is rejected or hidden; print the model first.",
+    "Upload one print profile per variant if the variants print differently."
+  ],
+  "i18n": {
+    "ru": {
+      "fields": {
+        "description": "Редактор с форматированием: вставьте текст и оформите его там.",
+        "category": "Выберите из списка сайта.",
+        "print": "У каждого профиля печати свои настройки, стол и фото."
+      },
+      "paidNote": "У платных и эксклюзивных программ свои условия; здесь они не учитываются.",
+      "filesNote": "Главный файл — проект 3MF с профилем печати. В 3MF из пакета есть столы и имена деталей, но нет профиля слайсера: откройте его в слайсере, нарежьте один раз, сохраните как проект и загрузите этот файл.",
+      "rules": [
+        "Не меньше трёх настоящих фото отпечатка с разных сторон и обложка.",
+        "Обложки от ИИ запрещены.",
+        "Рендеры — только если точно совпадают с моделью.",
+        "Фото относятся к профилю печати: у каждого профиля свой отпечаток."
+      ],
+      "notes": [
+        "Без настоящих фото печати публикацию отклонят или скроют; сначала напечатайте модель.",
+        "Если варианты печатаются по-разному, загрузите по профилю печати на каждый вариант."
+      ]
+    }
+  }
+}
