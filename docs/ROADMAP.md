@@ -114,10 +114,11 @@ Assemblies stay limited to interference and clearance checks, without kinematics
 ## Next
 
 - Refinements from use: more printer presets, more slicer metadata, more checks.
+- Publishing panel in the app on top of `libs/publish` (packages for model catalogues: [publishing.md](publishing.md); the library and CLI are done).
 
 ### Later
 
 - Resin printing: hollowing, drain holes.
-- Scripting (Python bindings for the SDK) and an MCP server for AI agents.
+- Scripting (Python bindings for the SDK). (AI assistants through niveleer-cli and MCP are done: [ai.md](ai.md).)
 - Simple drawings with dimensions.
 - Releases: Windows installer, Linux packages, macOS builds, then signed builds.

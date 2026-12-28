@@ -233,7 +233,7 @@ int main(int argc, char** argv) {
         if (!ok) QTextStream(stderr) << err << "\n";
         return ok ? 0 : 1;
     }
-    const bool scripted = args.contains("--smoke-test") || args.contains("--render") ||
+    const bool scripted = args.contains("--smoke-test") || args.contains("--render") || args.contains("--render-set") ||
                           args.filter(QStringLiteral("--demo-")).size() > 0;
     // Self-tests and demos draw in the light theme unless NIVELEER_THEME says otherwise,
     // so their pictures do not depend on the desktop.
@@ -294,6 +294,15 @@ int main(int argc, char** argv) {
     if (const int i = args.indexOf("--demo-teapot"); i >= 0) {
         modeler::app::setQuietErrors(true);
         return w.runTeapotDemo(i + 1 < args.size() ? args[i + 1] : QStringLiteral("teapot-demo"));
+    }
+    if (const int i = args.indexOf("--render-set"); i >= 0 && i + 2 < args.size()) {
+        modeler::app::setQuietErrors(true);
+        // --edge-lines anywhere: thin dark outlines on the studio views.
+        QStringList a = args;
+        const bool edges = a.removeAll("--edge-lines") > 0;
+        const int j = a.indexOf("--render-set");
+        return w.renderSetToFiles(a[j + 1], a[j + 2], j + 3 < a.size() ? a[j + 3] : QString(),
+                                  j + 4 < a.size() ? a[j + 4].toInt() : 0, j + 5 < a.size() ? a[j + 5] : QString(), edges);
     }
     if (const int i = args.indexOf("--render"); i >= 0 && i + 2 < args.size()) {
         modeler::app::setQuietErrors(true);

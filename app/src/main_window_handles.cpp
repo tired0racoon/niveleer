@@ -242,6 +242,7 @@ void MainWindow::addDescriptorArrows(const features::CommandDescriptor& d, const
         else if (a.direction == "y") dir = yd;
         else if (a.direction == "z") dir = onFace ? n : gp_XYZ(0, 0, 1);
         else if (a.direction == "radial") dir = planarFace || !onFace ? xd : n;
+        else if (a.direction == "-normal") dir = n.Reversed();  // into the face: a screw shank, a depth below
         const bool alongNormal = a.direction == "normal" || (a.direction == "z" && onFace);
         if (alongNormal && onFace && genCuts_ && faceBody == (pl ? pl->bodyId : faceBody)) dir.Reverse();  // into the body
 

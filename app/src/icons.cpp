@@ -250,6 +250,14 @@ const QHash<QString, Draw>& drawings() {
              drawCube(p, cubeAt(26, 38, 17));
              arrow(p, QPointF(36, 26), QPointF(58, 6), kAccent, 5);
          }},
+        {"publish", [](QPainter& p) {
+             // A cube packed in an open box, with an arrow up: ready to share.
+             drawCube(p, cubeAt(32, 40, 13));
+             poly(p, {{8, 34}, {56, 34}, {52, 60}, {12, 60}}, QColor(0xe0, 0xb8, 0x7a));
+             poly(p, {{8, 34}, {2, 26}, {20, 26}, {24, 34}}, QColor(0xf0, 0xcf, 0x98));
+             poly(p, {{56, 34}, {62, 26}, {44, 26}, {40, 34}}, QColor(0xf0, 0xcf, 0x98));
+             arrow(p, QPointF(32, 24), QPointF(32, 2), kAccent, 5);
+         }},
         {"render", [](QPainter& p) {
              // A glossy ball on a floor with its shadow, and a light.
              p.setPen(Qt::NoPen);

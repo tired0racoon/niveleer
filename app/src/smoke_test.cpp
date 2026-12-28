@@ -9,6 +9,7 @@
 #include "param_diagram.h"
 #include "theme.h"
 #include "smoke_kit.h"
+#include "terminal/terminal_smoke.h"
 
 #include <QApplication>
 #include <QComboBox>
@@ -16,11 +17,15 @@
 #include "settings_dialog.h"
 #include "project_panel.h"
 #include "render_panel.h"
+#include "render_scenes.h"
+#include "render_set.h"
 #include "sketch_editor.h"
 #include "sketch_panel.h"
 #include "viewport.h"
 #include "window_shot.h"
 
+#include <BRepAdaptor_Surface.hxx>
+#include <TopoDS.hxx>
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
 
@@ -57,6 +62,26 @@ namespace modeler::app {
 
 int MainWindow::runSmokeTest() {
     interactive_ = false;
+    // The test drives the window with events of its own (never spontaneous). The
+    // real mouse and keyboard, of someone working on the same desktop, are kept
+    // out: a cursor passing over the window made clicks and drags miss now and then.
+    struct RealInputBlocker : QObject {
+        bool eventFilter(QObject*, QEvent* e) override {
+            if (!e->spontaneous()) return false;
+            switch (e->type()) {
+            case QEvent::MouseButtonPress: case QEvent::MouseButtonRelease: case QEvent::MouseButtonDblClick:
+            case QEvent::MouseMove: case QEvent::Wheel: case QEvent::KeyPress: case QEvent::KeyRelease:
+            case QEvent::HoverEnter: case QEvent::HoverLeave: case QEvent::HoverMove: case QEvent::Enter:
+            case QEvent::Leave: case QEvent::ContextMenu: case QEvent::TabletPress: case QEvent::TabletMove:
+            case QEvent::TabletRelease: case QEvent::TouchBegin: case QEvent::TouchUpdate: case QEvent::TouchEnd:
+            case QEvent::NativeGesture:
+                return true;
+            default:
+                return false;
+            }
+        }
+    } realInputBlocker;
+    qApp->installEventFilter(&realInputBlocker);
     int failures = 0;
     QTextStream out(stdout);
 
@@ -1686,9 +1711,24 @@ int MainWindow::runSmokeTest() {
         };
         if (!refined(128)) throw std::runtime_error("the picture did not finish");
         settle(200);
-        drag(Qt::RightButton, center(), center() + QPointF(90, 0));
-        settle(30);
-        const int afterTurn = viewport_->renderFrames();
+        // The lowest pass count seen while turning: a restart shows even when the
+        // passes run up again quickly, and a turn that did not happen is told apart.
+        const gp_Dir beforeTurn = viewport_->viewDirection();
+        int afterTurn = viewport_->renderFrames();
+        {
+            const QPointF c = center();
+            mouse(QEvent::MouseButtonPress, c, Qt::RightButton, Qt::RightButton);
+            for (int i = 1; i <= 10; ++i) {
+                mouse(QEvent::MouseMove, c + QPointF(9.0 * i, 0), Qt::NoButton, Qt::RightButton);
+                pump();
+                afterTurn = std::min(afterTurn, viewport_->renderFrames());
+            }
+            mouse(QEvent::MouseButtonRelease, c + QPointF(90, 0), Qt::RightButton, Qt::NoButton);
+            pump();
+            afterTurn = std::min(afterTurn, viewport_->renderFrames());
+        }
+        if (viewport_->viewDirection().Angle(beforeTurn) < 0.05)
+            throw std::runtime_error("the drag did not turn the finished picture");
         if (afterTurn >= 128) throw std::runtime_error("turning a finished picture did not restart the passes");
         if (!refined(64)) throw std::runtime_error("the turned picture did not refine");
         // Minimized and restored: the picture is built up again.
@@ -1703,6 +1743,125 @@ int MainWindow::runSmokeTest() {
         if (!refined(64)) throw std::runtime_error("the restored picture did not refine");
         leaveRender();
         if (viewport_->renderMode()) throw std::runtime_error("render mode did not end");
+        modified_ = false;
+        newDocument();
+    });
+
+    step("render scenes stand the model on a table or against a wall at its true size, and make a render set", [&] {
+        // A clean start even when the step before stopped half way.
+        if (viewport_->renderMode()) leaveRender();
+        modified_ = false;
+        newDocument();
+        runCommand("Box", [&] { doc_.addFeature("box", {{"width", "40"}, {"depth", "30"}, {"height", "20"}}); });
+        viewport_->fitAll();
+        showRender();
+        if (!viewport_->renderMode()) throw std::runtime_error("render mode did not start");
+        renderPanel_->setQuality(128);
+        for (const auto& info : scenes::all()) {
+            renderPanel_->setScene(info.id);
+            QCoreApplication::processEvents();
+            const std::string id = info.id.toStdString();
+            if (viewport_->renderSceneObjects() < 3) throw std::runtime_error("the scene " + id + " is empty");
+            const auto b = viewport_->renderModelBox();
+            if (!info.wall && std::abs(b[2] - info.surfaceZ) > 0.05)
+                throw std::runtime_error("the model does not stand on the table of " + id + ": z = " + std::to_string(b[2]));
+            if (info.wall && std::abs(b[4]) > 0.05)
+                throw std::runtime_error("the model is not against the wall of " + id + ": y = " + std::to_string(b[4]));
+            const QImage img = renderPanel_->renderPicture(QSize(240, 180), 8);
+            if (img.isNull()) throw std::runtime_error("no picture of the scene " + id);
+            if (!shotDir.isEmpty()) img.save(shotDir + "/render-scene-" + info.id + ".png");
+        }
+        renderPanel_->setScene("desk");
+        const std::size_t withReferences = viewport_->renderSceneObjects();
+        renderPanel_->setReferences(false);
+        if (viewport_->renderSceneObjects() >= withReferences) throw std::runtime_error("the size references did not go away");
+        renderPanel_->setReferences(true);
+        if (doc_.extra("render").value("scene", std::string()) != "desk") throw std::runtime_error("the scene was not kept with the design");
+        if (model_.bodies().size() != 1) throw std::runtime_error("the scene entered the model");
+        // Standing on its end: the 40 mm side goes up.
+        Viewport::ScenePlacement side;
+        side.hasSide = true;
+        side.side[0] = 1, side.side[1] = 0, side.side[2] = 0;
+        renderPanel_->setPlacement(side);
+        {
+            const auto b = viewport_->renderModelBox();
+            if (std::abs(b[5] - b[2] - 40) > 0.1 || std::abs(b[2] - 740) > 0.05)
+                throw std::runtime_error("the picked side did not go down onto the table");
+        }
+        renderPanel_->setPlacement(Viewport::ScenePlacement{});
+        // With the mouse: pick a face under the middle of the view, then drag the model over the table.
+        renderPanel_->pickSide();
+        if (!viewport_->scenePicking()) throw std::runtime_error("picking the bottom face did not start");
+        click(center());
+        if (viewport_->scenePicking() || !renderPanel_->placement().hasSide) throw std::runtime_error("clicking a face did not choose the bottom");
+        if (std::abs(viewport_->renderModelBox()[2] - 740) > 0.05) throw std::runtime_error("the model left the table after picking its bottom");
+        const double x0 = viewport_->renderModelBox()[0];
+        drag(Qt::LeftButton, center(), center() + QPointF(60, 0));
+        if (std::abs(viewport_->renderModelBox()[0] - x0) < 1 || renderPanel_->placement().shiftX == 0)
+            throw std::runtime_error("dragging did not move the model over the table");
+        if (doc_.extra("render").value("placement", core::Json::object()).value("shift", core::Json::array()).size() != 2)
+            throw std::runtime_error("the placement was not kept with the design");
+        shot("render-scene-panel");
+        // A quick render set: every kind of picture, the view put back afterwards.
+        RenderSetRequest rq;
+        rq.size = QSize(160, 120);
+        rq.frames = 4;
+        rq.turntableSize = QSize(160, 120);
+        rq.turntableFrames = 4;
+        rq.turntableSamples = 2;
+        rq.outDir = QDir(QDir::tempPath()).filePath("niveleer-smoke-render-set");
+        rq.baseName = "box";
+        const QString lookBefore = viewport_->renderLook().scene;
+        QElapsedTimer t;
+        t.start();
+        const RenderSetResult set = renderSet(*renderPanel_, rq);
+        out << "     render set: " << set.files.size() << " files in " << t.elapsed() << " ms\n";
+        if (!set.ok) throw std::runtime_error("the render set failed: " + set.warnings.join("; ").toStdString());
+        QStringList kinds;
+        for (const auto& f : set.files) {
+            if (!QFileInfo::exists(f.path)) throw std::runtime_error("missing file " + f.path.toStdString());
+            kinds << f.kind;
+        }
+        for (const char* k : {"cover", "view-iso", "view-front", "view-top", "view-back", "orientation"})
+            if (!kinds.contains(k)) throw std::runtime_error(std::string("the render set has no ") + k);
+        if (!kinds.contains("turntable-video") && !kinds.contains("turntable-frame")) throw std::runtime_error("the render set has no turntable");
+        if (viewport_->renderLook().scene != lookBefore || doc_.extra("render").value("scene", std::string()) != "desk")
+            throw std::runtime_error("the render set changed the design's render settings");
+        leaveRender();
+        if (viewport_->renderSceneObjects() != 0) throw std::runtime_error("the scene stayed after leaving the render mode");
+        modified_ = false;
+        newDocument();
+    });
+
+    step("a teapot and a tall thin part put on the desk stand upright, as designed", [&] {
+        // The design's own pose is kept whenever it stands: here the teapot on its
+        // foot ring (not on a side resting on the spout), the tall box on its end.
+        auto standsUpright = [&](const char* what) {
+            showRender();
+            if (!viewport_->renderMode()) throw std::runtime_error("render mode did not start");
+            renderPanel_->setScene("desk");
+            renderPanel_->setPlacement(Viewport::ScenePlacement{});
+            QCoreApplication::processEvents();
+            const gp_Trsf t = viewport_->renderPlacement();
+            const gp_XYZ up = t.VectorialPart().Column(3);
+            const auto b = viewport_->renderModelBox();
+            out << "     " << what << ": bottom " << b[2] << ", up " << up.X() << " " << up.Y() << " " << up.Z() << "\n";
+            if (up.Z() < 0.999) throw std::runtime_error(std::string("the ") + what + " was laid down instead of standing as designed");
+            if (std::abs(b[2] - 740) > 0.05) throw std::runtime_error(std::string("the ") + what + " does not stand on the table");
+            leaveRender();
+        };
+        QString path = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath("../../../examples/teapot3/teapot3.mdl");
+        if (!QFile::exists(path)) path = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath("../../../../../../examples/teapot3/teapot3.mdl");
+        if (QFile::exists(path)) {
+            if (!openFile(path)) throw std::runtime_error("cannot open the teapot");
+            standsUpright("teapot");
+            modified_ = false;
+            newDocument();
+        } else {
+            out << "     (no examples/teapot3/teapot3.mdl, the teapot skipped)\n";
+        }
+        runCommand("Box", [&] { doc_.addFeature("box", {{"width", "10"}, {"depth", "20"}, {"height", "60"}}); });
+        standsUpright("tall box");
         modified_ = false;
         newDocument();
     });
@@ -1782,7 +1941,132 @@ int MainWindow::runSmokeTest() {
         smokePrint(kit);
         smokeCommands(kit);
         smokeAnalysis(kit);
+        smokeAssistant(kit);
+        smokePublish(kit);
+        smokeAiConsole(kit);
+        smokeTerminal(kit);
     }
+
+    step("purchased parts: a screw on the picked face and a T-slot profile, named for the parts list", [&] {
+        modified_ = false;
+        newDocument();
+        runCommand("Box", [&] {
+            doc_.addFeature("box", {{"width", "40"}, {"depth", "40"}, {"height", "10"}, {"corner", core::Json::array({"0", "0", "0"})}});
+        });
+        const std::string plateId = model_.bodies().back().id;
+        std::string top;
+        for (const auto& n : kernel::faceNames(model_.bodies().back()))
+            if (auto fr = kernel::planeOfFace(model_.bodies().back(), n); fr && fr->normal.z > 0.99) top = n;
+        viewport_->fitAll();
+        viewport_->setSelectionFilter(SelectionFilter::Face);
+        viewport_->setSelection({{plateId, top, {}}});
+        pump();
+        auto start = [&](const char* id) {
+            auto it = actions_.find(QString("cmd:") + id);
+            if (it == actions_.end()) throw std::runtime_error(std::string("no toolbar action for ") + id);
+            it->second->trigger();
+            if (!commandActive() || !activeDescriptor()) throw std::runtime_error(std::string(id) + " did not start");
+            updatePreview();
+            const QString status = panel_->statusText();
+            out << "     " << id << ": " << status << "\n";
+            if (!status.contains(QString::fromUtf8("✔"))) throw std::runtime_error("the preview failed: " + status.toStdString());
+        };
+        auto named = [&](const std::string& part) {
+            for (const auto& b : model_.bodies())
+                if (b.name.find(part) != std::string::npos) return &b;
+            return static_cast<const kernel::Body*>(nullptr);
+        };
+        start("parts.screw");
+        if (!panel_->pickText("face").contains(objectName(plateId))) throw std::runtime_error("the face was not taken from the selection");
+        QPointF grab, dir;
+        if (!viewport_->handleScreenAxis("length", grab, dir)) throw std::runtime_error("the length arrow is not on screen");
+        shot("cmd-part-screw");
+        shotWidget(panel_, "cmd-part-screw-panel");
+        acceptCommand();
+        const kernel::Body* screw = named("socket head cap screw");
+        if (!screw) throw std::runtime_error("no body named as a screw");
+        const auto [lo, hi] = kernel::boundingBox(*screw);
+        out << "     " << QString::fromStdString(screw->name) << ": z " << lo.z << " .. " << hi.z << "\n";
+        if (std::abs(lo.z - 0) > 0.02 || std::abs(hi.z - 13) > 0.02) throw std::runtime_error("the screw is not seated on the face");
+        viewport_->setSelection({});
+        pump();
+        start("parts.profile");
+        acceptCommand();
+        if (!named("T-slot profile 20")) throw std::runtime_error("no body named as a T-slot profile");
+        viewport_->fitAll();
+        pump();
+        shot("parts-screw-profile");
+        modified_ = false;
+        newDocument();
+    });
+
+    step("purchased parts drop into picked holes: screw, insert and bearing, sized to the hole", [&] {
+        struct Case {
+            const char* hole;
+            core::Json params;
+            double wallRadius;
+            const char* part;
+            const char* sizeKey;
+            const char* size;
+            const char* shotName;
+        };
+        const Case cases[] = {
+            {"bolt_hole", {{"size", "M4"}, {"head", "counterbore"}}, 2.0, "parts.screw", "size", "M4", "parts-screw-in-hole"},
+            {"insert_hole", {{"size", "M3"}}, 2.0, "parts.insert", "size", "M3", "parts-insert-in-hole"},
+            {"bearing_pocket", {{"bearing", "608"}}, 11.0, "parts.bearing", "bearing", "608", "parts-bearing-in-pocket"},
+        };
+        for (const Case& k : cases) {
+            modified_ = false;
+            newDocument();
+            runCommand("Box", [&] {
+                doc_.addFeature("box", {{"width", "40"}, {"depth", "40"}, {"height", "12"}, {"corner", core::Json::array({"0", "0", "0"})}});
+            });
+            const std::string plateId = model_.bodies().back().id;
+            std::string top;
+            for (const auto& n : kernel::faceNames(model_.bodies().back()))
+                if (auto fr = kernel::planeOfFace(model_.bodies().back(), n); fr && fr->normal.z > 0.99) top = n;
+            core::Json hp = k.params;
+            hp["face"] = plateId + "|" + top;
+            runCommand("Hole", [&] { doc_.addFeature(k.hole, hp); });
+            // Pick the round wall of the hole, as a click inside it does.
+            const kernel::Body& plate = *model_.body(plateId);
+            std::string wall;
+            double err = 1e9;
+            for (const auto& n : kernel::faceNames(plate)) {
+                const TopoDS_Shape f = kernel::findByName(plate, n);
+                if (f.IsNull() || f.ShapeType() != TopAbs_FACE) continue;
+                BRepAdaptor_Surface surf(TopoDS::Face(f));
+                if (surf.GetType() == GeomAbs_Cylinder && std::abs(surf.Cylinder().Radius() - k.wallRadius) < err)
+                    err = std::abs(surf.Cylinder().Radius() - k.wallRadius), wall = n;
+            }
+            if (wall.empty()) throw std::runtime_error(std::string("no round wall in the ") + k.hole);
+            viewport_->setSelectionFilter(SelectionFilter::Face);
+            viewport_->setSelection({{plateId, wall, {}}});
+            pump();
+            auto it = actions_.find(QString("cmd:") + k.part);
+            if (it == actions_.end()) throw std::runtime_error(std::string("no toolbar action for ") + k.part);
+            it->second->trigger();
+            if (!commandActive()) throw std::runtime_error(std::string(k.part) + " did not start");
+            updatePreview();
+            const QString status = panel_->statusText();
+            out << "     " << k.part << " in " << k.hole << ": " << status << "\n";
+            if (!status.contains(QString::fromUtf8("✔"))) throw std::runtime_error("the preview failed: " + status.toStdString());
+            viewport_->fitAll();
+            pump();
+            shot(k.shotName);
+            acceptCommand();
+            const core::FeatureRecord& f = doc_.features().back();
+            const std::string size = f.params.value(k.sizeKey, "");
+            out << "     size: " << QString::fromStdString(size) << ", body: "
+                << QString::fromStdString(model_.bodies().back().name) << "\n";
+            if (size != k.size) throw std::runtime_error(std::string("the size did not follow the hole: ") + size);
+            // A heat-set insert is wider than its hole on purpose (it melts in).
+            if (std::string(k.part) != "parts.insert" && kernel::interferes(*model_.body(plateId), model_.bodies().back()))
+                throw std::runtime_error("the part cuts into the plate instead of sitting in the hole");
+        }
+        modified_ = false;
+        newDocument();
+    });
 
     out << (failures ? "SMOKE TEST FAILED: " + QString::number(failures) + " failure(s)\n" : "SMOKE TEST PASSED\n");
     out.flush();

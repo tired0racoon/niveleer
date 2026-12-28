@@ -474,11 +474,16 @@ bool MainWindow::importFromFile(const QString& path) {
     }
     // Each body becomes an "import" feature: it stays in the history, and
     // later features can cut, shell or fillet it like any other body.
+    std::vector<std::string> featureIds, names;
     runCommand(tr("Import %1").arg(QFileInfo(path).fileName()), [&] {
-        for (const auto& b : bodies) doc_.addFeature("import", {{"name", b.name}, {"brep", b.brep}}, b.name);
+        for (const auto& b : bodies) {
+            featureIds.push_back(doc_.addFeature("import", {{"name", b.name}, {"brep", b.brep}}, b.name));
+            names.push_back(b.name);
+        }
     });
     viewport_->fitAll();
     statusBar()->showMessage(tr("Imported %n bodies from %1", nullptr, static_cast<int>(bodies.size())).arg(path), 6000);
+    askProvenance(path, featureIds, names);  // main_window_publish.cpp; only when interactive
     return true;
 }
 

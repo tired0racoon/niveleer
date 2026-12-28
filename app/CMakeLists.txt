@@ -2,6 +2,9 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets)
 find_package(OpenCASCADE CONFIG REQUIRED)  # visualization toolkits
 qt_standard_project_setup()
 
+# Terminal widget (libvterm + pseudo terminal), also used by tests/terminal.
+add_subdirectory(src/terminal)
+
 qt_add_executable(modeler_app WIN32
   src/main.cpp
   src/main_window.cpp src/main_window.h
@@ -9,14 +12,17 @@ qt_add_executable(modeler_app WIN32
   src/main_window_sketch.cpp src/main_window_project.cpp src/project_panel.cpp src/project_panel.h  src/main_window_handles.cpp src/main_window_selection.cpp src/sketch_editor.cpp src/sketch_editor.h src/sketch_panel.cpp src/sketch_panel.h
   src/command_panel.cpp src/command_panel.h src/param_diagram.cpp src/param_diagram.h
   src/icons.cpp src/icons.h src/brand.cpp src/brand.h
-  src/parameters_dialog.cpp src/parameters_dialog.h src/settings_dialog.cpp src/settings_dialog.h src/theme.cpp src/theme.h src/packages.cpp src/packages.h src/smoke_kit.h src/main_window_ui.cpp src/main_window_print.cpp src/main_window_commands.cpp src/main_window_analysis.cpp
+  src/parameters_dialog.cpp src/parameters_dialog.h src/settings_dialog.cpp src/settings_dialog.h src/theme.cpp src/theme.h src/packages.cpp src/packages.h src/smoke_kit.h src/main_window_ui.cpp src/main_window_print.cpp src/main_window_commands.cpp src/main_window_analysis.cpp src/main_window_assistant.cpp
   src/plugin_dialog.cpp src/plugin_dialog.h
   src/print_workspace.cpp src/print_workspace.h src/print_panel.cpp src/print_export.cpp src/print_text.h src/printer_dialog.cpp src/printer_dialog.h src/slicer_launch.cpp src/slicer_launch.h src/calibration_dialog.cpp src/calibration_dialog.h src/viewport_print.cpp
   src/descriptor_ui.cpp src/descriptor_ui.h src/command_panel_generic.cpp
-  src/render_panel.cpp src/render_panel.h src/viewport_render.cpp
+  src/render_panel.cpp src/render_panel.h src/viewport_render.cpp src/render_scenes.cpp src/render_scenes.h src/render_set.cpp src/render_set.h src/render_pose.cpp src/render_pose.h src/gif_writer.cpp src/gif_writer.h
+  src/publish_panel.cpp src/publish_panel.h src/publish_dialogs.cpp src/publish_i18n.cpp src/publish_text.h src/main_window_publish.cpp
   src/command_search.cpp src/command_search.h src/interface_icons.cpp src/interface_icons.h
   src/analysis_panel.cpp src/analysis_panel.h src/analysis_tools.h src/background_task.h src/texture_panel.cpp src/texture_panel.h src/customize_dialog.cpp src/customize_dialog.h src/mesh_overlay.cpp src/mesh_overlay.h src/viewport_overlays.cpp
   src/ts_translator.cpp src/ts_translator.h
+  src/terminal/terminal_smoke.cpp src/terminal/terminal_smoke.h
+  src/ai_console.cpp src/ai_console.h
   src/smoke_test.cpp src/app_errors.h src/error_text.cpp src/error_text.h
   src/window_shot.cpp src/window_shot.h src/video_writer.cpp src/video_writer.h src/demo_teapot.cpp src/demo_teapot2.cpp src/demo_teapot3.cpp src/demo_print.cpp src/demo_text.h)
 set_target_properties(modeler_app PROPERTIES OUTPUT_NAME niveleer)
@@ -37,15 +43,15 @@ if(COMMAND modeler_enable_native_plugins)
 endif()
 target_compile_definitions(modeler_app PRIVATE MODELER_VERSION="${PROJECT_VERSION}")
 target_link_libraries(modeler_app PRIVATE
-  Qt6::Widgets
+  Qt6::Widgets Modeler::terminal
   $<$<PLATFORM_ID:Windows>:dbghelp>
-  Modeler::features Modeler::io Modeler::pluginhost
-  Modeler::print Modeler::analysis Modeler::mesh Modeler::gen_joints Modeler::gen_shapes
-  $<TARGET_NAME_IF_EXISTS:Modeler::gen_fasteners>
+  Modeler::features Modeler::assist Modeler::io Modeler::pluginhost
+  Modeler::print Modeler::analysis Modeler::mesh Modeler::gen_joints Modeler::gen_shapes Modeler::publish
+  $<TARGET_NAME_IF_EXISTS:Modeler::gen_fasteners> $<TARGET_NAME_IF_EXISTS:Modeler::gen_parts>
   TKService TKV3d TKOpenGl TKTopAlgo TKPrim TKMesh)
 add_dependencies(modeler_app modeler_formats modeler_render)
 # The generator plugins (commands built from descriptors), when they are built.
-foreach(_generator_plugin modeler_fasteners modeler_joints modeler_shapes modeler_textures)
+foreach(_generator_plugin modeler_fasteners modeler_joints modeler_shapes modeler_parts modeler_textures)
   if(TARGET ${_generator_plugin})
     add_dependencies(modeler_app ${_generator_plugin})
   endif()

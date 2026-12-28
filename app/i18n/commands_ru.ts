@@ -499,6 +499,155 @@
     <message><source>Whole bodies to colour</source><translation>Тела, которые окрасить целиком</translation></message>
     <message><source>#rrggbb; empty removes the colour</source><translation>#rrggbb; пусто — убрать цвет</translation></message>
     <message><source>Commands</source><translation>Команды</translation></message>
+    <message><source>Parts</source><translation>Покупные детали</translation></message>
+    <message><source>Screw</source><translation>Винт</translation></message>
+    <message><source>A metric screw as a solid body. Pick a flat face: the head rests on it and the shank goes in.</source><translation>Метрический винт в виде тела. Выберите плоскую грань: головка ляжет на неё, а стержень войдёт внутрь.</translation></message>
+    <message><source>More copies</source><translation>Ещё копии</translation></message>
+    <message><source>Turn over</source><translation>Перевернуть</translation></message>
+    <message><source>Metric thread size.</source><translation>Метрический размер резьбы.</translation></message>
+    <message><source>Socket head cap (ISO 4762)</source><translation>Цилиндрическая с шестигранником (ISO 4762)</translation></message>
+    <message><source>Button head (ISO 7380)</source><translation>Полукруглая с шестигранником (ISO 7380)</translation></message>
+    <message><source>Countersunk (ISO 10642)</source><translation>Потайная с шестигранником (ISO 10642)</translation></message>
+    <message><source>Hex head (ISO 4017)</source><translation>Шестигранная (ISO 4017)</translation></message>
+    <message><source>Head shape.</source><translation>Форма головки.</translation></message>
+    <message><source>Length under the head (overall for a countersunk screw). Stock lengths: 6, 8, 10, 12, 16, 20 mm...</source><translation>Длина под головкой (у потайного винта — полная). Стандартные длины: 6, 8, 10, 12, 16, 20 мм...</translation></message>
+    <message><source>Show thread</source><translation>Показать резьбу</translation></message>
+    <message><source>Grooves that show the thread; off keeps the body light.</source><translation>Канавки, изображающие резьбу; без них тело легче.</translation></message>
+    <message><source>Nut</source><translation>Гайка</translation></message>
+    <message><source>A metric hex nut as a solid body, resting on the picked face.</source><translation>Метрическая шестигранная гайка в виде тела, лежащая на выбранной грани.</translation></message>
+    <message><source>Hex nut (ISO 4032)</source><translation>Шестигранная гайка (ISO 4032)</translation></message>
+    <message><source>Thin nut (ISO 4035)</source><translation>Низкая гайка (ISO 4035)</translation></message>
+    <message><source>Nylon-insert lock nut (ISO 10511)</source><translation>Самоконтрящаяся гайка с нейлоновым кольцом (ISO 10511)</translation></message>
+    <message><source>Nut type.</source><translation>Тип гайки.</translation></message>
+    <message><source>Washer</source><translation>Шайба</translation></message>
+    <message><source>A plain washer (ISO 7089) as a solid body, resting on the picked face.</source><translation>Плоская шайба (ISO 7089) в виде тела, лежащая на выбранной грани.</translation></message>
+    <message><source>Metric screw size the washer is for.</source><translation>Метрический размер винта, под который шайба.</translation></message>
+    <message><source>Heat-Set Insert</source><translation>Вплавляемая вставка</translation></message>
+    <message><source>A brass heat-set insert as a solid body, sunk flush into the picked face (it fits an Insert Hole).</source><translation>Латунная вплавляемая вставка в виде тела, утопленная заподлицо в выбранную грань (подходит к отверстию под вставку).</translation></message>
+    <message><source>Thread size of the insert.</source><translation>Размер резьбы вставки.</translation></message>
+    <message><source>Ball Bearing</source><translation>Шариковый подшипник</translation></message>
+    <message><source>A deep-groove ball bearing as a solid body, sunk into the picked face (it fits a Bearing Pocket).</source><translation>Радиальный шариковый подшипник в виде тела, утопленный в выбранную грань (подходит к гнезду под подшипник).</translation></message>
+    <message><source>Linear Bearing</source><translation>Линейный подшипник</translation></message>
+    <message><source>A linear ball bearing (a sleeve that slides on a round shaft) as a solid body, sunk into the picked face.</source><translation>Линейный шариковый подшипник (втулка, скользящая по круглому валу) в виде тела, утопленный в выбранную грань.</translation></message>
+    <message><source>Shaft diameter: bore x outer diameter x length.</source><translation>Диаметр вала: внутренний × наружный диаметр × длина.</translation></message>
+    <message><source>T-Slot Profile</source><translation>Профиль с T-пазом</translation></message>
+    <message><source>An aluminium T-slot extrusion as a solid body: lying along the picked face or standing on it. Drag the arrow to set its length.</source><translation>Алюминиевый профиль с T-пазами в виде тела: лежит вдоль выбранной грани или стоит на ней. Тяните стрелку, чтобы задать длину.</translation></message>
+    <message><source>Section</source><translation>Сечение</translation></message>
+    <message><source>20 x 20, slot 6</source><translation>20 × 20, паз 6</translation></message>
+    <message><source>20 x 40, slot 6</source><translation>20 × 40, паз 6</translation></message>
+    <message><source>30 x 30, slot 8</source><translation>30 × 30, паз 8</translation></message>
+    <message><source>40 x 40, slot 8</source><translation>40 × 40, паз 8</translation></message>
+    <message><source>Cross-section and slot width.</source><translation>Сечение и ширина паза.</translation></message>
+    <message><source>Cut length of the profile.</source><translation>Длина отрезка профиля.</translation></message>
+    <message><source>Orientation</source><translation>Ориентация</translation></message>
+    <message><source>Lying on the face</source><translation>Лежит на грани</translation></message>
+    <message><source>Standing on the face</source><translation>Стоит на грани</translation></message>
+    <message><source>How the profile lies.</source><translation>Как расположен профиль.</translation></message>
+    <message><source>Stepper Motor</source><translation>Шаговый двигатель</translation></message>
+    <message><source>A stepper motor as a solid body. Pick the face it is bolted to: the flange rests on it and the shaft goes through.</source><translation>Шаговый двигатель в виде тела. Выберите грань, к которой он крепится: фланец ляжет на неё, а вал пройдёт сквозь неё.</translation></message>
+    <message><source>Frame size</source><translation>Типоразмер фланца</translation></message>
+    <message><source>42 mm frame</source><translation>Фланец 42 мм</translation></message>
+    <message><source>56 mm frame</source><translation>Фланец 56 мм</translation></message>
+    <message><source>Square frame size; sets the hole pattern, pilot and shaft.</source><translation>Размер квадратного фланца; задаёт отверстия, центрирующий буртик и вал.</translation></message>
+    <message><source>Body length</source><translation>Длина корпуса</translation></message>
+    <message><source>Length of the motor body without the shaft.</source><translation>Длина корпуса двигателя без вала.</translation></message>
+    <message><source>Shaft length</source><translation>Длина вала</translation></message>
+    <message><source>Shaft length from the flange; the stock length when empty.</source><translation>Длина вала от фланца; пусто — стандартная.</translation></message>
+    <message><source>Linear Rail</source><translation>Линейная направляющая</translation></message>
+    <message><source>A miniature linear guide rail with its carriage, lying on the picked face along its x axis.</source><translation>Миниатюрная линейная направляющая с кареткой, лежащая на выбранной грани вдоль её оси X.</translation></message>
+    <message><source>Rail width</source><translation>Ширина рельса</translation></message>
+    <message><source>9 mm</source><translation>9 мм</translation></message>
+    <message><source>12 mm</source><translation>12 мм</translation></message>
+    <message><source>15 mm</source><translation>15 мм</translation></message>
+    <message><source>Rail width; sets the carriage and the hole pitch.</source><translation>Ширина рельса; задаёт каретку и шаг отверстий.</translation></message>
+    <message><source>Rail length</source><translation>Длина рельса</translation></message>
+    <message><source>Cut length of the rail.</source><translation>Длина отрезка рельса.</translation></message>
+    <message><source>Carriage position</source><translation>Положение каретки</translation></message>
+    <message><source>Where the carriage sits, from the middle of the rail.</source><translation>Где стоит каретка, от середины рельса.</translation></message>
+    <message><source>Further places for the same screw.</source><translation>Другие места для такого же винта.</translation></message>
+    <message><source>Turns the screw over on the face.</source><translation>Переворачивает винт на грани.</translation></message>
+    <message><source>Further places for the same nut.</source><translation>Другие места для такого же гайки.</translation></message>
+    <message><source>Turns the nut over on the face.</source><translation>Переворачивает гайку на грани.</translation></message>
+    <message><source>Further places for the same washer.</source><translation>Другие места для такого же шайбы.</translation></message>
+    <message><source>Turns the washer over on the face.</source><translation>Переворачивает шайбу на грани.</translation></message>
+    <message><source>Further places for the same insert.</source><translation>Другие места для такого же вставки.</translation></message>
+    <message><source>Turns the insert over on the face.</source><translation>Переворачивает вставку на грани.</translation></message>
+    <message><source>Further places for the same bearing.</source><translation>Другие места для такого же подшипника.</translation></message>
+    <message><source>Turns the bearing over on the face.</source><translation>Переворачивает подшипник на грани.</translation></message>
+    <message><source>Further places for the same profile.</source><translation>Другие места для такого же профиля.</translation></message>
+    <message><source>Turns the profile over on the face.</source><translation>Переворачивает профиль на грани.</translation></message>
+    <message><source>Further places for the same motor.</source><translation>Другие места для такого же двигателя.</translation></message>
+    <message><source>Turns the motor over on the face.</source><translation>Переворачивает двигатель на грани.</translation></message>
+    <message><source>Further places for the same rail.</source><translation>Другие места для такого же направляющей.</translation></message>
+    <message><source>Turns the rail over on the face.</source><translation>Переворачивает направляющую на грани.</translation></message>
+    <message><source>Match the hole</source><translation>По отверстию</translation></message>
+    <message><source>Match the pocket</source><translation>По гнезду</translation></message>
+    <message><source>Hole edge</source><translation>Кромка отверстия</translation></message>
+    <message><source>A metric screw as a solid body. Pick a hole: the screw goes in, sized to the hole, its head on the counterbore floor. Or pick a flat face: the head rests on it.</source><translation>Метрический винт в виде тела. Выберите отверстие: винт войдёт в него, размер подберётся по отверстию, головка ляжет на дно зенковки. Или выберите плоскую грань: головка ляжет на неё.</translation></message>
+    <message><source>A metric hex nut as a solid body. Pick the hole of a nut trap to drop it in, or a flat face to rest it on.</source><translation>Метрическая шестигранная гайка в виде тела. Выберите отверстие гнезда под гайку, чтобы вложить её туда, или плоскую грань, чтобы положить на неё.</translation></message>
+    <message><source>A plain washer (ISO 7089) as a solid body. Pick a hole to put it under the screw head, or a flat face.</source><translation>Плоская шайба (ISO 7089) в виде тела. Выберите отверстие, чтобы подложить её под головку винта, или плоскую грань.</translation></message>
+    <message><source>A brass heat-set insert as a solid body. Pick an insert hole: the insert goes in flush, sized to the hole.</source><translation>Латунная вплавляемая вставка в виде тела. Выберите отверстие под вставку: она войдёт заподлицо, размер подберётся по отверстию.</translation></message>
+    <message><source>A deep-groove ball bearing as a solid body. Pick a bearing pocket: the bearing goes in, sized to it. Or pick a flat face to sink it into.</source><translation>Радиальный шариковый подшипник в виде тела. Выберите гнездо под подшипник: подшипник войдёт в него, размер подберётся по гнезду. Или выберите плоскую грань, чтобы утопить его в неё.</translation></message>
+    <message><source>A linear ball bearing (a sleeve that slides on a round shaft) as a solid body. Pick a pocket to drop it in, or a flat face.</source><translation>Линейный шариковый подшипник (втулка, скользящая по круглому валу) в виде тела. Выберите гнездо, чтобы вложить его, или плоскую грань.</translation></message>
+    <message><source>A flat face to put the bearing on, or the round wall of a pocket to drop it into.</source><translation>Плоская грань, на которую поставить подшипник, или круглая стенка гнезда, чтобы вложить его туда.</translation></message>
+    <message><source>A round edge of a pocket: the bearing goes into it.</source><translation>Круглая кромка гнезда: подшипник войдёт в него.</translation></message>
+    <message><source>Timing Pulley</source><translation>Зубчатый шкив</translation></message>
+    <message><source>A timing pulley for a 6 mm belt with 2 mm tooth pitch, as a solid body standing on the picked face.</source><translation>Зубчатый шкив для ремня шириной 6 мм с шагом зубьев 2 мм в виде тела, стоящего на выбранной грани.</translation></message>
+    <message><source>20 teeth</source><translation>20 зубьев</translation></message>
+    <message><source>16 teeth</source><translation>16 зубьев</translation></message>
+    <message><source>5 mm</source><translation>5 мм</translation></message>
+    <message><source>8 mm</source><translation>8 мм</translation></message>
+    <message><source>Shaft diameter the pulley fits.</source><translation>Диаметр вала, на который садится шкив.</translation></message>
+    <message><source>Corner Bracket</source><translation>Уголок</translation></message>
+    <message><source>An angle bracket that joins two T-slot profiles at a right angle, as a solid body on the picked face.</source><translation>Уголок, соединяющий два профиля с T-пазом под прямым углом, в виде тела на выбранной грани.</translation></message>
+    <message><source>Profile size</source><translation>Размер профиля</translation></message>
+    <message><source>20 mm profile</source><translation>Профиль 20 мм</translation></message>
+    <message><source>30 mm profile</source><translation>Профиль 30 мм</translation></message>
+    <message><source>40 mm profile</source><translation>Профиль 40 мм</translation></message>
+    <message><source>The profile series the bracket joins.</source><translation>Серия профиля, который соединяет уголок.</translation></message>
+    <message><source>A flat face to put the screw on, or the round wall of a hole to drop it into.</source><translation>Плоская грань, на которую поставить винт, или круглая стенка отверстия, чтобы вставить винт туда.</translation></message>
+    <message><source>A round edge of a hole: the screw goes into that hole.</source><translation>Круглая кромка отверстия: винт войдёт в это отверстие.</translation></message>
+    <message><source>A flat face to put the nut on, or the round wall of a hole to drop it into.</source><translation>Плоская грань, на которую поставить гайку, или круглая стенка отверстия, чтобы вставить гайку туда.</translation></message>
+    <message><source>A round edge of a hole: the nut goes into that hole.</source><translation>Круглая кромка отверстия: гайку войдёт в это отверстие.</translation></message>
+    <message><source>A flat face to put the washer on, or the round wall of a hole to drop it into.</source><translation>Плоская грань, на которую поставить шайбу, или круглая стенка отверстия, чтобы вставить шайбу туда.</translation></message>
+    <message><source>A round edge of a hole: the washer goes into that hole.</source><translation>Круглая кромка отверстия: шайбу войдёт в это отверстие.</translation></message>
+    <message><source>A flat face to put the insert on, or the round wall of a hole to drop it into.</source><translation>Плоская грань, на которую поставить вставку, или круглая стенка отверстия, чтобы вставить вставку туда.</translation></message>
+    <message><source>A round edge of a hole: the insert goes into that hole.</source><translation>Круглая кромка отверстия: вставку войдёт в это отверстие.</translation></message>
+    <message><source>Further places for the same pulley.</source><translation>Другие места для такого же шкива.</translation></message>
+    <message><source>Turns the pulley over on the face.</source><translation>Переворачивает шкив на грани.</translation></message>
+    <message><source>Further places for the same bracket.</source><translation>Другие места для такого же уголка.</translation></message>
+    <message><source>Turns the bracket over on the face.</source><translation>Переворачивает уголок на грани.</translation></message>
+    <message><source>608 (8x22x7)</source><translation>608 (8 × 22 × 7)</translation></message>
+    <message><source>623 (3x10x4)</source><translation>623 (3 × 10 × 4)</translation></message>
+    <message><source>624 (4x13x5)</source><translation>624 (4 × 13 × 5)</translation></message>
+    <message><source>625 (5x16x5)</source><translation>625 (5 × 16 × 5)</translation></message>
+    <message><source>626 (6x19x6)</source><translation>626 (6 × 19 × 6)</translation></message>
+    <message><source>627 (7x22x7)</source><translation>627 (7 × 22 × 7)</translation></message>
+    <message><source>629 (9x26x8)</source><translation>629 (9 × 26 × 8)</translation></message>
+    <message><source>683 (3x7x3)</source><translation>683 (3 × 7 × 3)</translation></message>
+    <message><source>688 (8x16x5)</source><translation>688 (8 × 16 × 5)</translation></message>
+    <message><source>6000 (10x26x8)</source><translation>6000 (10 × 26 × 8)</translation></message>
+    <message><source>6001 (12x28x8)</source><translation>6001 (12 × 28 × 8)</translation></message>
+    <message><source>6002 (15x32x9)</source><translation>6002 (15 × 32 × 9)</translation></message>
+    <message><source>6003 (17x35x10)</source><translation>6003 (17 × 35 × 10)</translation></message>
+    <message><source>6800 (10x19x5)</source><translation>6800 (10 × 19 × 5)</translation></message>
+    <message><source>6801 (12x21x5)</source><translation>6801 (12 × 21 × 5)</translation></message>
+    <message><source>MR63 (3x6x2.5)</source><translation>MR63 (3 × 6 × 2.5)</translation></message>
+    <message><source>MR74 (4x7x2.5)</source><translation>MR74 (4 × 7 × 2.5)</translation></message>
+    <message><source>MR85 (5x8x2.5)</source><translation>MR85 (5 × 8 × 2.5)</translation></message>
+    <message><source>MR105 (5x10x4)</source><translation>MR105 (5 × 10 × 4)</translation></message>
+    <message><source>MR115 (5x11x4)</source><translation>MR115 (5 × 11 × 4)</translation></message>
+    <message><source>MR128 (8x12x3.5)</source><translation>MR128 (8 × 12 × 3.5)</translation></message>
+    <message><source>F623 (3x10x4)</source><translation>F623 (3 × 10 × 4)</translation></message>
+    <message><source>F624 (4x13x5)</source><translation>F624 (4 × 13 × 5)</translation></message>
+    <message><source>F625 (5x16x5)</source><translation>F625 (5 × 16 × 5)</translation></message>
+    <message><source>F688 (8x16x5)</source><translation>F688 (8 × 16 × 5)</translation></message>
+    <message><source>LM8UU (8x15x24)</source><translation>LM8UU (8 × 15 × 24)</translation></message>
+    <message><source>LM10UU (10x19x29)</source><translation>LM10UU (10 × 19 × 29)</translation></message>
+    <message><source>LM12UU (12x21x30)</source><translation>LM12UU (12 × 21 × 30)</translation></message>
+    <message><source>8 mm shaft (8x15x24)</source><translation>Вал 8 мм (8 × 15 × 24)</translation></message>
+    <message><source>10 mm shaft (10x19x29)</source><translation>Вал 10 мм (10 × 19 × 29)</translation></message>
+    <message><source>12 mm shaft (12x21x30)</source><translation>Вал 12 мм (12 × 21 × 30)</translation></message>
 </context>
 <context>
     <name>modeler::app::CommandPanel</name>
@@ -542,5 +691,7 @@
     <message><source>Magnet and bearing pockets, boxes with lids, vent grilles, knurling, gears, raised or engraved text and Gridfinity bins.</source><translation>Гнёзда под магниты и подшипники, коробки с крышками, вентиляционные решётки, накатка, шестерни, выпуклый и гравированный текст и контейнеры Gridfinity.</translation></message>
     <message><source>Mesh tools and textures</source><translation>Сетки и текстуры</translation></message>
     <message><source>Mesh booleans, lithophanes and reliefs from pictures, splitting large parts with connectors, surface textures and colours.</source><translation>Булевы операции над сетками, литофании и рельефы из картинок, разрезание больших деталей с соединителями, текстуры поверхности и цвета.</translation></message>
+    <message><source>Parts</source><translation>Покупные детали</translation></message>
+    <message><source>Purchased standard parts as bodies: screws, nuts, washers, heat-set inserts, bearings, T-slot profiles, stepper motors and linear rails.</source><translation>Покупные стандартные детали в виде тел: винты, гайки, шайбы, вплавляемые вставки, подшипники, профили с T-пазом, шаговые двигатели и линейные направляющие.</translation></message>
 </context>
 </TS>

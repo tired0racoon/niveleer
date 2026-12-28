@@ -24,6 +24,11 @@
 #include <QTextStream>
 #include <QToolButton>
 
+#if __has_include("modeler/generators/parts.h")
+#  include "modeler/generators/parts.h"
+#  define MODELER_HAS_PARTS 1
+#endif
+
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepGProp.hxx>
@@ -294,6 +299,10 @@ void MainWindow::runGeneratedCommand(const std::string& id) {
             default: break;
         }
     }
+#ifdef MODELER_HAS_PARTS
+    // A purchased part dropped into a picked hole takes the size that fits it.
+    if (generators::parts::isPartType(d.featureType)) p = generators::parts::prefill(d.featureType, p, model_.current());
+#endif
     startGeneratedCommand(d, p, {});
 }
 

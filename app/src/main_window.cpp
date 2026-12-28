@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "main_window.h"
+#include "modeler/assist/live.h"
 #include "packages.h"
 #include "theme.h"
 
@@ -14,6 +15,7 @@
 #include "plugin_dialog.h"
 #include "project_panel.h"
 #include "render_panel.h"
+#include "render_set.h"
 #include "settings_dialog.h"
 #include "interface_icons.h"
 #include "viewport.h"
@@ -278,6 +280,9 @@ MainWindow::MainWindow(QWidget* parent)
     initPrintWorkspace();
     initGeneratedCommands();
     initAnalysisTools();
+    initAssistant();
+    initPublish();
+    initAiConsole();
 
     previewTimer_ = new QTimer(this);
     previewTimer_->setSingleShot(true);
@@ -321,6 +326,7 @@ MainWindow::MainWindow(QWidget* parent)
 }
 
 MainWindow::~MainWindow() {
+    stopAssistant();  // before anything the requests use goes away
     // Plugin features and commands leave the registries while both still exist.
     plugins_.detach();
 }
@@ -357,6 +363,10 @@ void MainWindow::createActions() {
          QKeySequence(Qt::CTRL | Qt::Key_R));
     actions_["render"]->setIconText(tr("Render"));
     actions_["render"]->setCheckable(true);
+    make("publish", tr("&Publish..."),
+         tr("Prepare files, pictures and text for a 3D model catalogue, and fill its upload form with the helper"),
+         [this] { showPublishPanel(); });
+    actions_["publish"]->setIconText(tr("Publish"));
     make("preferences", tr("&Settings..."), tr("View, mouse and interface settings"), &MainWindow::showSettings,
          QKeySequence(Qt::CTRL | Qt::Key_Comma));
     make("plugins", tr("&Plugins..."), tr("Switch plugins on and off, install and remove them"), &MainWindow::showPlugins);
@@ -537,7 +547,7 @@ void MainWindow::createActions() {
             else m->addAction(actions_[k]);
         }
     };
-    addAll(menuBar()->addMenu(tr("&File")), {"new", "open", "save", "saveas", "", "new_project", "open_project", "", "import", "export", "render", "", "quit"});
+    addAll(menuBar()->addMenu(tr("&File")), {"new", "open", "save", "saveas", "", "new_project", "open_project", "", "import", "export", "render", "publish", "", "quit"});
     addAll(menuBar()->addMenu(tr("&Edit")), {"undo", "redo", "", "parameters"});
     addAll(menuBar()->addMenu(tr("&Create")), {"sketch", "", "extrude", "revolve", "sweep", "loft", "", "box", "cylinder",
                                                 "sphere", "cone", "torus", "", "construction_plane", "construction_axis",
@@ -582,6 +592,7 @@ void MainWindow::createActions() {
     settings->addAction(actions_["preferences"]);
     settings->addSeparator();
     settings->addAction(actions_["plugins"]);
+    settings->addAction(tr("&AI Assistant..."), this, &MainWindow::showAssistantDialog);
     QMenu* lang = settings->addMenu(tr("&Language"));
     auto* langGroup = new QActionGroup(this);
     const QString current = QSettings().value("language", "auto").toString();
@@ -775,6 +786,7 @@ void MainWindow::refresh() {
     updateTitle();
     if (renderPanel_ && viewport_->renderMode()) renderPanel_->refreshBodies();
     analysisRefreshed();  // [U3b] print check, textured preview, colours
+    publishRefreshed();
 }
 
 void MainWindow::rebuildBrowser() {
@@ -1803,12 +1815,62 @@ int MainWindow::renderToFile(const QString& design, const QString& picture, int 
     for (int i = 0; i < 5; ++i) QCoreApplication::processEvents();
     QElapsedTimer t;
     t.start();
-    const QSize size = viewport_->size() * viewport_->devicePixelRatioF();
+    // A 4:3 picture framed for itself: the window of a scripted run may be any shape.
+    const QSize size(1600, 1200);
+    viewport_->aimRenderCamera(Viewport::RenderShot::Scene, double(size.width()) / size.height());
     const QImage img = renderPanel_->renderPicture(size, samples);
     std::printf("render: %d x %d, %d passes, %lld ms\n", img.width(), img.height(), samples,
                 static_cast<long long>(t.elapsed()));
     modified_ = false;
     return !img.isNull() && img.save(picture) ? 0 : 3;
+}
+
+int MainWindow::renderSetToFiles(const QString& design, const QString& outDir, const QString& scene, int frames,
+                                 const QString& material, bool edgeLines) {
+    if (plugins_.renderers().empty()) {
+        std::fprintf(stderr, "Rendering needs the Render plugin, which is switched off.\n");
+        return 1;
+    }
+    if (!openFile(design)) return 1;
+    viewport_->setFocus();
+    for (int i = 0; i < 5; ++i) QCoreApplication::processEvents();
+    if (!material.isEmpty()) {
+        // "preset" or "preset:#rrggbb", for every body (as for --render).
+        core::Json r = doc_.extra("render");
+        if (!r.is_object()) r = core::Json::object();
+        for (const auto& b : model_.bodies()) {
+            core::Json m{{"preset", material.section(':', 0, 0).toStdString()}};
+            if (material.contains(':')) m["color"] = material.section(':', 1).toStdString();
+            r["materials"][b.id] = m;
+        }
+        doc_.setExtra("render", r);
+    }
+    enterRender();
+    for (int i = 0; i < 5; ++i) QCoreApplication::processEvents();
+    RenderSetRequest rq;
+    rq.scene = scene;
+    rq.edgeLines = edgeLines;
+    rq.outDir = outDir;
+    rq.baseName = filePath_.isEmpty() ? QStringLiteral("model") : QFileInfo(filePath_).completeBaseName();
+    if (frames > 0) {
+        // A quick set: fewer passes everywhere and a short turntable.
+        rq.frames = frames;
+        rq.turntableSamples = std::max(1, frames / 8);
+        rq.turntableFrames = std::min(rq.turntableFrames, std::max(8, frames / 4));
+    }
+    QElapsedTimer t;
+    t.start();
+    const RenderSetResult r = renderSet(*renderPanel_, rq, [](int done, int total, const QString& what) {
+        std::printf("render-set: %d/%d %s\n", done, total, qPrintable(what));
+        std::fflush(stdout);
+        return true;
+    });
+    for (const auto& f : r.files)
+        if (f.kind != QLatin1String("turntable-frame")) std::printf("%s\t%s\n", qPrintable(f.kind), qPrintable(QDir::toNativeSeparators(f.path)));
+    for (const auto& w : r.warnings) std::fprintf(stderr, "warning: %s\n", qPrintable(w));
+    std::printf("render-set: %zu files in %lld ms\n", r.files.size(), static_cast<long long>(t.elapsed()));
+    modified_ = false;
+    return r.ok ? 0 : 3;
 }
 
 void MainWindow::closeEvent(QCloseEvent* e) {

@@ -756,6 +756,101 @@ void paintSnapFit(Ctx& c) {
     c.angle("retentionAngle", {xh, yb - tt}, 9, 0, ret);
 }
 
+// ----- Purchased parts -----
+
+// Side view of a screw: the head on the left, the length under the head (overall for countersunk).
+void paintPartScrew(Ctx& c) {
+    const std::string size = c.text("size", "M3"), head = c.text("head", "socket");
+    double d = 3;
+    try {
+        d = std::stod(size.size() > 1 ? size.substr(1) : "3");
+    } catch (...) {
+    }
+    const double L = c.num("length", 10, 1, 300);
+    const double rs = 6.5, len = std::clamp(L / d * rs * 1.2, 26.0, 62.0), cy = 28;
+    const double hx0 = head == "countersunk" ? 26 : 14, x0 = 26;
+    if (head == "countersunk") {
+        c.body(QPolygonF{{x0 - 1, cy - rs * 2.2}, {x0 + rs * 1.2, cy - rs}, {x0 + rs * 1.2, cy + rs}, {x0 - 1, cy + rs * 2.2}});
+        c.body(QPolygonF{{x0 + rs * 1.2, cy - rs}, {x0 + len, cy - rs}, {x0 + len, cy + rs}, {x0 + rs * 1.2, cy + rs}});
+        c.linear("length", {x0 - 1, cy + rs * 2.2}, {x0 + len, cy + rs * 2.2}, {0, 6});
+        return;
+    }
+    QPainterPath h;
+    if (head == "button") {
+        h.moveTo(x0, cy - rs * 1.9);
+        h.cubicTo(hx0 + 2, cy - rs * 1.9, hx0 + 2, cy + rs * 1.9, x0, cy + rs * 1.9);
+        h.closeSubpath();
+    } else if (head == "hex") {
+        h.addRect(QRectF(QPointF(hx0 + 3, cy - rs * 2), QPointF(x0, cy + rs * 2)));
+    } else {
+        h.addRoundedRect(QRectF(QPointF(hx0, cy - rs * 1.8), QPointF(x0, cy + rs * 1.8)), 1.5, 1.5);
+    }
+    c.body(h);
+    c.body(QPolygonF{{x0, cy - rs}, {x0 + len - 1.5, cy - rs}, {x0 + len, cy - rs + 1.5}, {x0 + len, cy + rs - 1.5},
+                     {x0 + len - 1.5, cy + rs}, {x0, cy + rs}});
+    c.centreLine({hx0 - 3, cy}, {x0 + len + 4, cy});
+    c.linear("length", {x0, cy + rs}, {x0 + len, cy + rs}, {0, 14});
+}
+
+// A bar with its cross-section beside it.
+void paintPartProfile(Ctx& c) {
+    const std::string size = c.text("size", "20x20");
+    const bool tall = size == "20x40";
+    const double sx = 6, sy = tall ? 16 : 22, sw = 16, sh = tall ? 32 : 16;
+    QPainterPath sec;
+    sec.addRoundedRect(QRectF(sx, sy, sw, sh), 1.5, 1.5);
+    QPainterPath cutouts;
+    const double so = 4;
+    for (double y = sy + sw / 2; y < sy + sh; y += 16) {
+        cutouts.addRect(QRectF(sx - 0.1, y - so / 2, 3, so));
+        cutouts.addRect(QRectF(sx + sw - 2.9, y - so / 2, 3, so));
+        cutouts.addEllipse(QPointF(sx + sw / 2, y), 1.5, 1.5);
+    }
+    cutouts.addRect(QRectF(sx + sw / 2 - so / 2, sy - 0.1, so, 3));
+    cutouts.addRect(QRectF(sx + sw / 2 - so / 2, sy + sh - 2.9, so, 3));
+    c.body(sec.subtracted(cutouts));
+    const double L = c.num("length", 300, 1, 6000), x0 = 30, x1 = std::clamp(30 + L / 6, 46.0, 94.0);
+    const double y0 = 24, y1 = 40;
+    c.body(QPolygonF{{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}});
+    c.p.setPen(Ctx::pen(c.outline, 1.0));
+    c.p.drawLine(QPointF(x0, 30), QPointF(x1, 30));
+    c.p.drawLine(QPointF(x0, 34), QPointF(x1, 34));
+    c.linear("length", {x0, y1}, {x1, y1}, {0, 10});
+}
+
+// Side view of a stepper motor: shaft and pilot on the left of the flange.
+void paintPartStepper(Ctx& c) {
+    const double frame = c.text("frame", "42") == "56" ? 56 : 42;
+    const double Lb = c.num("bodyLength", frame == 56 ? 56 : 40, 15, 200);
+    const double sl = c.num("shaftLength", frame == 56 ? 21 : 24, 3, 100);
+    const double s = 36.0 / frame, xf = 38, yt = 14, yb = 50;
+    const double xb = std::min(xf + Lb * s, 94.0), xs = std::max(xf - sl * s, 6.0);
+    const double cap = std::min(0.2 * frame * s, (xb - xf) / 3);
+    c.body(QPolygonF{{xf, yt}, {xb, yt}, {xb, yb}, {xf, yb}});
+    c.body(QPolygonF{{xf + cap, yt}, {xb - cap, yt}, {xb - cap, yb}, {xf + cap, yb}}, true);
+    c.body(QPolygonF{{xf - 2, 25}, {xf, 25}, {xf, 39}, {xf - 2, 39}});
+    c.body(QPolygonF{{xs, 30}, {xf - 2, 30}, {xf - 2, 34}, {xs, 34}});
+    c.centreLine({xs - 3, 32}, {xb + 3, 32});
+    c.linear("bodyLength", {xf, yb}, {xb, yb}, {0, 8});
+    c.linear("shaftLength", {xs, 30}, {xf, 30}, {0, -18});
+}
+
+// A rail seen from the side with its carriage.
+void paintPartRail(Ctx& c) {
+    const double L = c.num("length", 300, 10, 4000), off = c.num("carriageOffset", 0, -L / 2, L / 2);
+    const double x0 = 8, x1 = 92, s = (x1 - x0) / L, cl = std::clamp(35 * s, 8.0, 30.0);
+    // A centred carriage is drawn aside when its own field is shown, so the offset is visible.
+    double cx = 50 + off * s;
+    if (c.is("carriageOffset") && std::abs(cx - 50) < 12) cx = 50 + (off < 0 ? -18 : 18);
+    c.body(QPolygonF{{x0, 38}, {x1, 38}, {x1, 46}, {x0, 46}});
+    c.p.setPen(Ctx::pen(c.outline, 1.0));
+    for (double x = x0 + 6; x < x1 - 2; x += 12) c.p.drawLine(QPointF(x, 38), QPointF(x, 46));
+    c.body(QPolygonF{{cx - cl / 2, 28}, {cx + cl / 2, 28}, {cx + cl / 2, 40}, {cx - cl / 2, 40}}, true);
+    c.dashed({50, 14}, {50, 50});
+    c.linear("length", {x0, 46}, {x1, 46}, {0, 8});
+    c.linear("carriageOffset", {50, 28}, {cx, 28}, {0, -10});
+}
+
 // Which drawings exist: feature type to its keys.
 const std::map<std::string, std::set<std::string>>& table() {
     static const std::map<std::string, std::set<std::string>> t = {
@@ -790,6 +885,10 @@ const std::map<std::string, std::set<std::string>>& table() {
         {"knurl", {"pitch", "depth"}},
         {"thread", {"pitch", "length", "depth", "threadLength"}},
         {"snap_fit", {"length", "thickness", "tipThickness", "hookDepth", "insertionAngle", "retentionAngle"}},
+        {"part_screw", {"length"}},
+        {"part_profile", {"length"}},
+        {"part_stepper", {"bodyLength", "shaftLength"}},
+        {"part_rail", {"length", "carriageOffset"}},
     };
     return t;
 }
@@ -877,6 +976,10 @@ void paint(QPainter& p, const QRectF& rect, const std::string& type, const std::
     else if (type == "knurl") paintKnurl(c);
     else if (type == "thread") paintThread(c);
     else if (type == "snap_fit") paintSnapFit(c);
+    else if (type == "part_screw") paintPartScrew(c);
+    else if (type == "part_profile") paintPartProfile(c);
+    else if (type == "part_stepper") paintPartStepper(c);
+    else if (type == "part_rail") paintPartRail(c);
     c.flush();
     p.restore();
 }

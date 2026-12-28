@@ -79,6 +79,27 @@
     <message><source>System default</source><translation>Как в системе</translation></message>
     <message><source>&amp;Help</source><translation>&amp;Справка</translation></message>
     <message><source>&amp;About Niveleer</source><translation>&amp;О программе Niveleer</translation></message>
+    <message><source>&amp;AI Assistant...</source><translation>&amp;ИИ-ассистент...</translation></message>
+    <message><source>AI Assistant</source><translation>ИИ-ассистент</translation></message>
+    <message><source>AI assistant: %1</source><translation>ИИ-ассистент: %1</translation></message>
+    <message><source>AI: on</source><translation>ИИ: вкл</translation></message>
+    <message><source>AI: off</source><translation>ИИ: выкл</translation></message>
+    <message><source>AI assistants on this computer can work with the open design. Click for setup.</source><translation>ИИ-ассистенты на этом компьютере могут работать с открытой моделью. Нажмите, чтобы настроить.</translation></message>
+    <message><source>AI assistants cannot connect. Click to switch them on.</source><translation>ИИ-ассистенты не могут подключиться. Нажмите, чтобы включить.</translation></message>
+    <message><source>Another Niveleer window already serves AI assistants.</source><translation>ИИ-ассистентов уже обслуживает другое окно Niveleer.</translation></message>
+    <message><source>AI assistants cannot connect: %1</source><translation>ИИ-ассистенты не могут подключиться: %1</translation></message>
+    <message><source>A coding assistant (Claude Code, or any program that speaks MCP) can build and change the open design: it reads the timeline, applies edits, looks at pictures of the model and sees what you have selected. Each of its edits is one undo step named "AI: ...".</source><translation>ИИ-ассистент для программирования (Claude Code или любая программа с поддержкой MCP) может строить и менять открытую модель: он читает историю построения, вносит правки, смотрит на изображения модели и видит, что вы выделили. Каждая его правка — один шаг отмены с названием «AI: ...».</translation></message>
+    <message><source>Let AI assistants on this computer work with the open design</source><translation>Разрешить ИИ-ассистентам на этом компьютере работать с открытой моделью</translation></message>
+    <message><source>Listening. Nothing leaves this computer: the link is open only to your user account.</source><translation>Ожидает подключения. Ничего не покидает компьютер: канал доступен только вашей учётной записи.</translation></message>
+    <message><source>Switched off.</source><translation>Выключено.</translation></message>
+    <message><source>Copy</source><translation>Копировать</translation></message>
+    <message><source>Copied</source><translation>Скопировано</translation></message>
+    <message><source>Claude Code: run this once in a terminal to add Niveleer as a tool server:</source><translation>Claude Code: выполните один раз в терминале, чтобы подключить Niveleer как сервер инструментов:</translation></message>
+    <message><source>Other MCP programs: add this server to their settings:</source><translation>Другие программы с MCP: добавьте этот сервер в их настройки:</translation></message>
+    <message><source>Or teach Claude Code to use niveleer-cli directly (fewer tokens than MCP):</source><translation>Или научите Claude Code работать с niveleer-cli напрямую (меньше токенов, чем через MCP):</translation></message>
+    <message><source>Install the skill</source><translation>Установить навык</translation></message>
+    <message><source>Installed: %1</source><translation>Установлено: %1</translation></message>
+    <message><source>Cannot write %1</source><translation>Не удаётся записать %1</translation></message>
     <message><source>Commands</source><translation>Команды</translation></message>
     <message><source>History</source><translation>История</translation></message>
     <message><source>Create</source><translation>Создание</translation></message>
@@ -1001,6 +1022,29 @@ It is moved to the project's .trash folder.</source><translation>Удалить 
 </context>
 <context>
     <name>modeler::app::RenderPanel</name>
+    <message><source>Scene: the part at its true size</source><translation>Сцена: деталь в натуральную величину</translation></message>
+    <message><source>Studio</source><translation>Студия</translation></message>
+    <message><source>Studio: the model alone on a soft floor</source><translation>Студия: модель одна на мягком полу</translation></message>
+    <message><source>%1: the model hangs on the wall %2 mm above the floor, pressed with its back face to the wall</source><translation>%1: модель висит на стене в %2 мм от пола, прижата к стене задней гранью</translation></message>
+    <message><source>%1: the model stands on a table top %2 mm above the floor, at its true size</source><translation>%1: модель стоит на столешнице в %2 мм от пола, в натуральную величину</translation></message>
+    <message><source>Size references</source><translation>Предметы для масштаба</translation></message>
+    <message><source>Drag the sun around the model to turn the light; the camera looks from below</source><translation>Тяните солнце вокруг модели, чтобы повернуть свет; камера смотрит снизу</translation></message>
+    <message><source>Drag the sun around the model, or use the Turn slider. Seen from above: the camera is at the bottom, the shadow falls away from the sun.</source><translation>Тяните солнце вокруг модели или двигайте ползунок «Поворот». Вид сверху: камера внизу, тень падает в сторону от солнца.</translation></message>
+    <message><source>Edge lines in studio views</source><translation>Линии рёбер на студийных видах</translation></message>
+    <message><source>Render sets: thin dark outlines and sharp edges over the iso, front, top and back views, for an engineering look</source><translation>Наборы рендеров: тонкие тёмные контуры и острые рёбра поверх изометрии, вида спереди, сверху и сзади — инженерный вид</translation></message>
+    <message><source>A pencil, a mug, a ruler, a screwdriver or a wall switch at their true size beside the model, so the picture shows how big it is</source><translation>Карандаш, кружка, линейка, отвёртка или выключатель в натуральную величину рядом с моделью: по картинке видно, какого она размера</translation></message>
+    <message><source>Reset</source><translation>Сбросить</translation></message>
+    <message><source>Back to the side the model stands on by itself, not turned, in the middle</source><translation>Вернуть грань, на которой модель стоит сама, без поворота, посередине</translation></message>
+    <message><source>Turn the model where it stands (Shift+drag the model in the view does the same)</source><translation>Повернуть модель на месте (то же делает перетаскивание модели в виде с Shift)</translation></message>
+    <message><source>Turn model</source><translation>Поворот модели</translation></message>
+    <message><source>Click the flat face of the model that goes against the wall (Esc cancels)</source><translation>Щёлкните плоскую грань модели, которая прилегает к стене (Esc — отмена)</translation></message>
+    <message><source>Click the flat face of the model that goes down onto the table (Esc cancels)</source><translation>Щёлкните плоскую грань модели, которая ложится на стол (Esc — отмена)</translation></message>
+    <message><source>Pick Back Face</source><translation>Выбрать заднюю грань</translation></message>
+    <message><source>Pick Bottom Face</source><translation>Выбрать нижнюю грань</translation></message>
+    <message><source>Then click the flat face of the model that is pressed against the wall</source><translation>Затем щёлкните плоскую грань модели, прижатую к стене</translation></message>
+    <message><source>Then click the flat face of the model that stands on the table</source><translation>Затем щёлкните плоскую грань модели, на которой она стоит на столе</translation></message>
+    <message><source>Drag the model to move it on the wall, Shift+drag to turn it.</source><translation>Перетащите модель, чтобы сдвинуть её по стене; с Shift — повернуть.</translation></message>
+    <message><source>Drag the model to move it on the table, Shift+drag to turn it.</source><translation>Перетащите модель, чтобы сдвинуть её по столу; с Shift — повернуть.</translation></message>
     <message><source>Render</source><translation>Рендер</translation></message>
     <message><source>Done</source><translation>Готово</translation></message>
     <message><source>Back to modelling (Esc)</source><translation>Назад к моделированию (Esc)</translation></message>
@@ -1087,5 +1131,18 @@ It is moved to the project's .trash folder.</source><translation>Удалить 
     <message><source>Interface</source><translation>Интерфейс</translation></message>
     <message><source>Restore Defaults</source><translation>Сбросить по умолчанию</translation></message>
     <message><source>%1° (like a %2 mm lens)</source><translation>%1° (как объектив %2 мм)</translation></message>
+</context>
+<context>
+    <name>RenderScenes</name>
+    <message><source>Office desk</source><translation>Офисный стол</translation></message>
+    <message><source>Garage workbench</source><translation>Верстак в гараже</translation></message>
+    <message><source>Kitchen table</source><translation>Кухонный стол</translation></message>
+    <message><source>Living-room wall</source><translation>Стена в гостиной</translation></message>
+    <message><source>Garage wall</source><translation>Стена в гараже</translation></message>
+</context>
+<context>
+    <name>RenderSet</name>
+    <message><source>Print orientation</source><translation>Ориентация при печати</translation></message>
+    <message><source>Overhangs steeper than %1° from vertical</source><translation>Нависания круче %1° от вертикали</translation></message>
 </context>
 </TS>

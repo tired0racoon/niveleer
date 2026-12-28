@@ -11,7 +11,9 @@
 
 #include <gp_XYZ.hxx>
 
+#include <atomic>
 #include <functional>
+#include <memory>
 #include <map>
 #include <optional>
 #include <set>
@@ -19,13 +21,19 @@
 class QAction;
 class QActionGroup;
 class QTabWidget;
+class QDialog;
 class QDockWidget;
 class QLabel;
 class QListWidget;
 class QStackedWidget;
 class QTimer;
 class QToolBar;
+class QToolButton;
 class QTreeWidget;
+
+namespace modeler::assist {
+class LiveServer;
+}
 
 namespace modeler::app {
 
@@ -43,6 +51,9 @@ class MainWindow : public QMainWindow {
 public:
     // `modeler --render design.mdl picture.png [samples] [preset[:#colour]]`.
     int renderToFile(const QString& design, const QString& picture, int samples, const QString& material);
+    // `--render-set design outDir [scene] [frames] [material]`: publication pictures (render_set.h).
+    int renderSetToFiles(const QString& design, const QString& outDir, const QString& scene, int frames,
+                         const QString& material = {}, bool edgeLines = false);
     explicit MainWindow(QWidget* parent = nullptr);
     ~MainWindow() override;
 
@@ -337,7 +348,50 @@ public:
     bool runCustomizer(const QString& design);
 
 private:
+    // ----- AI assistants (main_window_assistant.cpp) -----
+    // The live link: niveleer-cli and MCP clients on this computer work with the
+    // open design; their edits are undo steps named "AI: ...".
+    void initAssistant();                       // from the constructor
+    void setAssistantEnabled(bool on);          // remembered in the settings
+    void stopAssistant();
+    void showAssistantDialog();
+    QDialog* createAssistantDialog();  // smoke test: shown without exec
+    std::string assistantRequest(const std::string& line);  // GUI thread
+    void smokeAssistant(SmokeKit& kit);
+    std::unique_ptr<assist::LiveServer> live_;
+    std::shared_ptr<std::atomic<bool>> liveStopping_ = std::make_shared<std::atomic<bool>>(false);
+    QString liveError_;
+    QToolButton* liveBadge_ = nullptr;
+    std::function<std::string(const std::string&)> makeLiveHandler();  // requests -> GUI thread
+    friend class AssistantWorkspace;
+
+    // ----- AI console (ai_console.cpp) -----
+    // Terminal tabs with coding assistants that start knowing Niveleer and
+    // work with this window (NIVELEER_LIVE).
+    void initAiConsole();                // from the constructor: dock, View menu, toolbar, actions
+    void showAiConsole();
+    QString selectionPromptText() const;  // "Selection: f1.b1|f1:zmax face (plane, +Z, ...). "
+    // The endpoint console sessions use: the shared one when this window serves
+    // it, else a private one for this window (started on demand).
+    QString consoleLiveEndpoint();
+    void smokeAiConsole(SmokeKit& kit);
+    class AiConsole* aiConsole_ = nullptr;
+    QDockWidget* aiConsoleDock_ = nullptr;
+    std::unique_ptr<assist::LiveServer> consoleLive_;
     // ----- end [U3b] -----
+
+    // ----- Publishing (main_window_publish.cpp, publish_panel.cpp) -----
+    void initPublish();                 // from the constructor: the panel, its dock, menu and toolbar entries
+    void showPublishPanel();
+    void publishRefreshed();            // end of refresh(): the panel follows the document
+    // After an import: "where is this part from?" (skippable, remembered).
+    void askProvenance(const QString& path, const std::vector<std::string>& featureIds,
+                       const std::vector<std::string>& names);
+    void smokePublish(SmokeKit& kit);
+    class PublishPanel* publish_ = nullptr;
+    QDockWidget* publishDock_ = nullptr;
+    friend class PublishPanel;
+    // ----- end publishing -----
 };
 
 }  // namespace modeler::app

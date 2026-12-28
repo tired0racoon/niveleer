@@ -82,6 +82,11 @@ level. A CAD model should stay just as exact, whatever you change in it.
   PLY and glTF. A plugin manager switches plugins on and off while the app runs.
 - Tabbed toolbar with captioned groups, command search (Ctrl+K), light and dark themes.
 - English and Russian interface; settings for the field of view, mouse feel, language and theme.
+- AI assistants (Claude Code or any MCP client) can build and change designs, also in the open
+  window, where each edit is an undo step and the assistant sees your selection ([docs/ai.md](docs/ai.md)).
+- Publishing packages for model catalogues: files, pictures, ready-to-paste listing text, print card,
+  parts list and a licence check for borrowed parts; File > Publish prepares it all, renders the pictures and opens
+  an upload helper with Copy buttons and files to drag onto the site's form ([docs/publishing.md](docs/publishing.md)).
 
 <p align="center">
   <img src="examples/teapot3/teapot3-textured-render.jpg" alt="Copper teapot with hammered and knurled textures, rendered" width="420">
@@ -171,6 +176,20 @@ it and choose *Open* (or allow it in *System Settings > Privacy & Security*).
 | Save a version / render | Ctrl+S / Ctrl+R |
 | Settings | Ctrl+, |
 
+## AI assistants
+
+Open **Settings → AI Assistant…** and click **Install the skill** (Claude Code) or copy the MCP
+command. Then ask the assistant for a part, or select edges and ask it to round them. It edits the
+open design as undoable steps, checks its work with pictures and never opens a network port.
+Or skip the setup: **View → AI Console** runs Claude Code, Codex or opencode in a tab inside the
+window, already set up for the open design; **Ask About Selection** pastes what you picked.
+Details and the edit format: [docs/ai.md](docs/ai.md).
+
+```sh
+niveleer-cli apply live '{"ops":[{"op":"add","type":"box","params":{"width":"40 mm"}}]}'
+niveleer-cli render live view.png --options '{"view":"sheet"}'
+```
+
 ## Command-line tool
 
 ```powershell
@@ -201,6 +220,7 @@ They show what Niveleer can do and serve as a benchmark.
 | `libs/kernel` | Geometry on top of Open CASCADE |
 | `libs/sketch` | Sketch geometry and constraint solver |
 | `libs/features` | Built-in modelling features |
+| `libs/assist` | AI assistance: feature catalogue, batch edits, reports, pictures, MCP, live link |
 | `libs/io` | `.mdl` file format and projects |
 | `libs/print` | Print layout, profiles, 3MF and STL ZIP export, slicers |
 | `libs/analysis` | Print checks and repair features |
@@ -213,7 +233,7 @@ They show what Niveleer can do and serve as a benchmark.
 | `tools/cli` | `niveleer-cli` |
 | `packaging/` | Install rules and the Windows installer script |
 | `tests/` | Unit, geometry and regression tests |
-| `docs/` | [Architecture](docs/architecture.md), [roadmap](docs/ROADMAP.md), [brand](docs/branding.md), [legal policy](docs/LEGAL.md) |
+| `docs/` | [Architecture](docs/architecture.md), [roadmap](docs/ROADMAP.md), [brand](docs/branding.md), [legal policy](docs/LEGAL.md), [AI assistants](docs/ai.md) |
 
 ## Contributing
 
