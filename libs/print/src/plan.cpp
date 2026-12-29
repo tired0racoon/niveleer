@@ -15,13 +15,9 @@ namespace fs = std::filesystem;
 
 namespace {
 
-std::string renderColor(const core::Json& render, const std::string& bodyId) {
-    if (!render.is_object() || !render.contains("materials") || !render["materials"].is_object()) return {};
-    const auto& mats = render["materials"];
-    if (!mats.contains(bodyId) || !mats[bodyId].is_object()) return {};
-    const auto& m = mats[bodyId];
-    if (!m.contains("color") || !m["color"].is_string()) return {};
-    const auto c = util::parseColor(m["color"].get<std::string>());
+std::string modelColor(const core::Json& colors, const std::string& bodyId) {
+    if (!colors.is_object() || !colors.contains(bodyId) || !colors[bodyId].is_string()) return {};
+    const auto c = util::parseColor(colors[bodyId].get<std::string>());
     return c ? util::formatColor(*c) : std::string();
 }
 
@@ -89,7 +85,7 @@ Matrix4 inverseRigid(const Matrix4& m) {
 }
 
 PrintPlan buildPlan(const std::vector<kernel::Body>& bodies, const PrintLayout& layoutIn, const ProfileLibrary& profiles,
-                    const PlanOptions& options, const core::Json& render) {
+                    const PlanOptions& options, const core::Json& colors) {
     PrintPlan plan;
     plan.layout = layoutIn;
     plan.printer = profiles.printerOrDefault(layoutIn.printerId);
@@ -123,7 +119,7 @@ PrintPlan buildPlan(const std::vector<kernel::Body>& bodies, const PrintLayout& 
         pb.rest = pl.rest;
         pb.plate = pl.plate;
         pb.color = !pl.color.empty() && util::parseColor(pl.color) ? util::formatColor(*util::parseColor(pl.color))
-                                                                    : renderColor(render, pl.bodyId);
+                                                                    : modelColor(colors, pl.bodyId);
         if (pb.color.empty()) pb.color = plan.material.color;
         pb.solid = hasVolume(*bit);
         if (!pb.solid) {
@@ -280,7 +276,7 @@ PrintPlan buildPlan(const std::vector<kernel::Body>& bodies, const PrintLayout& 
 
 PrintPlan planDocument(const features::Model& model, const ProfileLibrary& profiles, const PlanOptions& options) {
     const core::Document& doc = model.document();
-    return buildPlan(model.bodies(), readLayout(doc), profiles, options, doc.extra("render"));
+    return buildPlan(model.bodies(), readLayout(doc), profiles, options, doc.extra("colors"));
 }
 
 // ----- Exports -----

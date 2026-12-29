@@ -74,10 +74,10 @@ struct PrintPlan {
     std::vector<const PlannedBody*> onPlate(int plate) const;  // placed, included parts
 };
 
-// Builds the plan. `render` is the document's "render" extras (body colours
-// in render.materials[bodyId].color); colours fall back to the material.
+// Builds the plan. `colors` is the document's "colors" extra (body id ->
+// "#rrggbb"); bodies without a colour take the material's.
 PrintPlan buildPlan(const std::vector<kernel::Body>& bodies, const PrintLayout& layout, const ProfileLibrary& profiles,
-                    const PlanOptions& options = {}, const core::Json& render = {});
+                    const PlanOptions& options = {}, const core::Json& colors = {});
 // Reads the layout and colours from the model's document. The caller stores
 // plan.layout back with writeLayout() when it wants to keep new places.
 PrintPlan planDocument(const features::Model& model, const ProfileLibrary& profiles, const PlanOptions& options = {});

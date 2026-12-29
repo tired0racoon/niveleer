@@ -66,40 +66,21 @@ std::string bodyLook(const std::string& key, const Json& op, const std::vector<s
     if (key == "color") {
         std::optional<mesh::Rgba> color;
         if (!v.is_null()) color = mesh::parseColor(colorText(v));
-        for (const auto& b : bodies) {
-            // A render material that took the body's colour follows its new one.
-            const Json m = materialsOf(objectExtra(doc, "render")).value(b, Json::object());
-            const auto old = mesh::bodyColor(objectExtra(doc, mesh::kColorsExtra), b);
-            if (color && old && m.is_object() && m.contains("color") && m["color"] == mesh::formatColor(*old)) {
-                Json next = m;
-                next["color"] = mesh::formatColor(*color);
-                setMaterial(doc, b, next);
-            }
-            mesh::setBodyColor(doc, b, color);
-        }
+        for (const auto& b : bodies) mesh::setBodyColor(doc, b, color);
         return color ? "colour" : "clear the colour of";
     }
-    // material: "steel" or {"preset": "steel", "color": "#rrggbb"}
+    // material: "steel" or {"preset": "steel"}
     if (v.is_null()) {
         for (const auto& b : bodies) setMaterial(doc, b, nullptr);
         return "clear the material of";
     }
     const Json given = v.is_string() ? Json{{"preset", v}} : v;
-    if (!given.is_object()) throw std::runtime_error("\"material\" is a name or {\"preset\": name, \"color\": \"#rrggbb\"}; names: " + joined(renderMaterials()));
-    checkKeys(given, "\"material\"", {"preset", "color"});
-    const Json materials = materialsOf(objectExtra(doc, "render"));
-    for (const auto& b : bodies) {
-        Json m = Json::object();
-        const Json old = materials.value(b, Json::object());
-        if (given.contains("preset")) m["preset"] = oneOf("material", textIn(given, "preset"), renderMaterials());
-        else m["preset"] = old.is_object() && old.contains("preset") ? old["preset"] : Json("plastic");
-        if (given.contains("color")) {
-            if (!given["color"].is_null()) m["color"] = colorText(given["color"]);
-        } else if (op.contains("color") && !op["color"].is_null()) {
-            m["color"] = colorText(op["color"]);  // the body's new colour goes for both
-        }
-        setMaterial(doc, b, m);
-    }
+    if (!given.is_object()) throw std::runtime_error("\"material\" is a name; names: " + joined(renderMaterials()));
+    if (given.contains("color"))
+        throw std::runtime_error("A material has no colour of its own: give \"color\" beside \"material\"; pictures take the body's colour (metals keep theirs)");
+    checkKeys(given, "\"material\"", {"preset"});
+    const Json m{{"preset", oneOf("material", textIn(given, "preset"), renderMaterials())}};
+    for (const auto& b : bodies) setMaterial(doc, b, m);
     return "set the material of";
 }
 

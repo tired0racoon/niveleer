@@ -9,6 +9,7 @@
 #include <QMainWindow>
 #include <QPointer>
 
+#include <gp_Trsf.hxx>
 #include <gp_XYZ.hxx>
 
 #include <atomic>
@@ -52,11 +53,13 @@ class SketchPanel;
 class Viewport;
 struct PickedItem;
 struct SmokeKit;
+struct PreviewLook;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
     // `modeler --render design.mdl picture.png [samples] [preset[:#colour]]`.
+    void dressAllBodies(const QString& material);
     int renderToFile(const QString& design, const QString& picture, int samples, const QString& material);
     // `--render-set design outDir [scene] [frames] [material]`: publication pictures (render_set.h).
     int renderSetToFiles(const QString& design, const QString& outDir, const QString& scene, int frames,
@@ -204,6 +207,7 @@ private:
         QString error;
         std::vector<kernel::Body> bodies;
         std::optional<kernel::Frame> plane;  // a plane command: where the plane lands
+        std::string featureId;
     };
     // Evaluates `params` for a feature on a scratch copy of the document.
     Trial runTrial(const std::string& featureId, const std::string& type, const core::Json& params) const;
@@ -219,13 +223,42 @@ private:
     // Drag handles in the viewport for the lengths of the active command.
     void updateHandles();
     void showPointMarker(const std::optional<gp_XYZ>& at);  // the point of a point command, while it runs
-    void showPlanePreview(const std::optional<kernel::Frame>& f);  // the plane of a plane command, while it runs
+    // The plane of a plane command, or the one that cuts, while it runs; size 0: about the model's.
+    void showPlanePreview(const std::optional<kernel::Frame>& f, double size = 0);
+    // main_window_preview.cpp: what a running command shows besides its arrows.
+    void showCommandGuides(const core::Json& params);  // cutting and mirror planes, axes
+    PreviewLook previewLook(const core::Json& params, const std::string& featureId) const;
+    void centreCutOnTarget();        // Split: the plane goes into a body picked later
+    bool planeMissesTarget(const core::Json& params) const;
+    std::string onlyBody() const;    // the id of the visible body when there is exactly one
+    void smokePreviews(SmokeKit& kit);
     std::optional<kernel::Frame> cmdPlane_;
     std::optional<double> evalLength(const std::string& text) const;
     std::optional<double> evalNumber(const std::string& text) const;
     std::optional<double> evalAngleDeg(const std::string& text) const;  // degrees
     // Centre of the bounding box of bodies and half its diagonal.
-    std::optional<std::pair<gp_XYZ, double>> bodiesCentre(const std::vector<std::string>& ids) const;
+    std::optional<std::pair<gp_XYZ, double>> bodiesCentre(const std::vector<std::string>& ids,
+                                                           const features::ModelState* in = nullptr) const;
+    // Move, while it runs (main_window_handles.cpp).
+    struct MoveState {
+        std::optional<gp_Trsf> previewAt;   // where the bodies of the preview were made
+        gp_Trsf sketchesAt;                 // where the shown sketches already are (editing a move)
+        std::vector<std::string> sketches;  // the sketches that go along
+        std::string bodies;                 // the picked bodies the turn centre was placed for
+        core::Json pivot;                   // ... and that centre
+        std::string plane;                  // the square, or the plane of a pulled body, while it drags
+        std::string turnKey;                // the arc that drags; the turn when it was grabbed, in degrees
+        gp_XYZ turnAxis;
+        double turnAngle = 0, turnFrom = 0, turnNow = 0;
+    } move_;
+    std::optional<gp_Trsf> moveTransform(const core::Json& params) const;
+    std::vector<std::string> sketchesOfBodies(const std::vector<std::string>& bodies) const;
+    void addMovedSketches(core::Json& params);  // fills params["sketches"]
+    void centreTurnOnBodies();                  // the turn centre follows bodies picked later
+    void movePreviewed(const core::Json& params);
+    void dragMove();                            // a step of the mouse: shifts the preview, computes nothing
+    void turnBodies(const std::string& key, double degrees);
+    void showMovePlane();
     // Writes a dragged handle value into its panel field.
     void applyHandleValue(const std::string& key, double value);
     std::map<std::string, std::function<void(double)>> handleSetters_;
@@ -282,6 +315,7 @@ private:
         std::string type;
         std::string featureId;  // empty when creating
         QString label;
+        std::string cutTarget;  // Split: the body the plane was placed for
     } cmd_;
     bool syncingSelection_ = false;
     struct SketchSession {

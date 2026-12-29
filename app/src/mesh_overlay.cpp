@@ -8,8 +8,10 @@
 #include <Prs3d_Presentation.hxx>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iterator>
+#include <map>
 #include <utility>
 
 namespace modeler::app {
@@ -44,9 +46,25 @@ void MeshOverlay::Compute(const occ::handle<PrsMgr_PresentationManager>&, const 
             tris->SetVertexColor(v, c[0] / 255.0, c[1] / 255.0, c[2] / 255.0);
         }
     }
-    for (std::size_t t = 0; t + 2 < mesh_.indices.size(); t += 3)
-        tris->AddEdges(static_cast<int>(mesh_.indices[t] + 1), static_cast<int>(mesh_.indices[t + 1] + 1),
-                       static_cast<int>(mesh_.indices[t + 2] + 1));
+    const auto addTriangle = [&](Graphic3d_ArrayOfTriangles& to, std::size_t t) {
+        to.AddEdges(static_cast<int>(mesh_.indices[t] + 1), static_cast<int>(mesh_.indices[t + 1] + 1),
+                    static_cast<int>(mesh_.indices[t + 2] + 1));
+    };
+
+    // Triangles of faces with a colour of their own, by that colour: in a render each needs its own material.
+    std::map<std::array<std::uint8_t, 3>, std::vector<std::size_t>> tintedParts;
+    const bool split = surface_ && tinted_ && mesh_.colors.size() == mesh_.positions.size();
+    bool rest = false;
+    for (std::size_t t = 0; t + 2 < mesh_.indices.size(); t += 3) {
+        const std::uint32_t v = mesh_.indices[t];
+        if (split && !mesh_.plain.count(v)) {
+            const std::uint8_t* c = &mesh_.colors[3 * static_cast<std::size_t>(v)];
+            tintedParts[{c[0], c[1], c[2]}].push_back(t);
+        } else {
+            addTriangle(*tris, t);
+            rest = true;
+        }
+    }
 
     Graphic3d_MaterialAspect material(Graphic3d_NameOfMaterial_Plastified);
     material.SetColor(color_);
@@ -67,9 +85,41 @@ void MeshOverlay::Compute(const occ::handle<PrsMgr_PresentationManager>&, const 
     if (onTop_) aspect->SetPolygonOffsets(Aspect_POM_Fill, -1.0f, -4.0f);
     if (!normals || (!lit_ && !surface_)) aspect->SetShadingModel(Graphic3d_TypeOfShadingModel_Unlit);
 
-    occ::handle<Graphic3d_Group> group = prs->NewGroup();
-    group->SetGroupPrimitivesAspect(aspect);
-    group->AddPrimitiveArray(tris);
+    if (rest) {
+        occ::handle<Graphic3d_Group> group = prs->NewGroup();
+        group->SetGroupPrimitivesAspect(aspect);
+        group->AddPrimitiveArray(tris);
+    }
+    for (const auto& [c, triangles] : tintedParts) {
+        // Its own compact copy of the vertices it uses.
+        std::map<std::uint32_t, int> index;
+        occ::handle<Graphic3d_ArrayOfTriangles> part = new Graphic3d_ArrayOfTriangles(
+            static_cast<int>(3 * triangles.size()), static_cast<int>(3 * triangles.size()),
+            static_cast<Graphic3d_ArrayFlags>(flags));
+        for (const std::size_t t : triangles)
+            for (std::size_t k = 0; k < 3; ++k) {
+                const std::uint32_t v = mesh_.indices[t + k];
+                auto [at, fresh] = index.try_emplace(v, 0);
+                if (fresh) {
+                    const float* p = &mesh_.positions[3 * static_cast<std::size_t>(v)];
+                    at->second = part->AddVertex(p[0], p[1], p[2]);
+                    if (normals) {
+                        const float* n = &mesh_.normals[3 * static_cast<std::size_t>(v)];
+                        part->SetVertexNormal(at->second, n[0], n[1], n[2]);
+                    }
+                }
+                part->AddEdge(at->second);
+            }
+        const Graphic3d_MaterialAspect own =
+            tinted_(Quantity_Color(c[0] / 255.0, c[1] / 255.0, c[2] / 255.0, Quantity_TOC_sRGB));
+        occ::handle<Graphic3d_AspectFillArea3d> ownAspect = new Graphic3d_AspectFillArea3d(*aspect);
+        ownAspect->SetInteriorColor(own.Color());
+        ownAspect->SetFrontMaterial(own);
+        ownAspect->SetBackMaterial(own);
+        occ::handle<Graphic3d_Group> group = prs->NewGroup();
+        group->SetGroupPrimitivesAspect(ownAspect);
+        group->AddPrimitiveArray(part);
+    }
 }
 
 QColor heatColor(double t) {

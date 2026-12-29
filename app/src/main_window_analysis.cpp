@@ -124,6 +124,7 @@ OverlayMesh texturedPart(const mesh::TriMesh& m, const std::set<std::string>& fa
                 out.positions.push_back(static_cast<float>(m.positions[v].y));
                 out.positions.push_back(static_cast<float>(m.positions[v].z));
                 normals.push_back({});
+                if (!faceColor[static_cast<std::size_t>(f)]) out.plain.insert(static_cast<std::uint32_t>(remap[v]));
                 colorsOut.push_back(faceColor[static_cast<std::size_t>(f)].value_or(mesh::Rgba{189, 199, 214, 255}));
             }
             normals[static_cast<std::size_t>(remap[v])] += n;
@@ -516,18 +517,18 @@ void AnalysisTools::runCheckNow() {
     if (!layoutJson.is_null())
         for (const auto& b : w_->model_.bodies())
             if (!b.shape.IsNull()) copies.push_back(kernel::detachedCopy(b));
-    const Json render = w_->doc_.extra("render");
+    const Json colors = w_->doc_.extra(mesh::kColorsExtra);
     const std::string key = stateKey_;
     const print::ProfileLibrary library = profiles();  // a copy for the worker
     panel_->setThresholds({eff.printer, eff.settings.nozzle, eff.settings.overhangAngle, eff.settings.minWall,
                            eff.profileNozzle, eff.profileOverhang, eff.profileMinWall, eff.nozzleSet, eff.overhangSet,
                            eff.minWallSet});
-    checker_->submit([this, request = std::move(request), copies = std::move(copies), layoutJson, render, key,
+    checker_->submit([this, request = std::move(request), copies = std::move(copies), layoutJson, colors, key,
                       library]() mutable -> std::function<void()> {
         try {
             if (!copies.empty()) {
                 const print::PrintPlan plan =
-                    print::buildPlan(copies, print::layoutFromJson(layoutJson), library, {}, render);
+                    print::buildPlan(copies, print::layoutFromJson(layoutJson), library, {}, colors);
                 for (auto& b : request.bodies)
                     if (const print::PlannedBody* pb = plan.find(b.body.id); pb && pb->solid && !pb->excluded)
                         b.placement = pb->transform;

@@ -26,6 +26,9 @@
 #include <Graphic3d_PBRMaterial.hxx>
 #include <Graphic3d_TextureEnv.hxx>
 #include <Image_PixMap.hxx>
+#include <OpenGl_Context.hxx>
+#include <OpenGl_GlCore11Fwd.hxx>
+#include <OpenGl_GraphicDriver.hxx>
 #include <V3d_AmbientLight.hxx>
 #include <V3d_DirectionalLight.hxx>
 #include <V3d_Viewer.hxx>
@@ -47,6 +50,9 @@
 #include <GProp_GProps.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <Poly_Triangulation.hxx>
+#include <AIS_ColoredDrawer.hxx>
+#include <AIS_ColoredShape.hxx>
+#include <Prs3d_ShadingAspect.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <NCollection_IndexedMap.hxx>
@@ -108,6 +114,11 @@ Graphic3d_MaterialAspect toMaterial(const Viewport::SurfaceLook& s) {
     m.SetBSDF(b);
     if (s.transmission > 0.5f) m.SetTransparency(0.85f);  // rasterised fallback
     return m;
+}
+
+Viewport::SurfaceLook tinted(Viewport::SurfaceLook s, const Quantity_Color& c) {
+    s.color[0] = float(c.Red()), s.color[1] = float(c.Green()), s.color[2] = float(c.Blue());  // linear
+    return s;
 }
 
 // Equirectangular environment in linear HDR values, laid out the way OCCT's
@@ -213,10 +224,8 @@ float Viewport::renderPartLuminance() const {
     // Linear luminance of the parts' colours, weighted by nothing: the average body.
     double sum = 0;
     int n = 0;
-    const SurfaceLook plastic;
     for (const auto& s : shown_) {
-        auto it = render_.surfaces.find(s.body.id);
-        const SurfaceLook& l = it != render_.surfaces.end() ? it->second : plastic;
+        const SurfaceLook l = renderSurface(s.body.id);
         const double y = 0.2126 * l.color[0] + 0.7152 * l.color[1] + 0.0722 * l.color[2];
         sum += l.metallic > 0.5f ? std::min(y, 0.5) : (l.transmission > 0.5f ? 0.5 : y);
         ++n;
@@ -228,6 +237,7 @@ void Viewport::setRenderMode(bool on) {
     if (!view_) initViewer();
     if (on == render_.on) return;
     render_.on = on;
+    setMonitorSync(!on);
     // The navigator goes to the screen overlay while rendering: drawn after the
     // path traced picture and its tone mapping, it keeps its colours.
     for (auto& b : navBalls_) context_->SetZLayer(b.ais, on ? Graphic3d_ZLayerId_TopOSD : Graphic3d_ZLayerId_Topmost);
@@ -403,14 +413,35 @@ void Viewport::applyRenderLook() {
                                    Quantity_Color(0.80, 0.80, 0.81, Quantity_TOC_sRGB), Aspect_GradientFillMethod_Vertical);
 }
 
+Viewport::SurfaceLook Viewport::renderSurface(const std::string& bodyId, const std::string& face) const {
+    SurfaceLook look;
+    look.tintable = true;  // the default plastic
+    if (auto it = render_.surfaces.find(bodyId); it != render_.surfaces.end()) look = it->second;
+    const auto model = looks_.find(bodyId);
+    if (!look.tintable || model == looks_.end()) return look;
+    const auto own = model->second.faceColors.find(face);
+    if (own != model->second.faceColors.end()) return tinted(look, own->second);
+    return model->second.hasColor ? tinted(look, model->second.color) : look;
+}
+
 void Viewport::applySurfaces() {
-    const SurfaceLook plastic;
     for (auto& s : shown_) {
-        auto it = render_.surfaces.find(s.body.id);
-        const SurfaceLook& look = it != render_.surfaces.end() ? it->second : plastic;
+        const SurfaceLook look = renderSurface(s.body.id);
         s.ais->Attributes()->SetFaceBoundaryDraw(false);
         s.ais->SetMaterial(toMaterial(look));
         s.ais->SetTransparency(look.transmission > 0.5f ? 0.85 : 0.0);
+        const auto model = looks_.find(s.body.id);
+        if (auto cs = occ::handle<AIS_ColoredShape>::DownCast(s.ais); !cs.IsNull() && model != looks_.end())
+            for (TopExp_Explorer ex(s.body.shape, TopAbs_FACE); ex.More(); ex.Next()) {
+                const std::string name = kernel::nameOf(s.body, ex.Current());
+                if (!model->second.hasColor && !model->second.faceColors.count(name)) continue;
+                // Such a face draws with an aspect of its own (applyBodyLooks).
+                const SurfaceLook own = renderSurface(s.body.id, name);
+                const auto drawer = cs->CustomAspects(ex.Current());
+                drawer->SetupOwnShadingAspect();
+                drawer->ShadingAspect()->SetMaterial(toMaterial(own));
+                drawer->ShadingAspect()->SetColor(Quantity_Color(own.color[0], own.color[1], own.color[2], Quantity_TOC_RGB));
+            }
         context_->Redisplay(s.ais, false);
     }
     applyDecorationSurfaces();
@@ -420,17 +451,18 @@ void Viewport::applyDecorationSurfaces() {
     if (!context_) return;
     auto layer = decorations_.find("texture");
     if (layer == decorations_.end()) return;
-    const SurfaceLook plastic;
     for (auto& [bodyId, list] : layer->second) {
         std::optional<Graphic3d_MaterialAspect> material;
+        MeshOverlay::Tinted faces;
         if (render_.on) {
-            auto it = render_.surfaces.find(bodyId);
-            material = toMaterial(it != render_.surfaces.end() ? it->second : plastic);
+            const SurfaceLook look = renderSurface(bodyId);
+            material = toMaterial(look);
+            if (look.tintable) faces = [look](const Quantity_Color& c) { return toMaterial(tinted(look, c)); };
         }
         for (auto& o : list) {
             auto mesh = occ::handle<MeshOverlay>::DownCast(o);
             if (mesh.IsNull() || (!material && !mesh->hasSurfaceMaterial())) continue;
-            mesh->setSurfaceMaterial(material);
+            mesh->setSurfaceMaterial(material, faces);
             if (context_->IsDisplayed(mesh)) context_->Redisplay(mesh, false);
         }
     }
@@ -451,11 +483,11 @@ void Viewport::restoreSurfaces() {
     // Fresh presentations with the modelling look (colour, edges, selection modes).
     for (auto& s : shown_) {
         context_->Remove(s.ais, false);
-        s.ais = makeBodyPresentation(s.body.shape, false);
+        s.ais = makeBodyPresentation(s.body.shape);
         context_->Display(s.ais, wireframe_ ? AIS_WireFrame : AIS_Shaded, 0, false);
         applySelectionMode(s.ais);
     }
-    for (auto& [id, s] : erasedBodies_) s.ais = makeBodyPresentation(s.body.shape, false);
+    for (auto& [id, s] : erasedBodies_) s.ais = makeBodyPresentation(s.body.shape);
     applyBodyLooks();  // fresh presentations: hide the textured faces again
     applyDecorationSurfaces();
 }
@@ -543,6 +575,18 @@ void Viewport::renderKick() {
     if (render_.timer && !render_.timer->isActive() && render_.frames < render_.look.maxFrames) render_.timer->start();
 }
 
+void Viewport::setMonitorSync(bool on) {
+    const auto driver = occ::down_cast<OpenGl_GraphicDriver>(viewer_->Driver());
+    if (!driver.IsNull()) driver->ChangeOptions().swapInterval = on ? 1 : 0;  // the window takes it at its next redraw
+}
+
+void Viewport::finishDrawing() {
+    const auto driver = occ::down_cast<OpenGl_GraphicDriver>(viewer_->Driver());
+    if (driver.IsNull()) return;
+    const occ::handle<OpenGl_Context>& gl = driver->GetSharedContext(true);
+    if (!gl.IsNull() && gl->core11fwd) gl->core11fwd->glFinish();
+}
+
 void Viewport::renderTick() {
     if (!render_.on || !view_) return;
     const auto key = renderCameraKey();
@@ -555,10 +599,19 @@ void Viewport::renderTick() {
         emit renderProgress(render_.frames, render_.look.maxFrames);
         return;
     }
-    ++render_.frames;
+    // As many passes as the graphics card manages in a short slice, then back to the
+    // window's events, so orbiting and the panel stay quick. Each pass is waited for:
+    // otherwise the driver queues them up and the view lags behind the mouse.
+    constexpr qint64 kSliceMs = 12;
+    QElapsedTimer slice;
+    slice.start();
     try {
-        view_->Invalidate();
-        view_->Redraw();
+        do {
+            ++render_.frames;
+            view_->Invalidate();
+            view_->Redraw();
+            finishDrawing();
+        } while (render_.frames < render_.look.maxFrames && slice.elapsed() < kSliceMs);
     } catch (const Standard_Failure& e) {
         // A degenerate camera step (extreme zoom): skip this pass instead of
         // raising an error box for every frame; the next camera move fixes it.
@@ -568,8 +621,10 @@ void Viewport::renderTick() {
         return;
     }
     render_.failed = false;
-    if (render_.frames % 8 == 0 || render_.frames == render_.look.maxFrames)
+    if (render_.frames >= render_.look.maxFrames || !render_.sinceProgress.isValid() || render_.sinceProgress.elapsed() >= 100) {
+        render_.sinceProgress.start();
         emit renderProgress(render_.frames, render_.look.maxFrames);
+    }
 }
 
 QImage Viewport::renderImage(int width, int height, int frames, const std::function<bool(int)>& progress) {

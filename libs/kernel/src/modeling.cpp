@@ -46,6 +46,7 @@
 #include <TopoDS_Solid.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Ax1.hxx>
+#include <TopLoc_Location.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Pln.hxx>
 
@@ -652,6 +653,14 @@ Body splitFaces(const Body& body, const std::vector<std::string>& faceNames, con
 
 Body transformed(const Body& body, const gp_Trsf& trsf) {
     return guarded("Transform", [&] {
+        // Moved or turned only: the same geometry (and its triangles) at another
+        // place. Copying it took most of the time of a move, and the copy had to
+        // be meshed again.
+        if (!trsf.IsNegative() && std::abs(trsf.ScaleFactor() - 1.0) < 1e-12) {
+            Body b = body;
+            b.shape = body.shape.Moved(TopLoc_Location(trsf));
+            return b;
+        }
         BRepBuilderAPI_Transform mk(body.shape, trsf, true);
         TopoDS_Shape result = mk.Shape();
         std::vector<NamedInput> inputs{{&body.shape, &body.faceNames}};

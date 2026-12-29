@@ -8,6 +8,7 @@
 #include "panel_kit.h"
 #include "theme.h"
 
+#include <QSignalBlocker>
 #include <QAbstractSpinBox>
 #include <QApplication>
 #include <QButtonGroup>
@@ -285,6 +286,25 @@ QWidget* CommandPanel::makeVectorEditor(const std::string& key, const std::array
         grid->addWidget(e, i, 1);
         edits.push_back(e);
     }
+    static const std::set<std::string> directions = {"normal", "direction", "direction2", "pull", "axis"};
+    if (!optional && !genericMode() && directions.count(key))
+        // A direction along a world axis is one click; a second click turns it round.
+        for (int i = 0; i < 3; ++i) {
+            auto* b = new QToolButton(host);
+            b->setText(axes[i]);
+            b->setObjectName(QString("along-%1-%2").arg(QString::fromStdString(key), axes[i]));
+            b->setToolTip(tr("Along the %1 axis; click again for the opposite direction").arg(axes[i]));
+            connect(b, &QToolButton::clicked, this, [this, edits, i] {
+                bool already = true;
+                for (int k = 0; k < 3; ++k) already = already && edits[static_cast<std::size_t>(k)]->text().trimmed() == (k == i ? "1" : "0");
+                for (int k = 0; k < 3; ++k) {
+                    const QSignalBlocker quiet(edits[static_cast<std::size_t>(k)]);
+                    edits[static_cast<std::size_t>(k)]->setText(k != i ? "0" : already ? "-1" : "1");
+                }
+                emit paramsChanged();
+            });
+            grid->addWidget(b, i, 2);
+        }
     if (optional) {
         auto* reset = new QToolButton(host);
         reset->setText(QString::fromUtf8("×"));

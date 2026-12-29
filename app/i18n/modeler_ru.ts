@@ -3,6 +3,7 @@
 <TS version="2.1" language="ru_RU">
 <context>
     <name>modeler::app::MainWindow</name>
+    <message><source>The plane does not go through the body: pull the arrow into it</source><translation>Плоскость не проходит через тело: потяните стрелку внутрь него</translation></message>
     <message><source>Start by creating a body:
 Box, Cylinder or Sphere</source><translation>Начните с создания тела:
 Куб, Цилиндр или Сфера</translation></message>
@@ -389,7 +390,7 @@ Checkbox: show or hide</source><translation>Профилей: %1
     <message><source>Pull the arrows in the view to change the radius and the height, or type them below. The center is the middle of the base.</source><translation>Потяните стрелки в окне модели, чтобы изменить радиус и высоту, или введите их ниже. Центр — середина основания.</translation></message>
     <message><source>Pull the arrow in the view to change the radius, or type it below.</source><translation>Потяните стрелку в окне модели, чтобы изменить радиус, или введите его ниже.</translation></message>
     <message><source>Click the target body, then the tool bodies (Ctrl+click to add more). Choose how they combine.</source><translation>Щёлкните целевое тело, затем тела-инструменты (Ctrl+щелчок — добавить). Выберите способ комбинирования.</translation></message>
-    <message><source>Click the body to split. It is cut by the plane below, or by the surfaces of a tool body.</source><translation>Щёлкните тело, которое нужно разделить. Оно разрезается плоскостью, заданной ниже, или поверхностями тела-инструмента.</translation></message>
+    <message><source>Click the body to split, then pull the arrow to move the plane that cuts it. X, Y, Z beside the normal turn the plane.</source><translation>Щёлкните тело, которое нужно разделить, затем тяните стрелку, чтобы сдвинуть секущую плоскость. Кнопки X, Y, Z рядом с нормалью поворачивают плоскость.</translation></message>
     <message><source>Click the edges to round (Ctrl+click to add more), then set the radius.</source><translation>Щёлкните рёбра для скругления (Ctrl+щелчок — добавить), затем задайте радиус.</translation></message>
     <message><source>Click the edges to bevel (Ctrl+click to add more), then set the distance.</source><translation>Щёлкните рёбра для фаски (Ctrl+щелчок — добавить), затем задайте расстояние.</translation></message>
     <message><source>Click a plane to sketch on: one of the coloured origin planes, a construction plane or a flat face of a body. Or use the XY / XZ / YZ buttons.</source><translation>Щёлкните плоскость для эскиза: одну из цветных исходных плоскостей, вспомогательную плоскость или плоскую грань тела. Или нажмите XY / XZ / YZ.</translation></message>
@@ -400,7 +401,7 @@ Checkbox: show or hide</source><translation>Профилей: %1
     <message><source>Click the faces to remove (open), then set the wall thickness. Without faces the body gets a closed hollow inside.</source><translation>Щёлкните удаляемые (открытые) грани и задайте толщину стенки. Без граней внутри тела будет замкнутая полость.</translation></message>
     <message><source>Click the faces to tilt. They turn by the angle around the hinge plane through the hinge point, across the pull direction.</source><translation>Щёлкните наклоняемые грани. Они повернутся на угол вокруг плоскости шарнира через точку шарнира, поперёк направления извлечения.</translation></message>
     <message><source>Select a flat face before starting to drill at its centre, or type the centre and direction. Choose simple, counterbore or countersink.</source><translation>Выберите плоскую грань до запуска, чтобы сверлить в её центре, или введите центр и направление. Выберите простое отверстие, цековку или зенковку.</translation></message>
-    <message><source>Click the bodies, then pull the arrows or type the offset. A rotation turns them around the axis through the rotation centre.</source><translation>Щёлкните тела, затем потяните стрелки или введите смещение. Поворот вращает их вокруг оси через центр поворота.</translation></message>
+    <message><source>Click the bodies, then pull them with the mouse: they slide over the table, or up and down when you look from the side. Arrows move along one axis, squares in a plane, arcs turn. Shift: one axis only, or steps of 15°. Ctrl: no snapping.</source><translation>Щёлкните тела и тяните их мышью: они скользят по столу, а при взгляде сбоку — вверх и вниз. Стрелки двигают по одной оси, квадратики — в плоскости, дуги поворачивают. Shift — только по одной оси или шаг 15°. Ctrl — без привязки.</translation></message>
     <message><source>Click the bodies, then the mirror plane (or XY / XZ / YZ). Join merges each mirror image with its original.</source><translation>Щёлкните тела, затем плоскость отражения (или XY / XZ / YZ). «Объединить» сливает отражение с оригиналом.</translation></message>
     <message><source>Click the bodies, then set how many copies go in each direction and how far apart.</source><translation>Щёлкните тела и задайте, сколько копий в каждом направлении и на каком расстоянии.</translation></message>
     <message><source>Click the bodies and the axis; copies are spread over the angle (360 deg = full circle).</source><translation>Щёлкните тела и ось; копии распределяются по углу (360 deg — полный круг).</translation></message>
@@ -1057,9 +1058,6 @@ It is moved to the project's .trash folder.</source><translation>Удалить 
     <message><source>Graphics card, pass %1 of %2</source><translation>Видеокарта, проход %1 из %2</translation></message>
     <message><source>Materials: click for the picked bodies, or drag onto a body</source><translation>Материалы: щелчок — для выбранных тел, или перетащите на тело</translation></message>
     <message><source>%1: click to apply to the picked bodies (all bodies when none is picked), or drag it onto a body</source><translation>%1: щелчок применяет к выбранным телам (ко всем, если ничего не выбрано), или перетащите на тело</translation></message>
-    <message><source>Colour...</source><translation>Цвет...</translation></message>
-    <message><source>Pick a colour for the material of the picked bodies</source><translation>Выбрать цвет материала выбранных тел</translation></message>
-    <message><source>Material Colour</source><translation>Цвет материала</translation></message>
     <message><source>Light</source><translation>Свет</translation></message>
     <message><source>Turn the light around the model</source><translation>Повернуть свет вокруг модели</translation></message>
     <message><source>Brighter or darker (exposure)</source><translation>Светлее или темнее (экспозиция)</translation></message>

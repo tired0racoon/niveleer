@@ -7,6 +7,7 @@
 #include <fstream>
 #include <memory>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <vector>
 
@@ -31,10 +32,33 @@ std::string readFile(const std::filesystem::path& path) {
     return ss.str();
 }
 
+// Render settings used to keep a colour of their own beside the material. The
+// model's colours are the only ones now: such a colour becomes the body's when
+// it has none, and metals go by their own colour.
+void moveRenderColors(core::Json& document) {
+    if (!document.is_object() || !document.contains("extras") || !document["extras"].is_object()) return;
+    core::Json& extras = document["extras"];
+    if (!extras.contains("render") || !extras["render"].is_object()) return;
+    core::Json& render = extras["render"];
+    if (!render.contains("materials") || !render["materials"].is_object()) return;
+    static const std::set<std::string> metals{"steel", "aluminium", "chrome", "brass", "copper", "gold"};
+    for (auto& [body, material] : render["materials"].items()) {
+        if (!material.is_object() || !material.contains("color")) continue;
+        const core::Json color = material["color"];
+        material.erase("color");
+        const core::Json preset = material.value("preset", core::Json("plastic"));
+        if (!color.is_string() || (preset.is_string() && metals.count(preset.get<std::string>()))) continue;
+        core::Json& colors = extras["colors"];
+        if (!colors.is_object()) colors = core::Json::object();
+        if (!colors.contains(body)) colors[body] = color;
+    }
+}
+
 core::Document parseDocument(const std::string& text, const std::filesystem::path& path) {
     core::Json j = core::Json::parse(text, nullptr, /*allow_exceptions=*/false);
     if (j.is_discarded()) throw IoError(utf8(path) + ": document is not valid JSON");
     try {
+        moveRenderColors(j);
         return core::Document::fromJson(j);
     } catch (const std::exception& e) {
         throw IoError(utf8(path) + ": " + e.what());

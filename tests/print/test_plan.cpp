@@ -164,8 +164,8 @@ TEST_CASE("Plan exports: 3MF per plate and ZIP of STL", "[print][plan]") {
     layout.printerId = "tiny";
     PlanOptions opts;
     opts.tessellation = {0.05, 0.5, false};
-    core::Json render = {{"materials", {{"f2", {{"preset", "plastic"}, {"color", "#123456"}}}}}};
-    const auto plan = buildPlan(bodies, layout, lib, opts, render);
+    const core::Json colors = {{"f2", "#123456"}, {"f1|f1:zmax", "#ff0000"}};
+    const auto plan = buildPlan(bodies, layout, lib, opts, colors);
     REQUIRE(plan.plateCount >= 2);
     CHECK(plan.find("f2")->color == "#123456");
     CHECK(plan.find("f1")->color == plan.material.color);

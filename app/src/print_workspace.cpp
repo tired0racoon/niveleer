@@ -368,13 +368,13 @@ print::PrintPlan PrintWorkspace::buildPlan(const print::PrintLayout& layout, dou
     print::PlanOptions o;
     o.tessellation = {tessellation, 0.5, false};
     o.rearrange = rearrange;
-    return print::buildPlan(planBodies(), layout, profiles_, o, w_->doc_.extra("render"));
+    return print::buildPlan(planBodies(), layout, profiles_, o, w_->doc_.extra("colors"));
 }
 
 std::string PrintWorkspace::planKey() const {
     std::ostringstream k;
     k << profilesRevision_ << '|' << w_->doc_.extra(print::kLayoutExtraKey).dump() << '|'
-      << w_->doc_.extra("render").dump() << '|';
+      << w_->doc_.extra("colors").dump() << '|';
     for (const auto& b : w_->model_.bodies())
         k << b.id << ':' << b.name << ':' << std::hash<TopoDS_Shape>{}(b.shape) << ';';
     return k.str();
@@ -703,6 +703,7 @@ void PrintWorkspace::updateRotateHandle() {
     Viewport::DragHandle h;
     h.key = "print:rotate";
     h.angular = true;
+    h.path = false;  // the ring below
     h.center = gp_Pnt((minX + maxX) / 2 + off, (minY + maxY) / 2, 0.5);
     h.axis = gp_Dir(0, 0, 1);
     h.zeroDir = gp_Dir(1, 0, 0);

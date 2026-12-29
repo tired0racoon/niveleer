@@ -25,6 +25,7 @@
 #include "viewport.h"
 
 #include "modeler/io/mdl.h"
+#include "modeler/mesh/color.h"
 
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
@@ -136,8 +137,8 @@ QString commandHint(const std::string& type) {
                                                      "below.")},
         {"combine", QT_TRANSLATE_NOOP("CommandHints", "Click the target body, then the tool bodies (Ctrl+click to add "
                                                       "more). Choose how they combine.")},
-        {"split_body", QT_TRANSLATE_NOOP("CommandHints", "Click the body to split. It is cut by the plane below, or "
-                                                         "by the surfaces of a tool body.")},
+        {"split_body", QT_TRANSLATE_NOOP("CommandHints", "Click the body to split, then pull the arrow to move the plane "
+                                                         "that cuts it. X, Y, Z beside the normal turn the plane.")},
         {"fillet", QT_TRANSLATE_NOOP("CommandHints", "Click the edges to round, on one or several bodies (each click "
                                                      "adds one, a box selects many). Then drag an edge or the arrow, or "
                                                      "type the radius.")},
@@ -163,8 +164,10 @@ QString commandHint(const std::string& type) {
                                                     "plane through the hinge point, across the pull direction.")},
         {"hole", QT_TRANSLATE_NOOP("CommandHints", "Select a flat face before starting to drill at its centre, or type "
                                                    "the centre and direction. Choose simple, counterbore or countersink.")},
-        {"move", QT_TRANSLATE_NOOP("CommandHints", "Click the bodies, then pull the arrows or type the offset. A "
-                                                   "rotation turns them around the axis through the rotation centre.")},
+        {"move", QT_TRANSLATE_NOOP("CommandHints", "Click the bodies, then pull them with the mouse: they slide over the table, "
+                                                   "or up and down when you look from the side. Arrows move along one axis, "
+                                                   "squares in a plane, arcs turn. Shift: one axis only, or steps of 15°. "
+                                                   "Ctrl: no snapping.")},
         {"mirror", QT_TRANSLATE_NOOP("CommandHints", "Click the bodies, then the mirror plane (or XY / XZ / YZ). Join "
                                                      "merges each mirror image with its original.")},
         {"pattern_rect", QT_TRANSLATE_NOOP("CommandHints", "Click the bodies, then set how many copies go in each "
@@ -305,7 +308,17 @@ MainWindow::MainWindow(QWidget* parent)
     connect(viewport_, &Viewport::selectionChanged, this, [this] {
         if (commandActive() && !syncingSelection_) {
             syncingSelection_ = true;
-            panel_->applySelection(viewport_->selection());
+            auto picked = viewport_->selection();
+            // A click beside the picked body, or a second click on the only one
+            // there is, does not take it away from the command.
+            const auto kind = panel_->activePick();
+            const auto kept = panel_->selectionForActiveField();
+            if (picked.empty() && kept.size() == 1 &&
+                (kind == CommandPanel::Pick::Body || (kind == CommandPanel::Pick::Bodies && kept.front().bodyId == onlyBody()))) {
+                picked = kept;
+                viewport_->setSelection(kept);  // stays marked
+            }
+            panel_->applySelection(picked);
             syncingSelection_ = false;
         }
         showSelectionInfo();
@@ -626,7 +639,23 @@ void MainWindow::createDocks() {
     connect(viewport_, &Viewport::handleDragged, this, [this](const QString& key, double value) {
         if (!commandActive()) return;
         applyHandleValue(key.toStdString(), value);
-        updatePreview();  // follow the mouse without waiting for the preview timer
+        if (cmd_.type == "move") dragMove();
+        else updatePreview();  // follow the mouse without waiting for the preview timer
+    });
+    connect(viewport_, &Viewport::handleMoved, this, [this](const QString& key, double u, double v) {
+        if (!commandActive() || cmd_.type != "move") return;
+        const std::string k = key.toStdString();  // "translate.xy"
+        const std::string field = k.substr(0, k.size() - 2);
+        applyHandleValue(field + k[k.size() - 2], u);
+        applyHandleValue(field + k.back(), v);
+        move_.plane = k;
+        dragMove();
+    });
+    connect(viewport_, &Viewport::handleReleased, this, [this] {
+        if (!commandActive() || cmd_.type != "move") return;
+        move_.plane.clear();
+        move_.turnKey.clear();
+        updatePreview();
     });
     connect(panel_, &CommandPanel::accepted, this, &MainWindow::acceptCommand);
     connect(panel_, &CommandPanel::cancelled, this, &MainWindow::endCommand);
@@ -695,6 +724,10 @@ void MainWindow::createDocks() {
             for (const auto& b : model_.bodies())
                 if (!hidden_.count(b.id) && !b.shape.IsNull()) out.emplace_back(b.id, objectName(b.id));
             return out;
+        };
+        host.bodyColor = [this](const std::string& id) {
+            const auto c = mesh::bodyColor(doc_.extra(mesh::kColorsExtra), id);
+            return c ? QColor(c->r, c->g, c->b) : QColor();
         };
         host.selectedBodies = [this] { return selectionContext().bodyIds; };
         host.selectBodies = [this](const std::vector<std::string>& ids) {
@@ -1052,6 +1085,7 @@ MainWindow::Trial MainWindow::runTrial(const std::string& featureId, const std::
     features::Model m(scratch, model_);
     m.recompute();
     Trial t;
+    t.featureId = id;
     auto st = m.status(id);
     if (st.health == features::FeatureHealth::Error) t.error = errorText(st.message);
     t.bodies = m.bodies();
@@ -1093,26 +1127,36 @@ void MainWindow::schedulePreview() {
 void MainWindow::updatePreview() {
     previewTimer_->stop();
     if (!commandActive()) return;
+    centreCutOnTarget();
+    centreTurnOnBodies();
+    previewTimer_->stop();
     Json params;
     QString err;
     if (!panel_->currentParams(params, err)) {
         panel_->setStatus(err);
+        viewport_->setPrompt(err, true);
         viewport_->clearPreview();
         return;
     }
     if (cmd_.type == "sketch") {
         // Choosing the plane of a new sketch: start sketching once it is picked.
-        panel_->setStatus(params.value("plane", std::string()).empty() ? tr("Pick a plane") : QString(), false);
+        const QString pick = params.value("plane", std::string()).empty() ? tr("Pick a plane") : QString();
+        panel_->setStatus(pick, false);
+        viewport_->setPrompt(pick);
         if (!params.value("plane", std::string()).empty()) QTimer::singleShot(0, this, &MainWindow::acceptCommand);
         return;
     }
     if (const QString missing = panel_->missingPick(); !missing.isEmpty()) {
         // Not an error yet: the user is still picking.
+        // Said in the view too: that is where the user looks and has to click.
         panel_->setStatus(tr("Select: %1").arg(missing), false);
+        viewport_->setPrompt(tr("Select: %1").arg(missing));
         viewport_->clearPreview();
+        showCommandGuides(params);
         updateHandles();
         return;
     }
+    addMovedSketches(params);
     Trial t = runTrial(cmd_.featureId, cmd_.type, params);
     if (!t.error.isEmpty() && (cmd_.type == "fillet" || cmd_.type == "chamfer")) {
         // Too large: say how large it can be.
@@ -1137,15 +1181,20 @@ void MainWindow::updatePreview() {
         if (auto most = largestWorkingSize(params))
             t.error += "\n" + tr("The largest that works here: about %1 mm").arg(QString::number(*most, 'f', 2));
     }
+    if (!t.error.isEmpty() && cmd_.type == "split_body" && params.value("tool", std::string()).empty() && planeMissesTarget(params))
+        t.error = tr("The plane does not go through the body: pull the arrow into it");
     panel_->setStatus(t.error);
+    viewport_->setPrompt(t.error, true);
     if (activeDescriptor()) generatedPreviewResult(t);  // [U3a]
-    if (t.error.isEmpty()) viewport_->setPreview(t.bodies, hidden_);
+    if (t.error.isEmpty()) viewport_->setPreview(t.bodies, hidden_, previewLook(params, t.featureId));
     else viewport_->clearPreview();
+    if (cmd_.type == "move") movePreviewed(t.error.isEmpty() ? params : Json());
     if (cmd_.type == "fillet" || cmd_.type == "chamfer") showTangentChain(params, t.error.isEmpty());
     if (cmd_.type == "construction_plane") {
         cmdPlane_ = t.error.isEmpty() ? t.plane : std::nullopt;
         showPlanePreview(cmdPlane_);
     }
+    showCommandGuides(params);
     updateHandles();
 }
 
@@ -1271,6 +1320,7 @@ void MainWindow::acceptCommand() {
         startSketchEditing({}, plane, params.value("offset", Json("0 mm")));
         return;
     }
+    addMovedSketches(params);
     Trial t = runTrial(cmd_.featureId, cmd_.type, params);
     if (!t.error.isEmpty()) {
         panel_->setStatus(t.error);
@@ -1292,10 +1342,14 @@ void MainWindow::endCommand() {
     previewTimer_->stop();
     panel_->stop();
     viewport_->clearPreview();
+    if (cmd_.type == "move") viewport_->moveSketches({}, gp_Trsf());
+    move_ = {};
     viewport_->clearHandles();
     viewport_->setOverlay("edge-chain", {});
     viewport_->setOverlay("cmd-point", {});
     viewport_->setOverlay("cmd-plane", {});
+    viewport_->setOverlay("cmd-axis", {});
+    viewport_->setPrompt({});
     cmdPlane_.reset();
     viewport_->setAdditiveClicks(false);
     cmd_ = {};
@@ -1335,6 +1389,7 @@ void MainWindow::createSplit() {
     std::string target, tool;
     if (!c.bodyIds.empty()) target = c.bodyIds[0];
     if (c.bodyIds.size() > 1) tool = c.bodyIds[1];
+    if (target.empty()) target = onlyBody();
     std::optional<kernel::Frame> cutPlane;
     if (!c.planes.empty() || (!c.bodies.empty() && !c.faces.empty())) {
         try {
@@ -1343,7 +1398,7 @@ void MainWindow::createSplit() {
         }
     }
     Json p = {{"target", target}};
-    auto f = [](double v) { return QString::number(v, 'g', 6).toStdString(); };
+    auto f = [](double v) { return QString::number(std::round(v * 1e6) / 1e6 + 0.0, 'g', 8).toStdString(); };  // no 1e-16 in the fields
     if (!tool.empty()) {
         p["tool"] = tool;
     } else if (cutPlane) {
@@ -1757,6 +1812,19 @@ void MainWindow::leaveRender() {
     showIdlePanel();
 }
 
+// "preset" or "preset:#rrggbb", for every body of a scripted picture (the design file is not saved).
+void MainWindow::dressAllBodies(const QString& material) {
+    core::Json r = doc_.extra("render");
+    if (!r.is_object()) r = core::Json::object();
+    const auto color = mesh::parseColor(material.section(':', 1).toStdString());
+    for (const auto& b : model_.bodies()) {
+        r["materials"][b.id] = core::Json{{"preset", material.section(':', 0, 0).toStdString()}};
+        if (color) mesh::setBodyColor(doc_, b.id, color);
+    }
+    doc_.setExtra("render", r);
+    analysisRefreshed();  // the view takes the colours
+}
+
 int MainWindow::renderToFile(const QString& design, const QString& picture, int samples, const QString& material) {
     if (plugins_.renderers().empty()) {
         std::fprintf(stderr, "Rendering needs the Render plugin, which is switched off.\n");
@@ -1768,15 +1836,7 @@ int MainWindow::renderToFile(const QString& design, const QString& picture, int 
     viewport_->fitAll();
     for (int i = 0; i < 5; ++i) QCoreApplication::processEvents();
     if (!material.isEmpty()) {
-        // "preset" or "preset:#rrggbb", for every body.
-        core::Json r = doc_.extra("render");
-        if (!r.is_object()) r = core::Json::object();
-        for (const auto& b : model_.bodies()) {
-            core::Json m{{"preset", material.section(':', 0, 0).toStdString()}};
-            if (material.contains(':')) m["color"] = material.section(':', 1).toStdString();
-            r["materials"][b.id] = m;
-        }
-        doc_.setExtra("render", r);
+        dressAllBodies(material);
     }
     enterRender();
     for (int i = 0; i < 5; ++i) QCoreApplication::processEvents();
@@ -1802,15 +1862,7 @@ int MainWindow::renderSetToFiles(const QString& design, const QString& outDir, c
     viewport_->setFocus();
     for (int i = 0; i < 5; ++i) QCoreApplication::processEvents();
     if (!material.isEmpty()) {
-        // "preset" or "preset:#rrggbb", for every body (as for --render).
-        core::Json r = doc_.extra("render");
-        if (!r.is_object()) r = core::Json::object();
-        for (const auto& b : model_.bodies()) {
-            core::Json m{{"preset", material.section(':', 0, 0).toStdString()}};
-            if (material.contains(':')) m["color"] = material.section(':', 1).toStdString();
-            r["materials"][b.id] = m;
-        }
-        doc_.setExtra("render", r);
+        dressAllBodies(material);
     }
     enterRender();
     for (int i = 0; i < 5; ++i) QCoreApplication::processEvents();

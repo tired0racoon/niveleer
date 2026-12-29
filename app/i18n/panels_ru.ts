@@ -7,6 +7,7 @@
 </context>
 <context>
     <name>modeler::app::CommandPanel</name>
+    <message><source>Along the %1 axis; click again for the opposite direction</source><translation>Вдоль оси %1; ещё один щелчок — в обратную сторону</translation></message>
     <message><source>Fields take expressions, such as width / 2 + 5 mm.</source><translation>В полях можно писать выражения, например width / 2 + 5 mm.</translation></message>
     <message><source>More</source><translation>Ещё</translation></message>
     <message><source>One more or one less. The mouse wheel over the field works too.</source><translation>На один больше или меньше. Колесо мыши над полем делает то же.</translation></message>
@@ -77,9 +78,9 @@
 <context>
     <name>modeler::app::RenderPanel</name>
     <message><source>Bodies</source><translation>Тела</translation></message>
-    <message><source>Pick the bodies to dress, then click a material or a colour. Ctrl+click or Shift+click picks several. Nothing picked: the material goes to every body.</source><translation>Выберите тела, затем щёлкните материал или цвет. Ctrl+щелчок или Shift+щелчок выбирает несколько. Ничего не выбрано — материал получат все тела.</translation></message>
+    <message><source>Pick the bodies to dress, then click a material. Ctrl+click or Shift+click picks several. Nothing picked: the material goes to every body.</source><translation>Выберите тела, затем щёлкните материал. Ctrl+щелчок или Shift+щелчок выбирает несколько. Ничего не выбрано — материал получат все тела.</translation></message>
     <message><source>Material</source><translation>Материал</translation></message>
-    <message><source>Click it for the picked bodies, or drag it onto one.</source><translation>Щёлкните для выбранных тел или перетащите на тело.</translation></message>
+    <message><source>Click it for the picked bodies, or drag it onto one. The colour is the model's; metals keep their own.</source><translation>Щёлкните для выбранных тел или перетащите на тело. Цвет берётся из модели, у металлов он свой.</translation></message>
     <message><source>Scene, at the true size</source><translation>Сцена, в настоящем размере</translation></message>
     <message><source>Edge lines</source><translation>Линии рёбер</translation></message>
     <message><source>Drag the sun around the model. Seen from above, the camera is at the bottom.</source><translation>Двигайте солнце вокруг модели. Вид сверху, камера внизу.</translation></message>

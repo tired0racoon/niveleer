@@ -102,7 +102,7 @@ PrintSetup setupFrom(cli::CliContext& ctx) {
 }
 
 print::PrintPlan makePlan(cli::CliContext& ctx, const PrintSetup& s) {
-    return print::buildPlan(ctx.model.bodies(), s.layout, s.profiles, s.plan, ctx.model.document().extra("render"));
+    return print::buildPlan(ctx.model.bodies(), s.layout, s.profiles, s.plan, ctx.model.document().extra("colors"));
 }
 
 void printWarnings(const print::PrintPlan& plan) {

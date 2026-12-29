@@ -378,6 +378,44 @@ TEST_CASE("Move, mirror, patterns, hole, draft, split face, cone, torus", "[feat
     CHECK(totalVolume(m3) == Approx(pi * 20 / 3 * (100 + 50 + 25) + 2 * pi * pi * 10 * 4).epsilon(1e-6));
 }
 
+TEST_CASE("A moved body takes its sketch along, without copying geometry", "[features][move]") {
+    auto reg = features::FeatureRegistry::withBuiltins();
+    core::Document doc;
+    features::Model m(doc, reg);
+    const std::string s = doc.addFeature("sketch", {{"plane", "XY"}, {"sketch", rectangleSketch(20, 10)}});
+    m.recompute();
+    const std::string key = s + "|" + m.sketch(s)->shapes.profiles.at(0).key;
+    doc.addFeature("extrude", {{"profiles", Json::array({key})}, {"distance", "5"}, {"operation", "new"}});
+    m.recompute();
+    const TopoDS_Shape before = m.bodies().at(0).shape;
+    // A quarter turn about Z, then 100 along X and 7 up.
+    Json p = {{"bodies", Json::array({m.bodies().at(0).id})}, {"translate", Json::array({"100", "0", "7"})}, {"angle", "90 deg"},
+              {"axis", Json::array({"0", "0", "1"})}, {"pivot", Json::array({"0", "0", "0"})}};
+    const std::string mv = doc.addFeature("move", p);
+    m.recompute();
+    REQUIRE(m.status(mv).health == FeatureHealth::Ok);
+    CHECK(m.bodies().at(0).shape.IsPartner(before));
+    CHECK(m.sketch(s)->frame.origin.x == Approx(0).margin(1e-9));  // not asked for: stays
+
+    p["sketches"] = Json::array({s, "gone"});  // a sketch deleted since is no error
+    doc.setFeatureParams(mv, p);
+    const std::string up = doc.addFeature("extrude", {{"profiles", Json::array({key})}, {"distance", "-3"}, {"operation", "new"}});
+    m.recompute();
+    REQUIRE(m.status(mv).health == FeatureHealth::Ok);
+    REQUIRE(m.status(up).health == FeatureHealth::Ok);
+    const auto& f = m.sketch(s)->frame;
+    CHECK(f.origin.x == Approx(100));
+    CHECK(f.origin.z == Approx(7));
+    CHECK(f.xDir.y == Approx(1));
+    // The body made from the moved sketch hangs under the moved body.
+    auto [a0, a1] = kernel::boundingBox(m.bodies().at(0));
+    auto [b0, b1] = kernel::boundingBox(m.bodies().at(1));
+    CHECK(b0.x == Approx(a0.x).margin(1e-5));
+    CHECK(b1.y == Approx(a1.y).margin(1e-5));
+    CHECK(b1.z == Approx(7).margin(1e-5));
+    CHECK(kernel::massProperties(m.bodies().at(1)).volume == Approx(600));
+}
+
 TEST_CASE("Construction plane and body names", "[features]") {
     auto reg = features::FeatureRegistry::withBuiltins();
     core::Document doc;

@@ -7,8 +7,8 @@ qt_standard_project_setup()
 qt_add_executable(modeler_app WIN32
   src/main.cpp
   src/main_window.cpp src/main_window.h src/dock_layout.cpp src/dock_layout.h src/timeline_list.cpp src/timeline_list.h src/panel_kit.cpp src/panel_kit.h
-  src/viewport.cpp src/viewport.h src/viewport_sketch.cpp
-  src/main_window_sketch.cpp src/main_window_project.cpp src/project_panel.cpp src/project_panel.h  src/main_window_handles.cpp src/main_window_selection.cpp src/sketch_editor.cpp src/sketch_editor.h src/sketch_panel.cpp src/sketch_panel.h
+  src/viewport.cpp src/viewport.h src/viewport_sketch.cpp src/viewport_preview.cpp src/viewport_handles.cpp
+  src/main_window_sketch.cpp src/main_window_project.cpp src/project_panel.cpp src/project_panel.h  src/main_window_handles.cpp src/main_window_preview.cpp src/main_window_selection.cpp src/sketch_editor.cpp src/sketch_editor.h src/sketch_panel.cpp src/sketch_panel.h
   src/command_panel.cpp src/command_panel.h src/command_panel_form.cpp src/param_diagram.cpp src/param_diagram.h src/param_diagram_ctx.h src/panel_figures.h src/selection_panel.h src/selection_panel.cpp src/panel_figures.cpp src/param_diagram_generators.cpp src/choice_pictures.cpp
   src/icons.cpp src/icons.h src/icons_sketch.cpp src/icons_print.cpp src/icon_kit.cpp src/icon_kit.h src/brand.cpp src/brand.h
   src/parameters_dialog.cpp src/parameters_dialog.h src/settings_dialog.cpp src/settings_dialog.h src/theme.cpp src/theme.h src/packages.cpp src/packages.h src/smoke_kit.h src/main_window_ui.cpp src/main_window_print.cpp src/main_window_commands.cpp src/main_window_analysis.cpp src/main_window_assistant.cpp

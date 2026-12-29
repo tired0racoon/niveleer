@@ -12,6 +12,8 @@
 #include <TopoDS.hxx>
 #include <gp_Lin.hxx>
 
+#include <QTimer>
+
 #include <cmath>
 #include <limits>
 #include <sstream>
@@ -112,7 +114,11 @@ void Viewport::applyBodyLooks() {
                 decorationsShown_[layer].push_back(o);
             }
         }
-    if (render_.on) applyDecorationSurfaces();  // a texture rebuilt while rendering
+    if (render_.on) {  // a colour changed or a texture rebuilt while rendering
+        applySurfaces();
+        render_.frames = 0;
+        if (render_.timer && !render_.timer->isActive()) render_.timer->start();
+    }
 }
 
 gp_Trsf Viewport::decorationTransform(const std::string& bodyId) const {

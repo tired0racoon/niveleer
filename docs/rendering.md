@@ -7,9 +7,23 @@ materials, sets the light, places the model in a demo scene and saves pictures.
 Everything the panel sets is kept in the design (`render` in the document's extra
 data), so the next render looks the same.
 
+The passes do not wait for the monitor: while the render mode is on, vertical sync is
+off, and each turn of the event loop traces as many passes as fit in about 12 ms
+(`Viewport::renderTick`). A fast card therefore finishes sooner, and the window keeps
+answering to the mouse. Leaving the render mode turns the sync back on.
+
 Code: `app/src/viewport_render.cpp` (the view side), `app/src/render_panel.cpp` (the
 panel), `app/src/render_scenes.cpp` (scenes), `app/src/render_set.cpp` (publication
 pictures).
+
+## Colours come from the model
+
+The render has materials but no colours of its own. Plastic, paint, ceramic, rubber and
+glass take the colour of the body, and of single faces, from the model (`colors` in the
+extra data); a body without a colour gets the material's usual one. Metals keep their own
+colour. The print view and the 3MF export use the same colours. Designs saved with a
+colour in the render settings are converted when they are opened: the body takes that
+colour if it has none; a tint on a metal is dropped.
 
 ## Scenes: the part at its true size
 
@@ -117,7 +131,7 @@ niveleer --render-set <design> <outDir> [scene] [passes] [material] [--edge-line
 `scene` is `desk`, `workbench`, `kitchen`, `living-wall`, `garage-wall` or `studio`
 (default: the scene saved in the design). `passes` makes a quick set (for example `64`:
 64 passes per still, a short turntable). `material` is a preset with an optional
-colour (`plastic:#f2f2f2`), applied to every body as with `--render`. The command prints one line per file:
+colour for the bodies (`plastic:#f2f2f2`; metals keep their own), applied to every body as with `--render`. The command prints one line per file:
 `<kind><TAB><path>`.
 
 The single-picture command stays as before:

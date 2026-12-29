@@ -8,6 +8,7 @@
 // SPDX-License-Identifier: MIT
 #include "modeler/features/model.h"
 
+#include <TopLoc_Location.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Trsf.hxx>
@@ -521,7 +522,29 @@ void addCopies(FeatureContext& ctx, const std::vector<kernel::Body>& originals,
     }
 }
 
-// params: bodies, translate [x,y,z], pivot [x,y,z], axis [x,y,z], angle, copy
+// Takes a sketch along with the body made from it.
+void moveSketch(SketchObject& s, const gp_Trsf& t) {
+    const TopLoc_Location at(t);  // one for all: edges stay the same objects as in their faces
+    auto move = [&](TopoDS_Shape& shape) {
+        if (!shape.IsNull()) shape = shape.Moved(at);
+    };
+    auto turned = [&](const Vec3& v) {
+        const gp_Vec r = gp_Vec(v.x, v.y, v.z).Transformed(t);
+        return Vec3{r.X(), r.Y(), r.Z()};
+    };
+    const gp_Pnt o = pnt(s.frame.origin).Transformed(t);
+    s.frame.origin = {o.X(), o.Y(), o.Z()};
+    s.frame.normal = turned(s.frame.normal), s.frame.xDir = turned(s.frame.xDir), s.frame.yDir = turned(s.frame.yDir);
+    for (auto& [id, edge] : s.shapes.edges) move(edge);
+    move(s.shapes.curves), move(s.shapes.construction), move(s.shapes.points);
+    for (auto& p : s.shapes.profiles) {
+        p.face = TopoDS::Face(p.face.Moved(at));
+        for (auto& [edge, source] : p.edgeSources) move(edge);
+    }
+}
+
+// params: bodies, translate [x,y,z], pivot [x,y,z], axis [x,y,z], angle, copy,
+//         sketches (ids of the sketches that go along; not with copy)
 class MoveFeature final : public FeatureType {
 public:
     std::string type() const override { return "move"; }
@@ -534,6 +557,10 @@ public:
             return;
         }
         for (const auto& b : bodies) ctx.state().replace(kernel::transformed(b, t));
+        if (!ctx.has("sketches")) return;
+        const auto ids = ctx.strings("sketches");
+        for (auto& s : ctx.state().sketches)  // one that was deleted since is not missed
+            if (std::find(ids.begin(), ids.end(), s.id) != ids.end()) moveSketch(s, t);
     }
 };
 

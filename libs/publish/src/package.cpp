@@ -154,7 +154,7 @@ ExportOutcome exportModelFiles(const features::Model& model, const PackageOption
                 break;
             }
     }
-    out.plan = print::buildPlan(bodies, layout, lib, print::PlanOptions{}, model.document().extra("render"));
+    out.plan = print::buildPlan(bodies, layout, lib, print::PlanOptions{}, model.document().extra("colors"));
     if (bodies.empty()) return out;
 
     const fs::path dir = subdir.empty() ? root / "files" : root / "files" / util::pathFromUtf8(subdir);

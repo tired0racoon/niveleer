@@ -179,18 +179,20 @@ TEST_CASE("colours, materials and textures of bodies and faces", "[assist][prope
     LiveLikeWorkspace ws;
     APPLY(ws, kTwo);
     APPLY(ws, R"J([{"op": "body", "body": "f1", "color": "#1E90FF", "material": "steel"},
-                   {"op": "body", "body": "f2", "material": {"preset": "brass", "color": "#ffcc00"}},
+                   {"op": "body", "body": "f2", "material": {"preset": "brass"}},
                    {"op": "face", "faces": "@face(f1, +z)", "color": "#00ff00",
                     "texture": {"pattern": "knurl", "scale": 3, "depth": 0.8}}])J");
     CHECK(ws.doc.extra("colors") == Json{{"f1", "#1e90ff"}, {"f1|f1:zmax", "#00ff00"}});
     CHECK(ws.doc.extra("render")["materials"] ==
-          Json{{"f1", {{"preset", "steel"}, {"color", "#1e90ff"}}}, {"f2", {{"preset", "brass"}, {"color", "#ffcc00"}}}});
+          Json{{"f1", {{"preset", "steel"}}}, {"f2", {{"preset", "brass"}}}});
     CHECK(ws.body("f1")["textures"]["f1:zmax"] == "knurl");
     CHECK(ws.body("f1")["colouredFaces"] == 1);
-    // A material that took the body's colour follows it; one with its own colour does not.
-    APPLY(ws, R"J([{"op": "body", "body": "f1", "color": "#1e90fe"}, {"op": "body", "body": "f2", "color": "#1e90fe"}])J");
-    CHECK(ws.doc.extra("render")["materials"]["f1"]["color"] == "#1e90fe");
-    CHECK(ws.doc.extra("render")["materials"]["f2"]["color"] == "#ffcc00");
+    // The colour is the body's alone; a material carries none.
+    const Json materials = ws.doc.extra("render")["materials"];
+    APPLY(ws, R"J([{"op": "body", "body": "f1", "color": "#1e90fe"}])J");
+    CHECK(ws.doc.extra("colors")["f1"] == "#1e90fe");
+    CHECK(ws.doc.extra("render")["materials"] == materials);
+    refuses(ws, R"J([{"op": "body", "body": "f1", "material": {"preset": "plastic", "color": "#fff"}}])J", {"beside \"material\""});
     // An edit of a texture keeps what it does not name.
     APPLY(ws, R"J([{"op": "face", "faces": "f1|f1:zmax", "texture": {"rotation": 45}}])J");
     Json t = ws.doc.extra("textures")["f1|f1:zmax"];

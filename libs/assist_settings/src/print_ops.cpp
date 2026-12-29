@@ -28,7 +28,7 @@ print::PrintPlan planFor(const features::Model& model, const print::PrintLayout&
     o.tessellation = {0.05, 0.5, false};
     o.rearrange = rearrange;
     o.allowRotation = rotate;
-    return print::buildPlan(copies(model), layout, lib, o, model.document().extra("render"));
+    return print::buildPlan(copies(model), layout, lib, o, model.document().extra("colors"));
 }
 
 // A profile id from an id or a shown name.

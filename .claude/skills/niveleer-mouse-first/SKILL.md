@@ -19,6 +19,12 @@ only one.
   - Built-in commands: add the arrow in `MainWindow::updateHandles()`
     (`app/src/main_window_handles.cpp`) with `add(key, origin, direction, value, min, ...)`
     for lengths and `addAngle(...)` for angles.
+  - A straight arrow means a length, an arc means a turn (`addAngle`), a square a move
+    in a plane: never one for the other. A drag must stay finite from every view: an
+    arrow that points at the viewer goes by the screen, and the grabbed point of a
+    pulled body stays under the mouse.
+  - While the mouse moves, shift what is shown; compute when the button is released
+    (`MainWindow::dragMove`).
   - Commands described as data (generators, plugins): list the arrows in the
     descriptor's `arrows` (`{input, anchor, direction}`); the generic code draws them.
 - **Shapes drawn with the mouse show their sizes**: a rectangle gets its width and height

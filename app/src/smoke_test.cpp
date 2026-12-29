@@ -11,6 +11,8 @@
 #include "theme.h"
 #include "smoke_kit.h"
 
+#include "modeler/mesh/color.h"
+
 #include <QApplication>
 #include <QComboBox>
 #include "plugin_dialog.h"
@@ -1683,6 +1685,52 @@ int MainWindow::runSmokeTest() {
         if (const QString dir = qEnvironmentVariable("MODELER_SMOKE_SHOTS"); !dir.isEmpty()) img.save(dir + "/render-picture.png");
         if (doc_.extra("render").value("materials", core::Json::object()).size() != 2)
             throw std::runtime_error("the materials were not kept with the design");
+        {
+            // The model's colours are the picture's: for a body, for one face, and off again; a metal keeps its own.
+            const std::string box = model_.bodies().front().id, rod = model_.bodies().back().id;
+            const auto greens = [&] {
+                const QImage p = renderPanel_->renderPicture(QSize(480, 320), 64);
+                int n = 0;
+                for (int y = 0; y < p.height(); y += 2)
+                    for (int x = 0; x < p.width(); x += 2) {
+                        const QColor c = p.pixelColor(x, y);
+                        if (c.green() > 1.5 * c.red() && c.green() > 1.5 * c.blue() && c.green() > 40) ++n;
+                    }
+                if (const QString dir = qEnvironmentVariable("MODELER_SMOKE_SHOTS"); !dir.isEmpty())
+                    p.save(dir + QString("/render-colour-%1.png").arg(n));
+                return n;
+            };
+            const auto same = [](const Viewport::SurfaceLook& a, const Viewport::SurfaceLook& b) {
+                return std::equal(a.color, a.color + 3, b.color);
+            };
+            const auto chrome = viewport_->renderSurface(rod);
+            const int before = greens();
+            runCommand("Colour", [&] {
+                mesh::setBodyColor(doc_, box, mesh::parseColor("#18a038"));
+                mesh::setBodyColor(doc_, rod, mesh::parseColor("#18a038"));
+            });
+            // The view itself starts over with the new colour.
+            QElapsedTimer again;
+            again.start();
+            while (viewport_->renderFrames() < 128 && again.elapsed() < 60000) QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            if (viewport_->renderFrames() < 128) throw std::runtime_error("the view did not refine after a colour change");
+            shot("render-model-colour");
+            const int body = greens();
+            if (!same(viewport_->renderSurface(rod), chrome)) throw std::runtime_error("a metal took the model's colour");
+            undoAct_->trigger();
+            const int undone = greens();
+            std::string top;
+            for (const auto& n : kernel::faceNames(model_.bodies().front()))
+                if (n.find(":zmax") != std::string::npos) top = n;
+            if (top.empty()) throw std::runtime_error("the box has no top face");
+            runCommand("Colour", [&] { mesh::setFaceColor(doc_, box, top, mesh::parseColor("#18a038")); });
+            const int face = greens();
+            undoAct_->trigger();
+            out << "     green points: " << before << " before, " << body << " body, " << undone << " undone, " << face << " face\n";
+            if (before > 20 || undone > 20) throw std::runtime_error("green without a green model");
+            if (body < 500) throw std::runtime_error("the picture does not show the body's colour");
+            if (face < 100 || face >= body) throw std::runtime_error("the picture does not show the face's colour");
+        }
         renderPanel_->setEnvironment("contrast");
         if (viewport_->renderFrames() > 8) throw std::runtime_error("changing the light did not restart the passes");
         // Close up, orbit and back out while the passes run: the floor must not break the camera's depth range.
@@ -1716,7 +1764,12 @@ int MainWindow::runSmokeTest() {
                 QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
             return viewport_->renderFrames() >= frames;
         };
-        if (!refined(128)) throw std::runtime_error("the picture did not finish");
+        // Many passes: a quick card does 128 of them before a restart could be seen.
+        renderPanel_->setQuality(1024);
+        QElapsedTimer full;
+        full.start();
+        if (!refined(1024)) throw std::runtime_error("the picture did not finish");
+        out << "     1024 live passes in " << full.elapsed() << " ms, view " << viewport_->width() << " x " << viewport_->height() << "\n";
         settle(200);
         // The lowest pass count seen while turning: a restart shows even when the
         // passes run up again quickly, and a turn that did not happen is told apart.
@@ -1736,17 +1789,17 @@ int MainWindow::runSmokeTest() {
         }
         if (viewport_->viewDirection().Angle(beforeTurn) < 0.05)
             throw std::runtime_error("the drag did not turn the finished picture");
-        if (afterTurn >= 128) throw std::runtime_error("turning a finished picture did not restart the passes");
+        if (afterTurn >= 1024) throw std::runtime_error("turning a finished picture did not restart the passes");
         if (!refined(64)) throw std::runtime_error("the turned picture did not refine");
         // Minimized and restored: the picture is built up again.
-        if (!refined(128)) throw std::runtime_error("the picture did not finish");
+        if (!refined(1024)) throw std::runtime_error("the picture did not finish");
         window()->showMinimized();
         settle(150);
         window()->showNormal();
         settle(60);
         const int afterRestore = viewport_->renderFrames();
         out << "     after a turn: " << afterTurn << " passes, after restore: " << afterRestore << "\n";
-        if (afterRestore >= 128) throw std::runtime_error("restoring the window did not restart the passes");
+        if (afterRestore >= 1024) throw std::runtime_error("restoring the window did not restart the passes");
         if (!refined(64)) throw std::runtime_error("the restored picture did not refine");
         leaveRender();
         if (viewport_->renderMode()) throw std::runtime_error("render mode did not end");
@@ -1966,6 +2019,8 @@ int MainWindow::runSmokeTest() {
         if (wanted("print")) smokePrint(kit);
         part = "commands";
         if (wanted("commands")) smokeCommands(kit);
+        part = "previews";
+        if (wanted("previews")) smokePreviews(kit);
         part = "analysis";
         if (wanted("analysis")) smokeAnalysis(kit);
         part = "assistant";

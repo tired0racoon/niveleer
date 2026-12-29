@@ -40,6 +40,7 @@ public:
         std::function<core::Json()> load;  // settings kept with the design
         std::function<void(const core::Json&)> save;
         std::function<std::vector<std::pair<std::string, QString>>()> bodies;  // visible: id, name
+        std::function<QColor(const std::string&)> bodyColor;  // the model's, invalid when it has none
         std::function<std::vector<std::string>()> selectedBodies;
         // Picks these bodies in the view (the panel's body list drives the selection).
         std::function<void(const std::vector<std::string>&)> selectBodies;
@@ -51,13 +52,11 @@ public:
     void activate();
     void refreshBodies();     // the model changed
     void selectionChanged();  // bodies picked in the view
-    // Gives the bodies a material preset ("plastic", "steel", ...); an invalid
-    // colour keeps the preset's own. No bodies: the picked ones, or all.
-    void applyMaterial(const QString& preset, std::vector<std::string> bodies, const QColor& color = {});
+    // Gives the bodies a material preset ("plastic", "steel", ...). No bodies:
+    // the picked ones, or all. The colour is the model's; metals have their own.
+    void applyMaterial(const QString& preset, std::vector<std::string> bodies);
     void setEnvironment(const QString& id);
     void setQuality(int frames);
-    // A new colour for the targets, each keeping its own material.
-    void applyColour(const QColor& color);
     // Renders the view off screen and returns the picture (also used by --render).
     QImage renderPicture(const QSize& size, int frames);
 
@@ -73,7 +72,7 @@ public:
     void pickSide();
     Viewport* viewport() const { return viewport_; }
 
-    static Viewport::SurfaceLook surface(const QString& preset, const QColor& color);
+    static Viewport::SurfaceLook surface(const QString& preset);
     static QStringList presets();
     static QString materialName(const QString& preset);
     static QPixmap materialPicture(const QString& preset, const QColor& color, int size);

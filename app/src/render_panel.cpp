@@ -8,7 +8,6 @@
 
 #include <QApplication>
 #include <QButtonGroup>
-#include <QColorDialog>
 #include <QComboBox>
 #include <QDir>
 #include <QDrag>
@@ -123,8 +122,8 @@ private:
 
 QString qs(const std::string& s) { return QString::fromUtf8(s.data(), qsizetype(s.size())); }
 
-// Material presets: physically based values and a default colour. Colourable
-// presets take the colour picked for the body.
+// Material presets: physically based values and a colour for bodies without
+// one. All but the metals take the colour the body has in the model.
 struct Preset {
     const char* id;
     const char* label;
@@ -294,9 +293,9 @@ QPixmap RenderPanel::materialPicture(const QString& id, const QColor& color, int
     return swatchPixmap(preset(id), color, size);
 }
 
-Viewport::SurfaceLook RenderPanel::surface(const QString& presetId, const QColor& color) {
+Viewport::SurfaceLook RenderPanel::surface(const QString& presetId) {
     const Preset& p = preset(presetId);
-    const QColor c = color.isValid() ? color : QColor(p.color);
+    const QColor c(p.color);
     Viewport::SurfaceLook s;
     s.color[0] = toLinear(c.redF());
     s.color[1] = toLinear(c.greenF());
@@ -305,6 +304,7 @@ Viewport::SurfaceLook RenderPanel::surface(const QString& presetId, const QColor
     s.roughness = p.roughness;
     s.transmission = p.transmission;
     s.clearcoat = p.clearcoat;
+    s.tintable = p.metallic < 0.5f;
     return s;
 }
 
@@ -355,7 +355,7 @@ RenderPanel::RenderPanel(Viewport* viewport, Host host, QWidget* parent)
     bodies_->setIconSize(QSize(24, 24));
     bodies_->setMaximumHeight(130);
     ui::makePictureList(bodies_);
-    bodies_->setToolTip(tr("Pick the bodies to dress, then click a material or a colour. "
+    bodies_->setToolTip(tr("Pick the bodies to dress, then click a material. "
                            "Ctrl+click or Shift+click picks several. Nothing picked: the material goes to every body."));
     connect(bodies_, &QListWidget::itemSelectionChanged, this, &RenderPanel::bodiesPicked);
     lay->addWidget(bodies_);
@@ -373,7 +373,7 @@ RenderPanel::RenderPanel(Viewport* viewport, Host host, QWidget* parent)
 
     // Materials.
     lay->addWidget(ui::sectionTitle(tr("Material"), this));
-    lay->addWidget(ui::note(tr("Click it for the picked bodies, or drag it onto one."), this));
+    lay->addWidget(ui::note(tr("Click it for the picked bodies, or drag it onto one. The colour is the model's; metals keep their own."), this));
     auto* materials = new QWidget(this);
     auto* grid = ui::wrapping(materials, 76);
     lay->addWidget(materials);
@@ -394,21 +394,7 @@ RenderPanel::RenderPanel(Viewport* viewport, Host host, QWidget* parent)
     target_ = new QLabel(this);
     target_->setWordWrap(true);
     theme::style(target_, "color: {muted};");
-    auto* colour = new QPushButton(tr("Colour..."), this);
-    colour->setToolTip(tr("Pick a colour for the material of the picked bodies"));
-    connect(colour, &QPushButton::clicked, this, [this] {
-        const auto ids = targets();
-        if (ids.empty()) return;
-        const core::Json m = settings_.contains("materials") ? settings_["materials"].value(ids.front(), core::Json::object()) : core::Json::object();
-        const QString presetId = m.is_object() ? qs(m.value("preset", std::string("plastic"))) : QStringLiteral("plastic");
-        const QColor now(m.is_object() ? qs(m.value("color", std::string(preset(presetId).color))) : QString(preset(presetId).color));
-        const QColor c = QColorDialog::getColor(now, this, tr("Material Colour"));
-        if (c.isValid()) applyColour(c);
-    });
-    auto* targetRow = new QHBoxLayout;
-    targetRow->addWidget(target_, 1);
-    targetRow->addWidget(colour);
-    lay->addLayout(targetRow);
+    lay->addWidget(target_);
 
     // Scene: the part at its true size on a table or a wall.
     lay->addWidget(ui::sectionTitle(tr("Scene, at the true size"), this));
@@ -723,8 +709,8 @@ void RenderPanel::updateSceneControls() {
 void RenderPanel::pushSurfaces() {
     std::map<std::string, Viewport::SurfaceLook> looks;
     for (const auto& [id, m] : settings_["materials"].items())
-        if (m.is_object() && (!m.contains("preset") || m["preset"].is_string()) && (!m.contains("color") || m["color"].is_string()))
-            looks[id] = surface(qs(m.value("preset", std::string("plastic"))), QColor(qs(m.value("color", std::string()))));
+        if (m.is_object() && (!m.contains("preset") || m["preset"].is_string()))
+            looks[id] = surface(qs(m.value("preset", std::string("plastic"))));
     viewport_->setSurfaceLooks(looks);
 }
 
@@ -776,15 +762,12 @@ void RenderPanel::fillBodies() {
     for (int i = 0; i < int(all.size()); ++i) {
         const auto& [id, name] = all[i];
         QString presetId = QStringLiteral("plastic");
-        QColor color;
         if (materials) {
             const core::Json m = materials->value(id, core::Json::object());
-            if (m.is_object()) {
-                if (m.contains("preset") && m["preset"].is_string()) presetId = qs(m["preset"].get<std::string>());
-                if (m.contains("color") && m["color"].is_string()) color = QColor(qs(m["color"].get<std::string>()));
-            }
+            if (m.is_object() && m.contains("preset") && m["preset"].is_string()) presetId = qs(m["preset"].get<std::string>());
         }
         const Preset& p = preset(presetId);
+        const QColor color = p.metallic < 0.5f && host_.bodyColor ? host_.bodyColor(id) : QColor();
         QListWidgetItem* it = same ? bodies_->item(i) : new QListWidgetItem(bodies_);
         it->setIcon(QIcon(swatchPixmap(p, color, 24)));
         it->setText(QString("%1  ·  %2").arg(name, QCoreApplication::translate("RenderPanel", p.label)));
@@ -806,30 +789,9 @@ void RenderPanel::bodiesPicked() {
     updateTarget();
 }
 
-void RenderPanel::applyColour(const QColor& color) {
-    const auto ids = targets();
-    for (const auto& id : ids) {
-        const core::Json old = settings_["materials"].value(id, core::Json::object());
-        std::string presetId = "plastic";
-        if (old.is_object() && old.contains("preset") && old["preset"].is_string()) presetId = old["preset"].get<std::string>();
-        settings_["materials"][id] = core::Json{{"preset", presetId}, {"color", color.name().toStdString()}};
-    }
-    pushSurfaces();
-    writeSettings();
-    updateTarget();
-}
-
-void RenderPanel::applyMaterial(const QString& presetId, std::vector<std::string> bodies, const QColor& color) {
+void RenderPanel::applyMaterial(const QString& presetId, std::vector<std::string> bodies) {
     if (bodies.empty()) bodies = targets();
-    for (const auto& id : bodies) {
-        core::Json m{{"preset", presetId.toStdString()}};
-        if (color.isValid()) m["color"] = color.name().toStdString();
-        settings_["materials"][id] = m;
-    }
-    // Swatch icons follow the picked colour, so the panel shows what is applied.
-    if (color.isValid())
-        if (auto it = swatches_.find(presetId); it != swatches_.end())
-            it->second->setIcon(QIcon(swatchPixmap(preset(presetId), color, 88)));
+    for (const auto& id : bodies) settings_["materials"][id] = core::Json{{"preset", presetId.toStdString()}};
     pushSurfaces();
     writeSettings();
     updateTarget();

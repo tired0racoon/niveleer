@@ -189,7 +189,8 @@ std::vector<CommandDescriptor> build() {
     v.push_back(make("move", "Move", "Modify", "Moves and turns bodies (rotation first, then the shift).",
                      {refs("bodies", InputKind::Body, "Bodies"), point("translate", "Shift [dx, dy, dz]"),
                       opt(point("pivot", "Centre of the rotation")), opt(vector("axis", Json::array({0, 0, 1}), "Rotation axis")),
-                      opt(ang("angle", "0 deg", "Rotation")), opt(flag("copy", false, "Move a copy, keep the original"))}));
+                      opt(ang("angle", "0 deg", "Rotation")), opt(flag("copy", false, "Move a copy, keep the original")),
+                      opt(text("sketches", Json::array(), "Ids of sketches that go along, [\"f1\"]; the others stay"))}));
     v.push_back(make("mirror", "Mirror", "Pattern", "Mirrored copies of bodies.",
                      {refs("bodies", InputKind::Body, "Bodies"), text("plane", "YZ", "Mirror plane reference"),
                       opt(flag("join", false, "Join each copy with its original"))}));

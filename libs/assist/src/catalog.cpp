@@ -136,8 +136,8 @@ Options: "dryRun": true (report only), "keepErrors": true (keep failing edits).
 ## Properties of what exists (ops of the same apply; mix them freely)
 "body" takes an id, "${alias}", a name, a list or "all". null clears a value.
 - {"op": "body", "body": "f1", "name": "Lid", "color": "#c0392b", "material": "steel", "visible": true}
-  color: the 3D view and 3MF; material (or {"preset", "color"}): render pictures,
-  in the material's own colour unless one is given in the same op;
+  color: the 3D view, render pictures, print view and 3MF; material: render pictures,
+  in the body's colour (metals keep their own);
   "name": null gives the automatic name back; "look": null clears all looks
 - {"op": "visibility", "only": "f1"} or "hide" / "show": [...] or "all"
 - {"op": "face", "faces": "@face(f1, +z)", "color": "#fff", "texture": {"pattern": "knurl",

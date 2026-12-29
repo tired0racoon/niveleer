@@ -174,7 +174,7 @@ or *"make the lid red and put it on the second plate"* is one batch and one undo
 
 | Op | Changes |
 |---|---|
-| `body` | `name` (null: the automatic one), `color` (3D view, 3MF), `material` (render pictures), `visible`; `"look": null` clears all looks |
+| `body` | `name` (null: the automatic one), `color` (3D view, render pictures, print view, 3MF), `material` (render pictures, in the body's colour; metals keep their own), `visible`; `"look": null` clears all looks |
 | `visibility` | `show`, `hide`, `only`: bodies, sketches, planes, or `"all"` |
 | `face` | `color` and `texture` {`pattern`, `scale`, `depth`, `rotation`, `seed`, `invert`, `image`} of `faces` |
 | `print` | `printer`, `material`, `process`, `spacing`, `margin`, `overhangAngle`, `defaultRest` |

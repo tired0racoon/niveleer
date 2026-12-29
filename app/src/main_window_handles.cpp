@@ -20,7 +20,9 @@
 #include <Graphic3d_AspectFillArea3d.hxx>
 #include <Prs3d_LineAspect.hxx>
 #include <Prs3d_ShadingAspect.hxx>
+#include <gp_Ax1.hxx>
 #include <gp_Ax3.hxx>
+#include <gp_Quaternion.hxx>
 #include <gp_Pln.hxx>
 #include <algorithm>
 #include <AIS_TextLabel.hxx>
@@ -34,9 +36,13 @@
 #include <gp_Pnt.hxx>
 #include <gp_XYZ.hxx>
 
+#include <QTimer>
+
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <numbers>
+#include <tuple>
 
 namespace modeler::app {
 
@@ -98,11 +104,12 @@ std::optional<double> MainWindow::evalAngleDeg(const std::string& text) const {
 }
 
 // Centre of the bounding box of some bodies; nullopt when none exists.
-std::optional<std::pair<gp_XYZ, double>> MainWindow::bodiesCentre(const std::vector<std::string>& ids) const {
+std::optional<std::pair<gp_XYZ, double>> MainWindow::bodiesCentre(const std::vector<std::string>& ids,
+                                                                    const features::ModelState* in) const {
     double lo[3] = {1e300, 1e300, 1e300}, hi[3] = {-1e300, -1e300, -1e300};
     bool any = false;
     for (const auto& id : ids) {
-        const kernel::Body* b = model_.body(id);
+        const kernel::Body* b = in ? in->find(id) : model_.body(id);
         if (!b) continue;
         auto [a, c] = kernel::boundingBox(*b);
         lo[0] = std::min(lo[0], a.x), lo[1] = std::min(lo[1], a.y), lo[2] = std::min(lo[2], a.z);
@@ -525,20 +532,43 @@ void MainWindow::updateHandles() {
             }
         }
     } else if (type == "move") {
-        // Arrows on the moved bodies (where they are now), not at the pivot.
+        // Around the middle of the bodies where they are now: arrows along the
+        // axes, squares between them for the planes, arcs around the turn centre.
         const auto pivot = vec("pivot", {}, false);
         const auto t = vec("translate", {}, false);
-        const auto box = bodiesCentre(stringList(params, "bodies"));
-        if (t && box) {
-            const gp_XYZ at = box->first + *t;
+        const auto ids = stringList(params, "bodies");
+        const auto shift = moveTransform(params);
+        // Editing a move: the model shows its result, the arrows start before it.
+        const features::ModelState* before = cmd_.featureId.empty() ? nullptr : model_.stateBefore(cmd_.featureId);
+        const auto box = bodiesCentre(ids, before);
+        if (t && box && shift) {
+            gp_XYZ at = box->first;
+            shift->Transforms(at);
             const char* keys[] = {"translate.x", "translate.y", "translate.z"};
             const gp_XYZ dirs[] = {gp_XYZ(1, 0, 0), gp_XYZ(0, 1, 0), gp_XYZ(0, 0, 1)};
-            for (int i = 0; i < 3; ++i) add(keys[i], at, dirs[i], t->Coord(i + 1), -1e9);
-            const auto axisVec = vec("axis", gp_XYZ(0, 0, 1), true);
-            if (pivot && axisVec && axisVec->Modulus() > 1e-9)
-                if (const auto a = angle("angle")) {
-                    const gp_XYZ axis = axisVec->Normalized();
-                    addAngle("angle", *pivot + *t, axis, perpendicular(axis), box->second + 10, *a, -360, 360);
+            for (int i = 0; i < 3; ++i) add(keys[i], at, dirs[i], t->Coord(i + 1), -1e9).gizmo = true;
+            for (const auto& [key, u, v] : {std::tuple{"translate.xy", 0, 1}, std::tuple{"translate.xz", 0, 2}, std::tuple{"translate.yz", 1, 2}}) {
+                auto& h = add(key, at, dirs[u], t->Coord(u + 1), -1e9);
+                h.planar = h.gizmo = h.pullsBodies = true;
+                h.vDirection = gp_Dir(dirs[v]);
+                h.vValue = t->Coord(v + 1);
+                for (const auto& id : ids) h.grips.emplace_back(id, std::string());
+            }
+            const auto axis = vec("axis", gp_XYZ(0, 0, 1), true);
+            const auto a = angle("angle");
+            if (pivot && axis && a && axis->Modulus() > 1e-9)
+                for (int i = 0; i < 3; ++i) {
+                    const std::string key = std::string("turn.") + "xyz"[i];
+                    // The angle about this axis, when the turn is about it alone.
+                    const double along = axis->Normalized().Dot(dirs[i]);
+                    double value = std::abs(along) > 1 - 1e-9 ? (along > 0 ? *a : -*a) : 0.0;
+                    if (move_.turnKey == key) value = move_.turnNow;
+                    // Between the two other arrows; the one about Y on the other side of
+                    // Z, or the Y arrow would run across it in the usual view.
+                    const gp_XYZ side = i == 1 ? dirs[2] - dirs[0] : dirs[(i + 1) % 3] + dirs[(i + 2) % 3];
+                    auto& h = addAngle(key, *pivot + *t, dirs[i], side.Normalized(), 10, value, -3600, 3600);
+                    h.gizmo = true;
+                    handleSetters_[key] = [this, key](double v) { turnBodies(key, v); };
                 }
         }
     } else if (type == "pattern_rect") {
@@ -633,6 +663,198 @@ void MainWindow::updateHandles() {
     viewport_->setHandles(handles);
 }
 
+// ----- Move -----
+
+std::optional<gp_Trsf> MainWindow::moveTransform(const Json& params) const {
+    auto coords = [&](const char* key, bool unitless, gp_XYZ fallback) -> std::optional<gp_XYZ> {
+        if (!params.contains(key)) return fallback;
+        const Json& v = params[key];
+        if (!v.is_array() || v.size() != 3) return std::nullopt;
+        for (std::size_t i = 0; i < 3; ++i) {
+            const std::string s = v[i].is_string() ? v[i].get<std::string>() : v[i].dump();
+            const auto r = unitless ? evalNumber(s) : evalLength(s);
+            if (!r) return std::nullopt;
+            fallback.SetCoord(static_cast<int>(i) + 1, *r);
+        }
+        return fallback;
+    };
+    const auto t = coords("translate", false, {}), pivot = coords("pivot", false, {}), axis = coords("axis", true, {0, 0, 1});
+    double degrees = 0;
+    if (params.contains("angle")) {
+        const auto a = evalAngleDeg(params["angle"].is_string() ? params["angle"].get<std::string>() : params["angle"].dump());
+        if (!a) return std::nullopt;
+        degrees = *a;
+    }
+    if (!t || !pivot || !axis) return std::nullopt;
+    gp_Trsf turn, shift;
+    if (std::abs(degrees) > 1e-10) {
+        if (axis->Modulus() < 1e-9) return std::nullopt;
+        turn.SetRotation(gp_Ax1(gp_Pnt(*pivot), gp_Dir(*axis)), degrees / kDeg);
+    }
+    shift.SetTranslation(gp_Vec(*t));
+    return shift * turn;
+}
+
+// The sketches that go with bodies: what they were made from, and what is drawn
+// on their faces. Not one that a body staying in place was made from too.
+std::vector<std::string> MainWindow::sketchesOfBodies(const std::vector<std::string>& bodies) const {
+    auto moves = [&](const std::string& id) { return std::find(bodies.begin(), bodies.end(), id) != bodies.end(); };
+    // Is `id` in `text` as a whole word, followed by one of `ends`?
+    auto mentions = [](const std::string& text, const std::string& id, const char* ends) {
+        for (auto at = text.find(id); at != std::string::npos; at = text.find(id, at + 1)) {
+            const bool starts = at == 0 || !std::isalnum(static_cast<unsigned char>(text[at - 1]));
+            const auto end = at + id.size();
+            if (starts && end < text.size() && std::strchr(ends, text[end])) return true;
+        }
+        return false;
+    };
+    std::vector<std::string> out;
+    for (const auto& s : model_.sketches()) {
+        bool made = false, elsewhere = false, onFace = false;
+        for (const auto& f : doc_.features()) {
+            if (f.id == cmd_.featureId) break;  // editing: what comes later is not made yet
+            const std::string text = f.params.dump();
+            if (f.id == s.id) {
+                const std::string plane = f.params.value("plane", std::string());
+                for (const auto& b : bodies) onFace = onFace || plane.rfind(b + "|", 0) == 0;
+                continue;
+            }
+            if (f.type == "sketch" || f.type == "move" || !mentions(text, s.id, "|\"")) continue;
+            for (const auto& b : model_.bodies())
+                if (std::any_of(b.faceNames.begin(), b.faceNames.end(), [&](const std::string& n) { return mentions(n, f.id, ":"); }))
+                    (moves(b.id) ? made : elsewhere) = true;
+        }
+        if (made ? !elsewhere : onFace && !elsewhere) out.push_back(s.id);
+    }
+    return out;
+}
+
+void MainWindow::addMovedSketches(Json& params) {
+    if (cmd_.type != "move") return;
+    move_.sketches.clear();
+    const bool copy = params.contains("copy") && params["copy"].is_boolean() && params["copy"].get<bool>();
+    if (!copy) move_.sketches = sketchesOfBodies(stringList(params, "bodies"));
+    // Editing a move: a sketch that something after it uses stays as it was.
+    if (!cmd_.featureId.empty()) {
+        const auto had = stringList(params, "sketches");
+        bool after = false;
+        std::string later;
+        for (const auto& f : doc_.features()) {
+            if (after) later += f.params.dump();
+            after = after || f.id == cmd_.featureId;
+        }
+        std::erase_if(move_.sketches, [&](const std::string& id) {
+            const bool used = later.find('"' + id + '|') != std::string::npos || later.find('"' + id + '"') != std::string::npos;
+            return used && std::find(had.begin(), had.end(), id) == had.end();
+        });
+    }
+    if (move_.sketches.empty()) params.erase("sketches");
+    else params["sketches"] = move_.sketches;
+}
+
+void MainWindow::centreTurnOnBodies() {
+    Json params;
+    QString err;
+    if (cmd_.type != "move" || !panel_->currentParams(params, err) || !params.contains("bodies") || !params.contains("pivot")) return;
+    const std::string bodies = params["bodies"].dump();
+    if (bodies == move_.bodies) return;
+    const bool first = move_.bodies.empty();
+    move_.bodies = bodies;
+    if (first) move_.pivot = params["pivot"];
+    // Bodies picked after the command started: they turn about their own middle,
+    // unless a centre was typed or they are turned already.
+    if (first || !cmd_.featureId.empty() || params["pivot"] != move_.pivot) return;
+    if (params.contains("angle") && params["angle"].is_string() && std::abs(evalAngleDeg(params["angle"].get<std::string>()).value_or(1)) > 1e-9) return;
+    const auto box = bodiesCentre(stringList(params, "bodies"));
+    if (!box) return;
+    for (int i = 0; i < 3; ++i)
+        panel_->setVectorText("pivot", i, QString::number(std::round(box->first.Coord(i + 1) * 1e6) / 1e6 + 0.0, 'g', 9) + " mm");
+    if (panel_->currentParams(params, err)) move_.pivot = params["pivot"];
+}
+
+void MainWindow::movePreviewed(const Json& params) {
+    move_.previewAt = params.is_object() ? moveTransform(params) : std::nullopt;
+    if (!move_.previewAt) {
+        viewport_->moveSketches({}, gp_Trsf());
+        return;
+    }
+    // Editing: the shown sketches may have moved with the feature already.
+    move_.sketchesAt = gp_Trsf();
+    if (const core::FeatureRecord* f = cmd_.featureId.empty() ? nullptr : doc_.feature(cmd_.featureId); f && f->params.contains("sketches"))
+        move_.sketchesAt = moveTransform(f->params).value_or(gp_Trsf());
+    viewport_->moveSketches(move_.sketches, *move_.previewAt * move_.sketchesAt.Inverted());
+}
+
+void MainWindow::dragMove() {
+    previewTimer_->stop();  // started by the fields just written
+    Json params;
+    QString err;
+    const bool last = cmd_.featureId.empty() || (!doc_.features().empty() && doc_.features().back().id == cmd_.featureId);
+    const auto t = panel_->currentParams(params, err) ? moveTransform(params) : std::nullopt;
+    if (!t || !last || !move_.previewAt || viewport_->previewBodies() == 0) {
+        updatePreview();  // the first step makes the preview, and later features follow by computing
+    } else {
+        viewport_->movePreview(*t * move_.previewAt->Inverted());
+        viewport_->moveSketches(move_.sketches, *t * move_.sketchesAt.Inverted());
+        updateHandles();
+    }
+    showMovePlane();
+}
+
+// The plane the bodies slide in, while they do.
+void MainWindow::showMovePlane() {
+    if (move_.plane.empty() || viewport_->overlaySize("cmd-plane")) return;
+    Json params;
+    QString err;
+    if (!panel_->currentParams(params, err)) return;
+    const auto t = moveTransform(params);
+    const auto box = bodiesCentre(stringList(params, "bodies"), cmd_.featureId.empty() ? nullptr : model_.stateBefore(cmd_.featureId));
+    if (!t || !box) return;
+    gp_XYZ at = box->first;
+    t->Transforms(at);
+    const int u = move_.plane[move_.plane.size() - 2] - 'x', v = move_.plane.back() - 'x';
+    auto unit = [](int i) { return kernel::Vec3{i == 0 ? 1.0 : 0.0, i == 1 ? 1.0 : 0.0, i == 2 ? 1.0 : 0.0}; };
+    kernel::Frame f;
+    f.origin = {at.X(), at.Y(), at.Z()};
+    f.xDir = unit(u), f.yDir = unit(v);
+    const gp_XYZ n = xyz(f.xDir).Crossed(xyz(f.yDir));
+    f.normal = {n.X(), n.Y(), n.Z()};
+    showPlanePreview(f, 3.0 * std::max(box->second, 5.0));
+}
+
+// Turns the bodies about a world axis, on top of the turn they had when the arc
+// was grabbed. `degrees` is the value of the arc.
+void MainWindow::turnBodies(const std::string& key, double degrees) {
+    Json params;
+    QString err;
+    if (!panel_->currentParams(params, err)) return;
+    const gp_XYZ about(key.back() == 'x', key.back() == 'y', key.back() == 'z');
+    if (move_.turnKey != key) {
+        gp_XYZ axis(0, 0, 1);
+        for (std::size_t i = 0; i < 3 && params.contains("axis"); ++i)
+            axis.SetCoord(static_cast<int>(i) + 1, evalNumber(params["axis"][i].is_string() ? params["axis"][i].get<std::string>() : params["axis"][i].dump()).value_or(0));
+        if (axis.Modulus() < 1e-9) axis = gp_XYZ(0, 0, 1);
+        move_.turnKey = key;
+        move_.turnAxis = axis.Normalized();
+        move_.turnAngle = evalAngleDeg(params.value("angle", std::string("0 deg"))).value_or(0);
+        const double along = move_.turnAxis.Dot(about);
+        move_.turnFrom = std::abs(along) > 1 - 1e-9 ? (along > 0 ? move_.turnAngle : -move_.turnAngle) : 0;
+    }
+    move_.turnNow = degrees;
+    gp_XYZ axis = about;
+    double angle = degrees;
+    if (std::abs(move_.turnAngle) > 1e-9 && std::abs(move_.turnAxis.Dot(about)) < 1 - 1e-9) {
+        const gp_Quaternion q = gp_Quaternion(gp_Vec(about), (degrees - move_.turnFrom) / kDeg) *
+                                gp_Quaternion(gp_Vec(move_.turnAxis), move_.turnAngle / kDeg);
+        gp_Vec v;
+        q.GetVectorAndAngle(v, angle);
+        angle *= kDeg;
+        if (v.Magnitude() > 1e-9) axis = v.Normalized().XYZ();
+    }
+    for (int i = 0; i < 3; ++i) panel_->setVectorText("axis", i, QString::number(std::round(axis.Coord(i + 1) * 1e9) / 1e9 + 0.0, 'g', 9));
+    panel_->setFieldText("angle", QString::number(std::round(angle * 1e6) / 1e6 + 0.0, 'g', 9) + " deg", false);
+}
+
 void MainWindow::showPointMarker(const std::optional<gp_XYZ>& at) {
     std::vector<occ::handle<AIS_InteractiveObject>> objs;
     if (at) {
@@ -663,27 +885,30 @@ void MainWindow::showPointMarker(const std::optional<gp_XYZ>& at) {
     viewport_->setOverlay("cmd-point", objs);
 }
 
-void MainWindow::showPlanePreview(const std::optional<kernel::Frame>& f) {
+void MainWindow::showPlanePreview(const std::optional<kernel::Frame>& f, double size) {
     std::vector<occ::handle<AIS_InteractiveObject>> objs;
     if (f) {
         // About the size of the model, like the helper planes already made.
-        double size = 60;
-        for (const auto& b : model_.bodies()) {
-            auto [lo, hi] = kernel::boundingBox(b);
-            size = std::max(size, std::hypot(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z));
+        if (size <= 0) {
+            size = 60;
+            for (const auto& b : model_.bodies()) {
+                auto [lo, hi] = kernel::boundingBox(b);
+                size = std::max(size, std::hypot(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z));
+            }
         }
         const gp_Ax3 ax(gp_Pnt(xyz(f->origin)), gp_Dir(xyz(f->normal)), gp_Dir(xyz(f->xDir)));
         const TopoDS_Shape face = BRepBuilderAPI_MakeFace(gp_Pln(ax), -size / 2, size / 2, -size / 2, size / 2).Face();
         const Quantity_Color c(0.95, 0.55, 0.10, Quantity_TOC_sRGB);
         occ::handle<AIS_Shape> a = new AIS_Shape(face);
         a->SetColor(c);
-        a->SetTransparency(0.6);
+        const double clear = size > 0 && cmd_.type != "construction_plane" ? 0.82 : 0.6;  // a cutting plane lets the parts through
+        a->SetTransparency(clear);
         a->Attributes()->SetFaceBoundaryDraw(true);
         a->Attributes()->SetFaceBoundaryAspect(new Prs3d_LineAspect(c, Aspect_TOL_DASH, 2.0));
         a->Attributes()->SetupOwnShadingAspect();
         a->Attributes()->ShadingAspect()->Aspect()->SetShadingModel(Graphic3d_TypeOfShadingModel_Unlit);
         a->Attributes()->ShadingAspect()->SetColor(c);
-        a->Attributes()->ShadingAspect()->SetTransparency(0.6);
+        a->Attributes()->ShadingAspect()->SetTransparency(clear);
         a->Attributes()->ShadingAspect()->Aspect()->SetPolygonOffsets(Aspect_POM_Fill, -1.0f, -4.0f);
         a->SetDisplayMode(AIS_Shaded);
         objs.push_back(a);

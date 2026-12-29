@@ -12,8 +12,12 @@ parameter brings its graphics with it, in the same change.
 ## What every command has
 
 1. **A live preview** of the result in the view while the values change, with the
-   changed part visible (a cut shows the removed material) and the error shown in the
-   panel when the result fails.
+   changed part visible, and the error shown in the panel and at the top of the view when
+   the result fails. `Viewport::setPreview` (`app/src/viewport_preview.cpp`) draws it:
+   the bodies as they will be, new faces blue, removed material red, the parts of a cut in
+   different colours. Say how in `MainWindow::previewLook`, add the plane or axis the
+   command uses in `showCommandGuides` (`app/src/main_window_preview.cpp`), and add the
+   command to `smokePreviews`, which puts every preview on one sheet (`previews.png`).
 2. **Drag arrows with value labels** for its sizes (see the `niveleer-mouse-first` skill).
 3. **A drawing beside every size field.** It shows what the value measures:
    - the field's dimension in the accent colour;

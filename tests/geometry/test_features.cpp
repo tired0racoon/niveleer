@@ -188,6 +188,28 @@ TEST_CASE(".mdl save and load", "[features][io]") {
     std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("Colours of old render settings become the model's", "[features][io]") {
+    Plate p;
+    p.doc.setExtra("colors", {{"f1", "#111111"}});
+    p.doc.setExtra("render", {{"scene", "desk"},
+                              {"materials", {{"f1", {{"preset", "paint"}, {"color", "#222222"}}},
+                                             {"f2", {{"preset", "plastic"}, {"color", "#333333"}}},
+                                             {"f3", {{"preset", "brass"}, {"color", "#444444"}}},
+                                             {"f4", {{"preset", "steel"}}}}}});
+    const auto dir = modeler::tests::uniqueTemp("modeler_render_colors");
+    std::filesystem::create_directories(dir);
+    io::saveDocument(p.doc, dir / "old.mdl");
+    const core::Document loaded = io::loadDocument(dir / "old.mdl");
+    // The model's own colour wins; metals keep theirs.
+    CHECK(loaded.extra("colors") == Json{{"f1", "#111111"}, {"f2", "#333333"}});
+    CHECK(loaded.extra("render") == Json{{"scene", "desk"},
+                                         {"materials", {{"f1", {{"preset", "paint"}}},
+                                                        {"f2", {{"preset", "plastic"}}},
+                                                        {"f3", {{"preset", "brass"}}},
+                                                        {"f4", {{"preset", "steel"}}}}}});
+    std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("A seeded model previews a change without recomputing the rest", "[features][preview]") {
     auto registry = features::FeatureRegistry::withBuiltins();
     core::Document doc;

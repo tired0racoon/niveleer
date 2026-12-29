@@ -35,7 +35,7 @@ QString qs(const std::string& s) { return QString::fromStdString(s); }
 
 Json vec3(const char* x, const char* y, const char* z) { return Json::array({x, y, z}); }
 
-std::string num(double v) { return QString::number(v, 'g', 6).toStdString(); }
+std::string num(double v) { return QString::number(std::round(v * 1e6) / 1e6 + 0.0, 'g', 8).toStdString(); }
 
 }  // namespace
 
@@ -164,7 +164,9 @@ void MainWindow::createFeature(const std::string& type) {
     Json curves = Json::array();
     for (const auto* list : {&c.curves, &c.edges})
         for (const auto& s : *list) curves.push_back(Ref::ref(s));
-    const std::string firstBody = c.bodyIds.empty() ? std::string() : c.bodyIds.front();
+    // Nothing picked and one body in the design: that body.
+    if (const std::string only = onlyBody(); bodies.empty() && c.count == 0 && !only.empty()) bodies.push_back(only);
+    const std::string firstBody = bodies.empty() ? std::string() : bodies.front().get<std::string>();
     // An axis or a plane picked next to bodies (or on its own): mirror, patterns, revolve.
     const bool withBodies = !c.bodies.empty();
     const std::string axisRef = (!c.axes.empty() || !c.edges.empty() || !c.curves.empty() || (withBodies && !c.faces.empty()))

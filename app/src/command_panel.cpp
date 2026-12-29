@@ -139,7 +139,7 @@ bool hasBodyPrefix(const std::string& ref) {
 }
 
 // Parameters the generic form does not show.
-bool isHiddenKey(const std::string& key) { return key == "sketch" || key == "brep" || key == "name"; }
+bool isHiddenKey(const std::string& key) { return key == "sketch" || key == "sketches" || key == "brep" || key == "name"; }
 
 // Form order: geometry first, then the operation, then sizes and placement.
 int orderOf(const std::string& key) {

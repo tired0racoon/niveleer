@@ -12,14 +12,18 @@
 #include <Graphic3d_ClipPlane.hxx>
 #include <V3d_View.hxx>
 
+#include <QElapsedTimer>
 #include <QImage>
 #include <QWidget>
 
 class QTimer;
+class IntCurvesFace_ShapeIntersector;
+class gp_Lin;
 
 #include <array>
 #include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -84,6 +88,15 @@ struct PickedItem {
     PickKind kind = PickKind::Body;  // what was picked (filled in by Viewport::selection)
 };
 
+// How the result of a running command is drawn (Viewport::setPreview).
+struct PreviewLook {
+    std::string featureId;        // the command's feature: faces named after it are new
+    bool parts = false;           // the command divides something: a colour for each part
+    bool seeThrough = false;      // the change is inside (a closed hollow)
+    bool merges = false;          // bodies that disappear become part of the result
+    std::set<std::string> faces;  // "<body>|<face>" the command works on
+};
+
 class Viewport : public QWidget, protected AIS_ViewController {
     Q_OBJECT
 public:
@@ -93,12 +106,26 @@ public:
     // Replaces displayed geometry. Bodies whose ids are in `hidden` are not shown.
     void setBodies(const std::vector<kernel::Body>& bodies, const std::set<std::string>& hidden);
 
-    // Shows the result of a command before it is applied: bodies that the
-    // command changes or removes turn into translucent ghosts, new and changed
-    // bodies are drawn in the accent colour. Preview bodies are not pickable,
-    // so the ghosts below them can still be selected.
-    void setPreview(const std::vector<kernel::Body>& bodies, const std::set<std::string>& hidden);
+    // Shows the result of a command before it is applied (viewport_preview.cpp):
+    // the bodies as they will be, in their own colours; new faces and new or
+    // moved bodies in the accent colour; material that goes away in translucent
+    // red. Preview bodies are not pickable: the bodies of the design stay below
+    // them, unseen, and can still be selected.
+    void setPreview(const std::vector<kernel::Body>& bodies, const std::set<std::string>& hidden, const PreviewLook& look);
     void clearPreview();
+    bool handleShown(const std::string& key) const;  // for the self-test
+    // While bodies are pulled: shifts the preview, and the sketches that go with
+    // it, without making anything anew. `sketches` is where they are in all.
+    void movePreview(const gp_Trsf& shift);
+    void moveSketches(const std::vector<std::string>& ids, const gp_Trsf& t);
+    // For the self-test: result bodies drawn, faces marked as new, red shown.
+    std::size_t previewBodies() const { return preview_.size() - (previewGone_ ? 1 : 0); }
+    std::size_t previewNewFaces() const { return previewNewFaces_; }
+    bool previewShowsRemoved() const { return previewGone_; }
+    // One line at the top of the view: what the running command waits for, or
+    // why it cannot be done. Empty takes it away.
+    void setPrompt(const QString& text, bool isError = false);
+    QString prompt() const { return promptText_; }
     bool hasPreview() const { return !preview_.empty() || !ghosted_.empty(); }
 
     // Drag handles: arrows the user pulls to change a length of the command
@@ -122,6 +149,16 @@ public:
         gp_Dir axis;
         gp_Dir zeroDir;
         double radius = 10.0;
+        bool path = true;  // draw the circle the arrow turns along
+        // Moves in the plane of `direction` and `vDirection`, reported by
+        // handleMoved: `value` and `vValue` are the coordinates along them.
+        bool planar = false;
+        gp_Dir vDirection;
+        double vValue = 0.0;
+        // One of the arrows, squares and arcs around bodies being moved. An arc
+        // stands in the direction `zeroDir`, close to the centre.
+        bool gizmo = false;
+        bool pullsBodies = false;  // planar: the previewed bodies themselves can be pulled
         // Items (owner, sub-shape name as PickedItem gives them) that can be
         // dragged instead of the arrow: the profile of an extrude, the edges
         // of a fillet, ... A click on them without dragging still selects.
@@ -196,6 +233,9 @@ public:
     struct SurfaceLook {
         float color[3] = {0.8f, 0.8f, 0.8f};  // linear RGB
         float metallic = 0, roughness = 0.4f, transmission = 0, clearcoat = 0;
+        // Takes the model's colours (setBodyLooks) where the body or a face has
+        // one; metals do not. `color` is for bodies without a colour.
+        bool tintable = false;
     };
     // Where the model stands in a demo scene (render_scenes.h), or on the
     // studio floor with RenderLook::placed: the side that goes down onto the
@@ -291,8 +331,11 @@ public:
     void applyTheme();
     void setRenderLook(const RenderLook& look);
     const RenderLook& renderLook() const { return render_.look; }
-    // Materials by body id; bodies not listed get the default plastic.
+    // Materials by body id; bodies not listed get the default plastic. The
+    // colours are the model's.
     void setSurfaceLooks(const std::map<std::string, SurfaceLook>& looks);
+    // What a body, or one of its faces, wears in a render: its material in the model's colour.
+    SurfaceLook renderSurface(const std::string& bodyId, const std::string& face = {}) const;
     int renderFrames() const { return render_.frames; }
     // The current view rendered off screen; progress(done) may return false to stop early.
     QImage renderImage(int width, int height, int frames, const std::function<bool(int)>& progress = {});
@@ -420,6 +463,7 @@ signals:
     void helperDoubleClicked(const QString& id);
     // A drag handle was pulled to `value` mm (continuously while dragging).
     void handleDragged(const QString& key, double value);
+    void handleMoved(const QString& key, double u, double v);  // a planar handle or a body was pulled
     void handleReleased(const QString& key);
     // The camera zoomed or moved (emitted after the frame is drawn).
     void viewChanged();
@@ -472,7 +516,7 @@ private:
     void dropBrokenObjects();
     void updateEmptyHint();
     void requestUpdate();
-    occ::handle<AIS_Shape> makeBodyPresentation(const TopoDS_Shape& shape, bool previewStyle) const;
+    occ::handle<AIS_Shape> makeBodyPresentation(const TopoDS_Shape& shape) const;
     void initNavigator();
     int navigatorBallAt(const QPointF& pos);  // index into navBalls_, or -1
     void flushInputNow();  // handle pending view input immediately
@@ -490,6 +534,7 @@ private:
         Graphic3d_RenderingParams savedParams;
         QTimer* timer = nullptr;
         int frames = 0;
+        QElapsedTimer sinceProgress;    // the panel hears about the passes a few times a second
         std::array<double, 12> cameraKey{};
         bool failed = false;
         // Demo scene (render_scenes.cpp): display-only objects, never picked.
@@ -515,6 +560,9 @@ private:
     void applyDecorationSurfaces();
     void updateRenderFloor();
     void renderTick();
+    // Waiting for the monitor on every redraw: on for modelling, off for the passes.
+    void setMonitorSync(bool on);
+    void finishDrawing();  // returns when the graphics card is done with what was sent to it
     // Restarts the progressive passes when the camera or the view size changed
     // (orbit, zoom, a window restored): every redraw after that would show one pass.
     void renderKick();
@@ -530,6 +578,11 @@ private:
     std::map<std::string, Shown> erasedBodies_;
     std::vector<occ::handle<AIS_Shape>> preview_;
     std::vector<occ::handle<AIS_Shape>> ghosted_;
+    bool previewGone_ = false;
+    std::size_t previewNewFaces_ = 0;
+    occ::handle<AIS_TextLabel> prompt_;
+    QString promptText_;
+    bool promptError_ = false;
     std::vector<occ::handle<AIS_InteractiveObject>> scenery_;  // origin axes; never pickable
     // Sketch profiles, sketch curves, construction planes and the origin planes
     // (shown while picking a plane).
@@ -616,6 +669,8 @@ private:
         DragHandle handle;
         occ::handle<AIS_Shape> arrow;
         occ::handle<AIS_TextLabel> label;
+        occ::handle<AIS_Shape> path;  // the circle of a turn
+        std::array<double, 7> pathKey{};
     };
     std::vector<HandleView> handles_;
     struct {
@@ -628,13 +683,31 @@ private:
         int index = -1;
         double prevRaw = 0.0, acc = 0.0;  // angular: last raw angle, accumulated turn
         DragHandle h;  // the handle as it was when the drag started
+        bool byScreen = false;  // see dragsByScreen
+        QPointF pressPos, screenDir;
+        gp_Pnt hit;  // planar: the grabbed point
+        double slope = 0.0, lastV = 0.0;
     } handleDrag_;
-    double handleLabelScale_ = 0.0;  // camera scale the labels were placed for
+    std::array<double, 7> handleCamera_{};  // the camera the handles were placed for
+    bool pressedBody_ = false, overMovedBody_ = false;
+    gp_Pnt pressHit_;
+    // One per preview body, made when the mouse first needs it.
+    std::vector<std::pair<TopoDS_Shape, std::shared_ptr<IntCurvesFace_ShapeIntersector>>> previewHits_;
+    gp_Trsf previewShift_;  // see movePreview
+    gp_Dir sightLine(const gp_Pnt& at) const;
+    bool handleUsable(const DragHandle& h) const;
+    bool dragsByScreen(const DragHandle& h) const;
+    bool mouseRay(const QPointF& pos, gp_Lin& ray) const;
+    bool movedBodyAt(const QPointF& pos, gp_Pnt& hit);
+    void hoverMovedBody(const QPointF& pos);
+    int planeForBodyDrag(const gp_Pnt& hit) const;
+    void dragOnPlane(const QPointF& pos, Qt::KeyboardModifiers mods);
+    static double dragStep(double pixel);
     int handleAt(const QPointF& pos);  // index into handles_, or -1
     int gripAt(const QPointF& pos);    // handle whose grip is under the cursor, or -1
     bool detectedItem(PickedItem& out) const;  // what the cursor is over (after MoveTo)
     bool dragParameter(const DragHandle& h, const QPointF& pos, double& t) const;
-    void startHandleDrag(int index, double t0);
+    void startHandleDrag(int index, double t0, const QPointF& press);
     void replayClick(const QPointF& pos, Qt::KeyboardModifiers mods);
     void applyClickScheme();
     // A left press that becomes a grip drag or a selection box once the mouse
